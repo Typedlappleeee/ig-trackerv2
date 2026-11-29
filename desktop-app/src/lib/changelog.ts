@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-29g',
+    date: '2026-11-29',
+    title: { fr: 'Posting : plus jamais de CTA / photo de profil en Reel', en: 'Posting: never a CTA / profile picture as a Reel again' },
+    items: {
+      fr: ['Les médias rangés dans un dossier « CTA », « Story », « Stories », « PDP », « PFP » ou « Photo de profil » ne partent plus jamais en Reel ni en carrousel — ni quand tu choisis le dossier parent (qui inclut ses sous-dossiers), ni quand tu ajoutes toute la Banque au pool à la main. Le journal indique combien ont été écartés.'],
+      en: ['Media stored in a “CTA”, “Story”, “Stories”, “PDP”, “PFP” or “Profile picture” folder are never posted as a Reel or carousel anymore — neither when you choose the parent folder (which includes its subfolders), nor when you add the whole Bank to the pool by hand. The log says how many were left out.'],
+    },
+  },
+  {
     id: '2026-11-29f',
     date: '2026-11-29',
     title: { fr: 'Serveur : suivi en direct et Claude en renfort', en: 'Server: live tracking and Claude as backup' },

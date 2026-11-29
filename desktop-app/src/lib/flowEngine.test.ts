@@ -478,3 +478,21 @@ describe('cas ciblés', () => {
     expect(H.S.credits[0].failed).toBe(1)   // post non joué → remboursé
   })
 })
+
+describe('dossiers réservés à la Story CTA / aux photos de profil', async () => {
+  const { isStoryOnlyFolder } = await import('./flowEngine')
+  it('écarte les sous-dossiers CTA / Story / PDP sous le dossier choisi', () => {
+    expect(isStoryOnlyFolder('Kenza DE/CTA', 'Kenza DE')).toBe(true)
+    expect(isStoryOnlyFolder('Kenza DE/Stories/Avril', 'Kenza DE')).toBe(true)
+    expect(isStoryOnlyFolder('Kenza DE/PDP', 'Kenza DE')).toBe(true)
+    expect(isStoryOnlyFolder('Kenza DE/Photo de profil', 'Kenza DE')).toBe(true)
+    expect(isStoryOnlyFolder('Kenza DE/Reels/PAP', 'Kenza DE')).toBe(false)
+    expect(isStoryOnlyFolder('Kenza DE', 'Kenza DE')).toBe(false)              // le dossier choisi lui-même
+    expect(isStoryOnlyFolder('Kenza DE/CTA', 'Kenza DE/CTA')).toBe(false)      // choisi exprès
+    expect(isStoryOnlyFolder('Kenza DE/Ctapult', 'Kenza DE')).toBe(false)
+    expect(isStoryOnlyFolder('Zoe FR/Story CTA', '')).toBe(true)               // pool choisi à la main
+    expect(isStoryOnlyFolder('Kenza DE/KENZA CTA', 'Kenza DE')).toBe(true)
+    expect(isStoryOnlyFolder('Kenza DE/pdp_kenza', 'Kenza DE')).toBe(true)
+    expect(isStoryOnlyFolder('Kenza DE/REELS PAP', 'Kenza DE')).toBe(false)
+  })
+})

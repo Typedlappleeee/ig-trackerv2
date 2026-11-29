@@ -41,7 +41,7 @@ import { listJobs, scanAccountsAndWait, queueAccountScan, stopDevices, releaseDe
 import { claudeStatus } from '@/lib/claude'
 import { loadDevContainers, saveDevContainers, addDevContainer, removeDevContainer, loadStoryLink, saveStoryLink, setContainerScope, pullContainers, subscribeContainers } from '@/lib/irtContainers'
 import { startRun, cancelRun } from '@/lib/runStore'
-import { folderMedia, loadBankSummary, type BankSummary } from '@/lib/flowEngine'
+import { folderMedia, isStoryOnlyFolder, loadBankSummary, type BankSummary } from '@/lib/flowEngine'
 import BankPicker, { type PickerResult } from '@/components/BankPicker'
 import { themeFor } from '@/lib/theme'
 import { confirmDialog, toast } from '@/lib/ui'
@@ -832,6 +832,12 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       // Story CTA : photos ET vidéos du dossier (même enchaînement sur l'iPhone : galerie, éditeur, sticker lien)
       try { pool = await folderMedia(bankScope, src.folder, kind === 'story' ? 'any' : isImg ? 'image' : 'video') }
       catch (e) { setLogs([`⚠ Banque : ${e instanceof Error ? e.message : String(e)}`]); setRunning(false); return }
+      // Reels / carrousels : jamais les médias des sous-dossiers Story CTA / photos de profil (« CTA », « PDP »…)
+      if (kind !== 'story') {
+        const before = pool.length
+        pool = pool.filter(v => !isStoryOnlyFolder((v as { folder?: string | null }).folder, src.folder))
+        if (pool.length < before) setLogs(l => [...l, `🚫 ${before - pool.length} média(s) des sous-dossiers CTA / Story / photo de profil écarté(s) : jamais publiés en ${kind === 'carousel' ? 'carrousel' : 'Reel'}`])
+      }
       if (!pool.length) { setLogs([kind === 'story' ? `⚠ Le dossier « ${src.folder} » ne contient aucune photo ni vidéo.` : isImg ? `⚠ Le dossier « ${src.folder} » ne contient aucune photo.` : `⚠ Le dossier « ${src.folder} » ne contient aucune vidéo.`]); setRunning(false); return }
       if (pool.length < perPost) { setLogs([`⚠ Le dossier « ${src.folder} » n’a que ${pool.length} photo(s) : il en faut ${perPost} par carrousel.`]); setRunning(false); return }
     }
@@ -866,12 +872,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       // pool choisi à la main : compteurs RELUS en base (le pool gardé dans le navigateur avait de vieux compteurs, et des
       // vidéos depuis publiées / mises à la corbeille)
       if (src.mode === 'pick') {
-        const ids = [...new Set(pool.map(v => v.id))], fresh = new Map<string, VidRef & { deleted_at?: string | null }>()
+        const ids = [...new Set(pool.map(v => v.id))], fresh = new Map<string, VidRef & { deleted_at?: string | null; folder?: string | null }>()
         for (let i = 0; i < ids.length; i += 300) {
-          const { data } = await supabase.from('content_bank').select('id,title,storage_path,file_url,used_count,deleted_at').in('id', ids.slice(i, i + 300))
-          for (const r of (data ?? []) as (VidRef & { deleted_at?: string | null })[]) fresh.set(r.id, r)
+          const { data } = await supabase.from('content_bank').select('id,title,storage_path,file_url,used_count,deleted_at,folder').in('id', ids.slice(i, i + 300))
+          for (const r of (data ?? []) as (VidRef & { deleted_at?: string | null; folder?: string | null })[]) fresh.set(r.id, r)
         }
         if (fresh.size) pool = pool.map(v => fresh.get(v.id) ?? v).filter(v => !(v as { deleted_at?: string | null }).deleted_at)
+        // pool choisi à la main (ex. « Tout ajouter » sur toute la Banque) : jamais les médias des dossiers CTA / Story / PDP
+        const beforeCta = pool.length
+        pool = pool.filter(v => !isStoryOnlyFolder((v as { folder?: string | null }).folder, ''))
+        if (pool.length < beforeCta) setLogs(l => [...l, `🚫 ${beforeCta - pool.length} média(s) des dossiers CTA / Story / photo de profil écarté(s) : jamais publiés en ${kind === 'carousel' ? 'carrousel' : 'Reel'}`])
       }
       const totalPicked = pool.length, usedPicked = pool.filter(v => (v.used_count ?? 0) > 0).length
       // déjà publiées (avant que la suppression auto existe, ou par un autre outil) : mises à la corbeille maintenant,

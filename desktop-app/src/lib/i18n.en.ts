@@ -5343,6 +5343,8 @@ export const EN: Dict = {
     ["🔔 Alerte iOS ({0})", "🔔 iOS alert ({0})"],
     ["🎞️ Dernière vidéo (1re vignette avec durée {0}) → tap ({1}, {2})", "🎞️ Latest video (1st thumbnail with duration {0}) → tap ({1}, {2})"],
     ["écran « New post » → Next en haut à droite ({0}, {1})", "“New post” screen → Next at the top right ({0}, {1})"],
+    ["🚫 {0} média(s) des sous-dossiers CTA / Story / photo de profil écarté(s) : jamais publiés en {1}", "🚫 {0} media from CTA / Story / profile picture subfolders left out: never posted as {1}"],
+    ["🚫 {0} média(s) des dossiers CTA / Story / photo de profil écarté(s) : jamais publiés en {1}", "🚫 {0} media from CTA / Story / profile picture folders left out: never posted as {1}"],
     ["{0} en cours", "{0} running"],
     ["Résultats compte par compte : page Résultats", "Account-by-account results: Results page"],
     ["terminé", "done"],

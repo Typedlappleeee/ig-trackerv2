@@ -213,14 +213,25 @@ export async function loadBankSummary(scope: Scope): Promise<BankSummary> {
 
 // Médias d'un dossier, lus AU LANCEMENT (les ajouts récents sont pris) — pour les outils hors
 // Flow Builder (iRemoTech). Sans lignes repères de dossier ni corbeille.
-export interface FolderMedia { id: string; title: string; storage_path: string | null; file_url: string | null; used_count: number }
+export interface FolderMedia { id: string; title: string; storage_path: string | null; file_url: string | null; used_count: number; folder?: string | null }
 export async function folderMedia(scope: Scope, folder: string, kind: 'video' | 'image' | 'any'): Promise<FolderMedia[]> {
   const rows = await bankRows(scope)
   const list = rows
     .filter(r => isMedia(r) && (kind === 'any' ? kindOf(r) === 'video' || kindOf(r) === 'image' : kindOf(r) === kind) && isWithin(r.folder, folder))
-    .map(r => ({ id: r.id, title: r.title ?? 'media', storage_path: r.storage_path, file_url: r.file_url, used_count: r.used_count ?? 0, tags: r.tags ?? null }))
+    .map(r => ({ id: r.id, title: r.title ?? 'media', storage_path: r.storage_path, file_url: r.file_url, used_count: r.used_count ?? 0, tags: r.tags ?? null, folder: r.folder ?? null }))
   // jamais un média dont le fichier n'existe plus (il ferait rater le post) : retiré et mis à la corbeille
   return dropBroken(list).catch(() => list)
+}
+
+/** Sous-dossier réservé à la Story CTA ou aux photos de profil (« CTA », « Story », « Stories », « PDP », « PFP »,
+ *  « Photo de profil »…) sous le dossier choisi : ses médias ne partent JAMAIS en Reel / carrousel (vu le 29/11/2026 :
+ *  des vidéos CTA / PDP publiées en Reels parce que le dossier choisi inclut ses sous-dossiers). Le dossier choisi
+ *  lui-même compte seulement si c'est lui qu'on a choisi exprès. Pure. */
+export function isStoryOnlyFolder(folder: string | null | undefined, chosen: string): boolean {
+  const f = (folder ?? '').replace(/\/+$/, ''), c = chosen.replace(/\/+$/, '')
+  if (!f || f === c) return false
+  const below = f.startsWith(c + '/') ? f.slice(c.length + 1) : f
+  return below.split('/').some(seg => { const t = seg.trim(); return /(^|[^a-z0-9])(cta|pdp|pfp|stor(y|ies)|avatar)s?([^a-z0-9]|$)/i.test(t) || /photos?[\s_-]*de[\s_-]*profil|profile?[\s_-]*pic/i.test(t) || /^profile?s?$/i.test(t) })
 }
 
 // Médias (ids) d'un bloc selon sa source, résolus au lancement.
