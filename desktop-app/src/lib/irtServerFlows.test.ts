@@ -1,0 +1,99 @@
+// Sessions serveur : Story CTA, carrousel, setup et warm-up (moteur de vision remplacé par des faux) — on vérifie
+// l'enchaînement et ce qui est remonté au serveur (compteurs, corbeille, résultats, réglages d'équipe).
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const calls: string[] = []
+const state = { open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true as boolean | null, bio: true as boolean | null }, warm: true }
+vi.stubGlobal('localStorage', { getItem: () => '1', setItem: () => undefined, removeItem: () => undefined })
+vi.mock('./iremotech', () => ({ uploadMedia: vi.fn(async () => { calls.push('upload'); return true }), lastUploadError: () => null }))
+vi.mock('./pfpGenerator', () => ({ generatePfp: async () => ({ bytes: new Uint8Array([1, 2, 3]) }) }))
+vi.mock('./studioTools', () => ({ runImageSpoof: async (b: Uint8Array) => b, SPOOF_DEVICES: [{ k: 'iphone15' }] }))
+vi.mock('./iremotechVision', () => ({
+  recalibrateTouch: async () => undefined, disableAutoCorrect: async () => true, touchBroken: async () => false,
+  forceCloseForegroundApp: async () => { calls.push('close') }, airplaneReset: async () => { calls.push('airplane') },
+  warmupEditsByVision: async () => undefined,
+  openTargetByVision: async (_k: string, _d: string, c: string) => { calls.push(`open ${c}`); return state.open },
+  warmupByVision: async () => { calls.push('warmup'); return { ok: state.warm, reels: 3, likes: 0, comments: 0 } },
+  postReelByVision: async () => { calls.push('reel'); return state.post },
+  postStoryByVision: async (_k: string, _d: string, o: { link?: string }) => { calls.push(`story ${o.link}`); return state.post },
+  postCarouselByVision: async (_k: string, _d: string, o: { count: number; music?: boolean }) => { calls.push(`carousel ${o.count} ${o.music}`); return state.post },
+  setupProfileByVision: async (_k: string, _d: string, o: { pfp?: boolean; bio?: string }) => { calls.push(`setup ${o.pfp} ${o.bio ?? ''}`); return { ...state.setup } },
+  claudeCleanup: async () => false, resetPublishFlag: () => undefined, publishTapped: () => state.publishTapped, targetNotInList: () => state.notInList,
+}))
+const { runServerPhone, planTitle } = await import('./irtServerSession')
+type Opts = import('./irtServerSession').ServerOpts
+
+const vid = (id: string, title: string) => ({ id, title, filename: `${title}.jpg`, storage_path: `p/${id}.jpg`, file_url: null })
+const base: Opts = { airplaneOn: false, gapMin: 1, gapScroll: false, parallel: false }
+function hooks() {
+  const out = { ticks: [] as boolean[], skips: 0, trash: [] as string[], recs: [] as string[], story: [] as string[], posted: [] as string[], bytes: 0, bumped: [] as string[] }
+  return { out, h: {
+    log: () => undefined, shouldStop: () => false, mediaUrl: async () => 'https://x/y.jpg',
+    bumpUsed: (id: string) => { out.bumped.push(id) }, tick: (ok: boolean) => { out.ticks.push(ok) }, skip: () => { out.skips++ },
+    trash: (id: string) => { out.trash.push(id) }, rec: (_d: string, _p: string, n: string, ok: boolean) => { out.recs.push(`${n}:${ok}`) },
+    teamStory: (d: string, c: string) => { out.story.push(`${d}::${c}`) }, teamPosted: (d: string, c: string, b: string[]) => { out.posted.push(`${d}::${c}=${b.join(',')}`) },
+    uploadBytes: async () => { out.bytes++; return true },
+  } }
+}
+beforeEach(() => { calls.length = 0; Object.assign(state, { open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true, bio: true }, warm: true }) })
+vi.stubGlobal('fetch', vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(4) })))
+
+describe('sessions serveur', () => {
+  it('Story CTA : mode avion toujours, lien du compte, copie spoofée consommée, date gardée pour l’équipe', async () => {
+    vi.useFakeTimers()
+    const { out, h } = hooks()
+    const p = runServerPhone('k', { dev: 'd1', name: 'STEVIE1', jobs: [{ container: '@a', vids: [vid('1', 'photo · copie 2')], caption: 'txt', link: 'https://l.ink/a' }] }, { ...base, storyUnique: true }, h, 'story')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(calls).toContain('airplane')
+    expect(calls).toContain('story https://l.ink/a')
+    expect(out.bytes).toBe(1)                       // photo aux métadonnées uniques envoyée en octets
+    expect(out.trash).toEqual(['1'])                // copie consommée même sans l'option corbeille
+    expect(out.story).toEqual(['d1::@a'])
+    expect(out.ticks).toEqual([true]); expect(out.recs).toEqual(['@a:true'])
+  })
+  it('carrousel : photos dans l’ordre inverse, musique, corbeille seulement si l’option est cochée', async () => {
+    vi.useFakeTimers()
+    const { out, h } = hooks()
+    const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@a', vids: [vid('1', 'kenz 1'), vid('2', 'kenz 2')], caption: 'c' }] }, { ...base, carMusic: true, trash: true }, h, 'carousel')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(calls.filter(c => c === 'upload')).toHaveLength(2)
+    expect(calls).toContain('carousel 2 true')
+    expect(out.trash).toEqual(['1', '2'])
+    expect(out.posted).toEqual(['d1::@a=kenz 1,kenz 2'])
+  })
+  it('compte absent de la liste : retiré du total, pas un échec', async () => {
+    vi.useFakeTimers()
+    state.open = false; state.notInList = true
+    const { out, h } = hooks()
+    const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@x', vids: [vid('1', 'v')], caption: '' }, { container: '@x', vids: [vid('2', 'w')], caption: '' }] }, base, h, 'reel')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(out.skips).toBe(2); expect(out.ticks).toEqual([]); expect(out.recs).toEqual([])
+  })
+  it('setup : photo générée envoyée, bio du plan, résultat par compte', async () => {
+    vi.useFakeTimers()
+    state.setup = { pfp: true, bio: false }
+    const { out, h } = hooks()
+    const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@a', vids: [], caption: '', bio: 'ma bio' }] }, { ...base, setupPfp: true }, h, 'setup')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(out.bytes).toBe(1)
+    expect(calls).toContain('setup true ma bio')
+    expect(out.ticks).toEqual([false]); expect(out.recs).toEqual(['@a:false'])
+  })
+  it('warm-up : un scroll par compte', async () => {
+    vi.useFakeTimers()
+    const { out, h } = hooks()
+    const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@a', vids: [], caption: '' }, { container: '@b', vids: [], caption: '' }] }, { ...base, airplaneOn: true, warmup: { minMs: 1, maxMs: 2, likeRate: 0, commentRate: 0 } }, h, 'warmup')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(calls.filter(c => c === 'warmup')).toHaveLength(2)
+    expect(calls.filter(c => c === 'airplane')).toHaveLength(2)
+    expect(out.ticks).toEqual([true, true])
+  })
+  it('titre de session', () => {
+    expect(planTitle({ kind: 'story', opts: base, phones: [{ dev: 'd', name: 'S', jobs: [{ container: '@a', vids: [], caption: '' }] }] })).toBe('Story CTA · 1 iPhone(s) · 1 compte(s)')
+  })
+})

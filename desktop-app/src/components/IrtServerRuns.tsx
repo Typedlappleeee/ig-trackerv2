@@ -57,7 +57,7 @@ export default function IrtServerRuns({ scope, refreshKey }: { scope: { orgId: s
               <span style={{ width: 8, height: 8, borderRadius: 99, background: st.c, flex: 'none' }} />
               <span style={{ fontSize: 12.5, color: INK, fontWeight: 600 }} data-no-tr>{r.title ?? 'Session'}</span>
               <span style={{ fontSize: 12, color: st.c }}>{r.cancel_requested && r.status === 'running' ? 'Arrêt demandé…' : st.t}</span>
-              <span style={{ fontSize: 12, color: MUTED, fontVariantNumeric: 'tabular-nums' }}>{`${p.ok ?? 0} publié(s) · ${p.done ?? 0}/${p.total ?? 0}`}</span>
+              <span style={{ fontSize: 12, color: MUTED, fontVariantNumeric: 'tabular-nums' }}>{`${p.ok ?? 0} réussi(s) · ${p.done ?? 0}/${p.total ?? 0}`}</span>
               <span style={{ fontSize: 11.5, color: DIM }} data-no-tr>{[r.created_by_name, new Date(r.created_at).toLocaleString()].filter(Boolean).join(' · ')}</span>
               <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
                 <button type="button" style={btn} onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? 'Masquer le journal' : 'Journal'}</button>

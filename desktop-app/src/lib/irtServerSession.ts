@@ -1,66 +1,122 @@
-// iRemoTech sur SERVEUR (PC éteint) — étape 1 : sessions Posting Reels.
-// La page ScaleFlow prépare un « plan » (iPhones → posts : compte, vidéo, description, lieu) et l'enregistre dans
-// irt_server_runs ; le programme serveur (public/irt-worker/worker.mjs) ouvre la page irt-worker.html dans un navigateur
-// sans écran et appelle `runServerPhone` pour chaque iPhone. Même enchaînement que le Posting Reels de la page
-// (BlowAutoPilot.tsx `run('reel')`) : compte → post → scroll → post… puis Instagram fermé + mode avion → compte suivant.
-// Toute évolution du Posting Reels de la page doit être reportée ici (et inversement).
-import { uploadMedia } from './iremotech'
+// iRemoTech sur SERVEUR (PC éteint) : Posting Reels, carrousel photo, Story CTA, setup de profil et warm-up.
+// La page ScaleFlow prépare un « plan » (iPhones → tâches : compte, médias, description / lien / bio déjà générés) et
+// l'enregistre dans irt_server_runs ; le programme serveur (public/irt-worker/worker.mjs) ouvre la page irt-worker.html
+// dans un navigateur sans écran et appelle `runServerPhone` pour chaque iPhone.
+// COPIE des enchaînements de la page (BlowAutoPilot.tsx : `run`, `runSetup`, `runWarmup`) : toute évolution de l'un doit
+// être reportée dans l'autre. Ce qui dépend de la session de l'utilisateur (Banque, résultats, réglages d'équipe) passe
+// par les fonctions `ServerHooks`, fournies par le programme serveur.
+import { uploadMedia, lastUploadError } from './iremotech'
 import {
   recalibrateTouch, disableAutoCorrect, forceCloseForegroundApp, airplaneReset, warmupEditsByVision, openTargetByVision,
-  warmupByVision, postReelByVision, type LocTarget,
+  warmupByVision, postReelByVision, postStoryByVision, postCarouselByVision, setupProfileByVision, touchBroken,
+  claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, type LocTarget,
 } from './iremotechVision'
+import { generatePfp } from './pfpGenerator'
+import { runImageSpoof, SPOOF_DEVICES } from './studioTools'
 
 /** Lieu sérialisable (les RegExp ne passent pas en JSON) : sources des expressions, insensibles à la casse. */
 export interface ServerLoc { q: string; label: string; city: string; region: string; first?: string }
 export interface ServerVid { id: string; title: string; filename: string; storage_path: string | null; file_url: string | null }
-export interface ServerJob { container: string; vids: ServerVid[]; caption: string; location?: ServerLoc | null }
+/** Une tâche d'un iPhone. Posting : `vids` + `caption` (+ `location`) ; Story CTA : `vids` + `link` + `caption` (texte du
+ *  sticker) ; setup : `bio` (déjà générée) ; warm-up : seulement `container`. */
+export interface ServerJob { container: string; vids: ServerVid[]; caption: string; location?: ServerLoc | null; link?: string; bio?: string | null }
 export interface ServerPhone { dev: string; name: string; jobs: ServerJob[] }
-export interface ServerOpts { airplaneOn: boolean; gapMin: number; gapScroll: boolean; parallel: boolean }
-export interface ServerPlan { kind: 'reel'; phones: ServerPhone[]; opts: ServerOpts }
+export type ServerKind = 'reel' | 'carousel' | 'story' | 'setup' | 'warmup'
+export interface ServerWarmup { minMs: number; maxMs: number; likeRate: number; commentRate: number; comments?: string[] }
+export interface ServerOpts {
+  airplaneOn: boolean; gapMin: number; gapScroll: boolean; parallel: boolean
+  carMusic?: boolean          // carrousel : musique obligatoire
+  storyUnique?: boolean       // Story : métadonnées uniques (photos)
+  trash?: boolean             // média publié → retiré de la Banque (corbeille)
+  setupPfp?: boolean          // setup : photo de profil générée
+  warmup?: ServerWarmup       // warm-up : durée et rythme
+}
+export interface ServerPlan { kind: ServerKind; phones: ServerPhone[]; opts: ServerOpts }
+export const KIND_LABEL: Record<ServerKind, string> = { reel: 'Reels', carousel: 'Carrousels', story: 'Story CTA', setup: 'Setup', warmup: 'Warm-up' }
 
 export const locToServer = (l: LocTarget | undefined | null): ServerLoc | null =>
   l ? { q: l.q, label: l.label, city: l.city.source, region: l.region.source, first: l.first?.source } : null
 export const locFromServer = (l: ServerLoc | undefined | null): LocTarget | undefined =>
   l ? { q: l.q, label: l.label, city: new RegExp(l.city, 'i'), region: new RegExp(l.region, 'i'), first: l.first ? new RegExp(l.first, 'i') : undefined } : undefined
 
-/** Nombre total de posts d'un plan. Pure. */
+/** Nombre total de tâches d'un plan. Pure. */
 export const planTotal = (p: ServerPlan) => p.phones.reduce((n, ph) => n + ph.jobs.length, 0)
+/** Titre d'une session (« Story CTA · 3 iPhone(s) · 12 compte(s) »). Pure. */
+export const planTitle = (p: ServerPlan) => `${KIND_LABEL[p.kind]} · ${p.phones.length} iPhone(s) · ${planTotal(p)} ${p.kind === 'setup' || p.kind === 'warmup' || p.kind === 'story' ? 'compte(s)' : 'post(s)'}`
 
 export interface ServerHooks {
   log: (m: string) => void
   shouldStop: () => boolean
-  /** lien de téléchargement de la vidéo (lien signé de la Banque, fourni par le serveur) */
+  /** lien de téléchargement du média (lien signé de la Banque, fourni par le serveur) */
   mediaUrl: (v: ServerVid) => Promise<string | null>
   /** +1 au compteur d'utilisation du média */
   bumpUsed: (id: string) => void
-  /** un post terminé (réussi ou non) */
+  /** une tâche terminée (réussie ou non) */
   tick: (ok: boolean) => void
+  /** tâche retirée du total (compte introuvable sur l'iPhone : ni réussie ni ratée) */
+  skip?: () => void
+  /** média publié → corbeille de la Banque */
+  trash?: (id: string) => void
+  /** résultat d'un compte pour la page Résultats */
+  rec?: (dev: string, phone: string, name: string, ok: boolean, error?: string) => void
+  /** réglages d'équipe : Story CTA publiée / vidéos d'origine publiées par ce compte */
+  teamStory?: (dev: string, container: string) => void
+  teamPosted?: (dev: string, container: string, bases: string[]) => void
+  /** octets (photo générée / photo aux métadonnées uniques) → pellicule de l'iPhone */
+  uploadBytes?: (dev: string, bytes: Uint8Array, filename: string) => Promise<boolean>
 }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+const imgName = () => `IMG_${1000 + Math.floor(Math.random() * 9000)}.jpg`
+const baseOf = (v: ServerVid) => (v.title || v.id).split(' · ')[0].trim().toLowerCase()
+const unit = (c: string) => c.startsWith('@') ? 'compte' : 'container'
 
-/** Session complète d'UN iPhone (tous ses posts). Ne lève pas d'erreur : chaque problème est écrit au journal. */
-export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks): Promise<void> {
+/** Session complète d'UN iPhone (toutes ses tâches). Ne lève pas d'erreur : chaque problème est écrit au journal. */
+export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, kind: ServerKind = 'reel'): Promise<void> {
   const tag = `[${p.name}]`
   const log = (m: string) => h.log(`${tag} ${m}`)
   const vh = { log, shouldStop: h.shouldStop }
+  const rec = (c: string, ok: boolean, error?: string) => h.rec?.(p.dev, p.name, c, ok, error)
   try {
     await recalibrateTouch(key, p.dev, vh)
+    // écran qui ne répond plus aux touches : iPhone sauté, avec un message clair (comme dans la page)
+    if (await touchBroken(key, p.dev, vh)) { for (const j of p.jobs) { h.tick(false); rec(j.container, false, 'écran de l’iPhone ne répond pas aux touches') } log('🏁 iPhone terminé'); return }
     // correction automatique du clavier iOS coupée une fois par iPhone (mémo dans le profil du navigateur du serveur)
-    const acKey = `sf-irt-kbclean2-${p.dev}`
-    let acDone = false
-    try { acDone = localStorage.getItem(acKey) === '1' } catch { /* noop */ }
-    if (!acDone && await disableAutoCorrect(key, p.dev, vh)) { try { localStorage.setItem(acKey, '1') } catch { /* noop */ } }
+    if (kind !== 'warmup') {
+      const acKey = `sf-irt-kbclean2-${p.dev}`
+      let acDone = false
+      try { acDone = localStorage.getItem(acKey) === '1' } catch { /* noop */ }
+      if (!acDone && await disableAutoCorrect(key, p.dev, vh)) { try { localStorage.setItem(acKey, '1') } catch { /* noop */ } }
+    }
   } catch (e) { log(`⚠ préparation de l’iPhone : ${e instanceof Error ? e.message : String(e)}`) }
 
+  if (kind === 'setup') await setupPhone(key, p, opts, h, log, vh, rec)
+  else if (kind === 'warmup') await warmupPhone(key, p, opts, h, log, vh, rec)
+  else await postingPhone(key, p, opts, h, kind, log, vh, rec)
+  log('🏁 iPhone terminé')
+}
+
+type Vh = { log: (m: string) => void; shouldStop: () => boolean }
+type Rec = (c: string, ok: boolean, error?: string) => void
+
+/** Ouvre le compte / container ; un 2e essai après remise au propre par l'IA. 'missing' = compte absent de la liste. */
+async function reach(key: string, dev: string, c: string, vh: Vh): Promise<'ok' | 'missing' | 'fail'> {
+  let ok = await openTargetByVision(key, dev, c, vh)
+  if (!ok && !vh.shouldStop() && !targetNotInList(dev) && await claudeCleanup(key, dev, vh)) ok = await openTargetByVision(key, dev, c, vh)
+  return ok ? 'ok' : targetNotInList(dev) && !vh.shouldStop() ? 'missing' : 'fail'
+}
+
+// ── Posting : Reels, carrousel photo, Story CTA ──────────────────────────────────────────────────────────────────
+async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, kind: 'reel' | 'carousel' | 'story', log: (m: string) => void, vh: Vh, rec: Rec): Promise<void> {
   let stayedIn: string | null = null
   let cleaned = false
-  const unreachable = new Set<string>()
+  const unreachable = new Set<string>(), notFound = new Set<string>()
   for (const [ji, job] of p.jobs.entries()) {
     if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
-    if (unreachable.has(job.container)) { log(`⏭ « ${job.container} » sauté (compte non atteint plus tôt dans la session)`); h.tick(false); continue }
+    if (notFound.has(job.container)) { h.skip?.(); continue }
+    if (unreachable.has(job.container)) { log(`⏭ « ${job.container} » sauté (compte non atteint plus tôt dans la session)`); h.tick(false); rec(job.container, false, 'compte non atteint (sauté)'); continue }
     try {
-      log(`\n📦 ${job.container.startsWith('@') ? 'compte' : 'container'} « ${job.container} » · ${job.vids.map(v => v.title).join(' + ')}`)
+      log(`\n📦 ${unit(job.container)} « ${job.container} » · ${job.vids.map(v => v.title).join(' + ')}`)
       const sameAcct = stayedIn === job.container
       if (!sameAcct) {
         if (ji > 0 && job.container.startsWith('@') && !cleaned) {
@@ -68,10 +124,16 @@ export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOp
           await forceCloseForegroundApp(key, p.dev, vh)
         }
         cleaned = false
-        if (opts.airplaneOn) await airplaneReset(key, p.dev, vh)
+        // Story CTA : nouvelle IP avant CHAQUE compte, toujours
+        if (opts.airplaneOn || kind === 'story') await airplaneReset(key, p.dev, vh)
         if (!job.container.startsWith('@')) await warmupEditsByVision(key, p.dev, job.container, vh)
-        const ok = await openTargetByVision(key, p.dev, job.container, vh)
-        if (!ok) { log(`⏭ ${job.container.startsWith('@') ? 'compte' : 'container'} « ${job.container} » non atteint → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; unreachable.add(job.container); h.tick(false); stayedIn = null; continue }
+        const r = await reach(key, p.dev, job.container, vh)
+        if (r === 'missing') {
+          const left = p.jobs.slice(ji).filter(j => j.container === job.container).length
+          log(`🔎 compte « ${job.container} » introuvable sur cet iPhone → ${left} post(s) ignoré(s), pas compté(s) comme échec`)
+          notFound.add(job.container); h.skip?.(); stayedIn = null; continue
+        }
+        if (r === 'fail') { log(`⏭ ${unit(job.container)} « ${job.container} » non atteint → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; unreachable.add(job.container); h.tick(false); rec(job.container, false, 'compte non atteint'); stayedIn = null; continue }
         await sleep(1200)
       }
       stayedIn = null
@@ -85,29 +147,132 @@ export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOp
         } else { log(`⏳ pause ${Math.round(ms / 6000) / 10} min avant le post…`); const end = Date.now() + ms; while (Date.now() < end && !h.shouldStop()) await sleep(1000) }
         if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
       }
-      // vidéo → iPhone
-      let injected = true
-      for (const v of [...job.vids].reverse()) {
+      // médias → iPhone (carrousel : ordre INVERSE, la 1re photo = la plus récente)
+      let injected = true, why = ''
+      for (const [i, v] of [...job.vids].reverse().entries()) {
         const url = await h.mediaUrl(v)
-        if (!url) { injected = false; break }
-        log('⬆ injection du média…')
-        if (!await uploadMedia(key, p.dev, url, v.filename)) { injected = false; break }
+        if (!url) { injected = false; why = `fichier « ${v.title} » absent du stockage de la Banque`; break }
+        log(`⬆ injection ${job.vids.length > 1 ? `de la photo ${job.vids.length - i}/${job.vids.length}` : 'du média'}…`)
+        // Story : métadonnées uniques pour les PHOTOS (micro-recadrage + EXIF réécrit) ; les vidéos partent telles quelles
+        const isVid = /\.(mp4|mov|m4v|webm)$/i.test(v.storage_path ?? v.file_url ?? v.filename)
+        if (kind === 'story' && opts.storyUnique && !isVid && h.uploadBytes) {
+          try {
+            const src = new Uint8Array(await (await fetch(url)).arrayBuffer())
+            const iphones = SPOOF_DEVICES.filter(d => /iphone/i.test(d.k))
+            const spoofed = await runImageSpoof(src, { seed: Math.random() * 1e6, intensity: 'subtle', device: iphones[Math.floor(Math.random() * iphones.length)]?.k ?? null })
+            if (!await h.uploadBytes(p.dev, spoofed, imgName())) { injected = false; why = 'envoi refusé par iRemoTech'; break }
+            continue
+          } catch { log('   (métadonnées uniques impossibles sur ce fichier → original)') }
+        }
+        if (!await uploadMedia(key, p.dev, url, v.filename)) { injected = false; const e = lastUploadError(p.dev) ?? ''; why = /fetch média 4\d\d|média 4\d\d/.test(e) ? `fichier « ${v.title} » introuvable dans la Banque (supprimé ?)` : `envoi refusé par iRemoTech${e ? ` (${e})` : ''}`; break }
+        if (job.vids.length > 1) await sleep(2500) // dates distinctes → ordre de la galerie garanti
       }
-      if (!injected) { log('❌ média introuvable ou injection refusée → suivant'); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; h.tick(false); continue }
+      if (!injected) { log(`❌ ${why || 'média introuvable ou injection refusée'} → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; h.tick(false); rec(job.container, false, why || 'média introuvable ou injection refusée'); continue }
       log('⏳ 10 s (indexation)…')
       await sleep(10000)
-      const posted = await postReelByVision(key, p.dev, { caption: job.caption, location: locFromServer(job.location), stay: nextSame }, vh)
-      if (posted && nextSame) stayedIn = job.container
+      const doPost = async () => {
+        resetPublishFlag(p.dev)
+        try {
+          return kind === 'story'
+            ? await postStoryByVision(key, p.dev, { link: job.link, caption: job.caption }, vh)
+            : kind === 'carousel'
+              ? await postCarouselByVision(key, p.dev, { count: job.vids.length, caption: job.caption, music: !!opts.carMusic, location: locFromServer(job.location), stay: nextSame }, vh)
+              : await postReelByVision(key, p.dev, { caption: job.caption, location: locFromServer(job.location), stay: nextSame }, vh)
+        } catch (e) { log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)}`); return false }
+      }
+      let posted = await doPost()
+      // ÉCHEC AVANT le bouton de publication : l'IA remet l'écran au propre et on retente UNE fois. Après Share : jamais.
+      if (!posted && !h.shouldStop() && !publishTapped(p.dev) && await claudeCleanup(key, p.dev, vh)) {
+        log('🔁 2e essai du post (rien n’avait été publié)')
+        if (await openTargetByVision(key, p.dev, job.container, vh)) { await sleep(1200); posted = await doPost() }
+      }
+      if (posted && nextSame && kind !== 'story') stayedIn = job.container
       log(posted ? `✅ « ${job.container} » publié` : `⚠ « ${job.container} » interrompu`)
       if (!posted && !h.shouldStop()) { log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); stayedIn = null; cleaned = true }
-      if (posted) for (const v of job.vids) h.bumpUsed(v.id)
+      if (posted) {
+        for (const v of job.vids) h.bumpUsed(v.id)
+        if (kind === 'story') h.teamStory?.(p.dev, job.container)
+        else h.teamPosted?.(p.dev, job.container, job.vids.map(baseOf))
+        // Story : une COPIE spoofée publiée est toujours consommée ; sinon corbeille seulement si l'option est cochée
+        for (const v of job.vids) {
+          const copy = kind === 'story' && / · copie \d+/i.test(v.title)
+          if (!copy && !opts.trash) continue
+          h.trash?.(v.id)
+          log(copy ? `🧬 copie « ${v.title} » consommée (corbeille)` : `🗑 « ${v.title} » publié → retiré de la Banque (corbeille, 7 j)`)
+        }
+      }
       h.tick(posted)
+      if (!h.shouldStop() || posted) rec(job.container, posted, posted ? undefined : 'publication interrompue')
     } catch (e) {
       log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)} → post suivant`)
       try { await forceCloseForegroundApp(key, p.dev, vh); cleaned = true } catch { /* noop */ }
       stayedIn = null
-      h.tick(false)
+      h.tick(false); rec(job.container, false, 'erreur inattendue')
     }
   }
-  log('🏁 iPhone terminé')
+}
+
+// ── Setup de profil : photo générée + bio (déjà écrite dans le plan) ─────────────────────────────────────────────
+async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, log: (m: string) => void, vh: Vh, rec: Rec): Promise<void> {
+  const pfp = !!opts.setupPfp
+  for (const job of p.jobs) {
+    if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
+    const c = job.container
+    try {
+      log(`\n🪪 ${c}`)
+      const r0 = await reach(key, p.dev, c, vh)
+      if (r0 === 'missing') { log(`🔎 compte « ${c} » introuvable sur cet iPhone → ignoré, pas compté comme échec`); await forceCloseForegroundApp(key, p.dev, vh); h.skip?.(); continue }
+      if (r0 === 'fail') { log(`⏭ ${c} non atteint`); await forceCloseForegroundApp(key, p.dev, vh); h.tick(false); rec(c, false, 'compte non atteint'); continue }
+      if (pfp) {
+        const { bytes } = await generatePfp()
+        log('🎨 photo de profil générée → envoi sur l’iPhone')
+        if (!h.uploadBytes || !await h.uploadBytes(p.dev, bytes, imgName())) { log('❌ envoi de la photo refusé'); h.tick(false); rec(c, false, 'envoi de la photo refusé'); continue }
+        await sleep(9000)
+      }
+      const bio = job.bio || undefined
+      const r = await setupProfileByVision(key, p.dev, { pfp, bio }, vh)
+      // partie ratée : l'IA remet l'écran au propre, on rouvre le compte et on refait SEULEMENT ce qui manque
+      if (((pfp && r.pfp === false) || (bio && r.bio === false)) && !h.shouldStop() && await claudeCleanup(key, p.dev, vh)) {
+        log(`🔁 2e essai du setup (${[pfp && r.pfp === false ? 'photo' : '', bio && r.bio === false ? 'bio' : ''].filter(Boolean).join(' + ')})`)
+        if (await openTargetByVision(key, p.dev, c, vh)) {
+          const r2 = await setupProfileByVision(key, p.dev, { pfp: pfp && r.pfp === false, bio: r.bio === false ? bio : undefined }, vh)
+          if (r.pfp === false && r2.pfp) r.pfp = true
+          if (r.bio === false && r2.bio) r.bio = true
+        }
+      }
+      const good = (r.pfp ?? true) && (r.bio ?? true)
+      log(`${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}`)
+      if (!good && !h.shouldStop()) { log('🧹 setup raté → Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh) }
+      h.tick(good)
+      rec(c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}`)
+    } catch (e) {
+      log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)} → compte suivant`)
+      try { await forceCloseForegroundApp(key, p.dev, vh) } catch { /* noop */ }
+      h.tick(false); rec(c, false, 'erreur inattendue')
+    }
+  }
+}
+
+// ── Warm-up : scroll naturel sur chaque compte ───────────────────────────────────────────────────────────────────
+async function warmupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, log: (m: string) => void, vh: Vh, rec: Rec): Promise<void> {
+  const cfg = opts.warmup ?? { minMs: 5 * 60_000, maxMs: 8 * 60_000, likeRate: 0.05, commentRate: 0 }
+  for (const job of p.jobs) {
+    if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
+    const c = job.container
+    try {
+      log(`\n🔥 conteneur « ${c} »`)
+      if (opts.airplaneOn) await airplaneReset(key, p.dev, vh)
+      const r0 = await reach(key, p.dev, c, vh)
+      if (r0 === 'missing') { log(`🔎 compte « ${c} » introuvable sur cet iPhone → ignoré, pas compté comme échec`); h.skip?.(); continue }
+      if (r0 === 'fail') { log('⏭ conteneur non atteint'); h.tick(false); rec(c, false, 'compte non atteint'); continue }
+      await sleep(1200)
+      let res: Awaited<ReturnType<typeof warmupByVision>> | undefined
+      try { res = await warmupByVision(key, p.dev, { ...cfg, comments: cfg.comments ?? [] }, vh) } catch (e) { log(`✗ ${e instanceof Error ? e.message : String(e)}`) }
+      h.tick(!!res?.ok)
+      rec(c, !!res?.ok, res?.ok ? undefined : 'warm-up interrompu')
+    } catch (e) {
+      log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)} → compte suivant`)
+      h.tick(false); rec(c, false, 'erreur inattendue')
+    }
+  }
 }

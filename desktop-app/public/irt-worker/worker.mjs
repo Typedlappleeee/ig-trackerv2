@@ -20,7 +20,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '1'
+const VERSION = '2'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -54,11 +54,25 @@ async function irtRelay(route) {
     else if (q.op === 'jobs') { const r = await fetch(`${IRT}/devices/${dev}/automations?limit=${q.limit || 50}`, { headers: H }); out = { ok: r.ok, status: r.status, data: await r.json().catch(() => null) } }
     else if (q.op === 'job') { const r = await fetch(`${IRT}/automations/${encodeURIComponent(q.jobId)}`, { headers: H }); out = { ok: r.ok, status: r.status, data: await r.json().catch(() => null) } }
     else if (q.op === 'media') {
-      const src = await fetch(q.mediaUrl)
-      if (!src.ok) out = { ok: false, error: `média ${src.status}` }
+      // deux sources : fileData (base64 — photo générée par le moteur) ou mediaUrl (lien signé de la Banque)
+      let bytes = null
+      if (typeof q.fileData === 'string' && q.fileData) bytes = Buffer.from(q.fileData, 'base64')
       else {
-        const bytes = Buffer.from(await src.arrayBuffer())
-        const r = await fetch(`${IRT}/devices/${dev}/media?filename=${encodeURIComponent(q.filename || 'video.mp4')}`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/octet-stream' }, body: bytes })
+        const src = await fetch(q.mediaUrl)
+        if (!src.ok) out = { ok: false, error: `fetch média ${src.status}` }
+        else bytes = Buffer.from(await src.arrayBuffer())
+      }
+      if (bytes) {
+        const name = encodeURIComponent(q.filename || 'video.mp4')
+        // flux recommandé par iRemoTech : ticket d'envoi (300 Mo) puis envoi direct ; ancien POST /media en secours
+        let r = null
+        try {
+          const tk = await fetch(`${IRT}/devices/${dev}/media/ticket`, { method: 'POST', headers: H })
+          const tj = tk.ok ? await tk.json().catch(() => null) : null
+          if (tj?.upload_url && tj?.ticket && (!tj.max_bytes || bytes.length <= tj.max_bytes))
+            r = await fetch(`${tj.upload_url}${tj.upload_url.includes('?') ? '&' : '?'}filename=${name}`, { method: 'POST', headers: { Authorization: `Bearer ${tj.ticket}`, 'Content-Type': 'application/octet-stream' }, body: bytes })
+        } catch { r = null }
+        if (!r || !r.ok) r = await fetch(`${IRT}/devices/${dev}/media?filename=${name}`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/octet-stream' }, body: bytes })
         out = { ok: r.ok, status: r.status, data: await r.json().catch(() => null) }
       }
     }
@@ -81,14 +95,46 @@ async function runSession(run) {
   active.set(run.id, true)
   const buf = []
   let done = 0, ok = 0, cancel = false
-  const total = (run.plan?.phones ?? []).reduce((n, p) => n + (p.jobs?.length ?? 0), 0)
+  let total = (run.plan?.phones ?? []).reduce((n, p) => n + (p.jobs?.length ?? 0), 0)
+  const kind = run.plan?.kind || 'reel'
+  // résultats compte par compte → page Résultats de ScaleFlow (table post_runs, une ligne par session)
+  const results = []
+  let resultsId = null, resultsSaved = 0
+  const saveResults = async () => {
+    if (results.length === resultsSaved) return
+    const n = results.length
+    const row = { ok_count: results.filter(e => e.ok).length, err_count: results.filter(e => !e.ok).length, total: n, details: results.slice() }
+    try {
+      if (resultsId) await db.from('post_runs').update(row).eq('id', resultsId)
+      else {
+        // `post_runs.type` a une contrainte dans certaines bases : « irt_<action> » refusé → repli « posting » / « story »
+        const base = { user_id: run.user_id, org_id: run.org_id, ...row }
+        let r = await db.from('post_runs').insert({ ...base, type: `irt_${kind}` }).select('id').single()
+        if (r.error) r = await db.from('post_runs').insert({ ...base, type: kind === 'story' ? 'story' : 'posting' }).select('id').single()
+        resultsId = r.data?.id ?? null
+      }
+      if (resultsId) resultsSaved = n
+    } catch { /* réessayé au prochain passage */ }
+  }
+  // réglages partagés de l'équipe (ligne __sf_team__) : Story CTA publiée / vidéos d'origine déjà publiées par un compte
+  let teamChain = Promise.resolve()
+  const teamPatch = patch => {
+    teamChain = teamChain.then(async () => {
+      const scope_id = run.org_id ?? run.user_id
+      const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', scope_id).eq('device_id', '__sf_team__').maybeSingle()
+      const t = data?.accounts && typeof data.accounts === 'object' && !Array.isArray(data.accounts) ? { ...data.accounts } : {}
+      if (patch?.story) t.lastStory = { ...(t.lastStory || {}), [patch.story]: Date.now() }
+      if (patch?.posted?.key) { const cur = (t.posted || {})[patch.posted.key] || []; t.posted = { ...(t.posted || {}), [patch.posted.key]: [...new Set([...cur, ...(patch.posted.bases || [])])].slice(-200) } }
+      await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!run.org_id, device_id: '__sf_team__', accounts: t, updated_at: now() }, { onConflict: 'scope_id,device_id' })
+    }).catch(() => undefined)
+  }
   const flush = async () => {
     if (!buf.length) return
     const rows = buf.splice(0, buf.length).map(line => ({ run_id: run.id, line, at: now() }))
     const { error } = await db.from('irt_server_logs').insert(rows)
     if (error) log('journal non écrit :', error.message)
   }
-  const flushTimer = setInterval(() => void flush(), 2000)
+  const flushTimer = setInterval(() => { void flush(); void saveResults() }, 2000)
   const beat = setInterval(async () => {
     const { data } = await db.from('irt_server_runs').update({ heartbeat_at: now(), progress: { total, done, ok } }).eq('id', run.id).select('cancel_requested').maybeSingle()
     if (data?.cancel_requested) cancel = true
@@ -117,21 +163,29 @@ async function runSession(run) {
       await db.from('content_bank').update({ used_count: (data?.used_count ?? 0) + 1 }).eq('id', mediaId)
     })
     await page.exposeFunction('wtick', (_id, good) => { done++; if (good) ok++ })
+    await page.exposeFunction('wskip', () => { total = Math.max(done, total - 1) })
+    await page.exposeFunction('wtrash', async (_id, mediaId) => { await db.from('content_bank').update({ deleted_at: now() }).eq('id', mediaId) })
+    await page.exposeFunction('wrec', (_id, e) => { if (e && e.name) results.push({ name: String(e.name), ok: !!e.ok, ...(e.error ? { error: String(e.error).slice(0, 200) } : {}), device: String(e.device || ''), phone: String(e.phone || ''), at: Date.now(), action: kind }) })
+    await page.exposeFunction('wteam', (_id, patch) => { teamPatch(patch) })
     await page.goto(`${ORIGIN}/irt-worker.html?v=${Date.now()}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.irtReady === true, null, { timeout: 120000 })
     const engine = await page.evaluate(() => window.irtVersion)
-    buf.push(`▶ Session sur le serveur ${WORKER_ID} · moteur ScaleFlow ${engine} · ${run.plan.phones.length} iPhone(s) · ${total} post(s)`)
-    const runPhone = p => page.evaluate(([id, k, ph, o]) => window.irtRunPhone(id, k, ph, o), [run.id, key, p, run.plan.opts])
+    const kinds = await page.evaluate(() => window.irtKinds || ['reel'])
+    if (!kinds.includes(kind)) throw new Error(`le moteur ScaleFlow publié ne sait pas encore faire « ${kind} » sur le serveur`)
+    buf.push(`▶ Session « ${kind} » sur le serveur ${WORKER_ID} · moteur ScaleFlow ${engine} · ${run.plan.phones.length} iPhone(s) · ${total} tâche(s)`)
+    const runPhone = p => page.evaluate(([id, k, ph, o, kd]) => window.irtRunPhone(id, k, ph, o, kd), [run.id, key, p, run.plan.opts, kind])
     if (run.plan.opts?.parallel) await Promise.all(run.plan.phones.map(p => runPhone(p).catch(e => { buf.push(`[${p.name}] ❌ ${String(e).slice(0, 200)}`) })))
     else for (const p of run.plan.phones) { if (cancel) break; await runPhone(p).catch(e => { buf.push(`[${p.name}] ❌ ${String(e).slice(0, 200)}`) }) }
     if (cancel) status = 'cancelled'
-    buf.push(cancel ? `⏹ Session arrêtée : ${ok}/${total} publié(s)` : `🏁 Session terminée : ${ok}/${total} publié(s)`)
+    buf.push(cancel ? `⏹ Session arrêtée : ${ok}/${total} réussi(s)` : `🏁 Session terminée : ${ok}/${total} réussi(s)`)
   } catch (e) {
     status = 'failed'; error = e instanceof Error ? e.message : String(e)
     buf.push(`❌ Session interrompue : ${error}`)
   } finally {
     clearInterval(flushTimer); clearInterval(beat)
     await flush()
+    await saveResults()
+    await teamChain
     await db.from('irt_server_runs').update({ status, error, finished_at: now(), heartbeat_at: now(), progress: { total, done, ok } }).eq('id', run.id)
     if (page) await page.close().catch(() => undefined)
     active.delete(run.id)

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./iremotechVision', () => ({}))
 vi.mock('./iremotech', () => ({}))
+vi.mock('./studioTools', () => ({ SPOOF_DEVICES: [] }))
+vi.mock('./pfpGenerator', () => ({}))
 import { locToServer, locFromServer, planTotal } from './irtServerSession'
 import { MARKET_CITIES } from './captionMarkets'
 

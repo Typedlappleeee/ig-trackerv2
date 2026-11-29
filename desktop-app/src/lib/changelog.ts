@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-29e',
+    date: '2026-11-29',
+    title: { fr: 'iRemoTech : tout peut tourner sur le serveur (PC éteint)', en: 'iRemoTech: everything can run on the server (PC off)' },
+    items: {
+      fr: ['La case « ☁ Sur le serveur (PC éteint) » revient, et pour tous les lancements : Reels, carrousel photo, Story CTA, setup de profil et warm-up. La session part dans la file, un serveur ScaleFlow la fait tourner, tu peux fermer ScaleFlow.', 'Les sessions du serveur alimentent maintenant la page Résultats, retirent de la Banque les médias publiés et mettent à jour les Story CTA faites, comme un lancement depuis la page.', 'Il faut un serveur installé (une commande) : sans serveur en ligne, la session attend.'],
+      en: ['The “☁ On the server (PC off)” switch is back, for every launch: Reels, photo carousel, CTA Story, profile setup and warm-up. The session goes to the queue, a ScaleFlow server runs it, you can close ScaleFlow.', 'Server sessions now feed the Results page, remove posted media from the Bank and update the CTA stories done, like a launch from the page.', 'A server must be installed (one command): with no server online, the session waits.'],
+    },
+  },
+  {
     id: '2026-11-29d',
     date: '2026-11-29',
     title: { fr: 'Genjutsu : rendus plus lisibles', en: 'Genjutsu: more readable renders' },

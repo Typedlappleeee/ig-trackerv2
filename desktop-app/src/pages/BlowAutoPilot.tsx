@@ -24,7 +24,7 @@ import IrtAccounts from '@/components/IrtAccounts'
 import IrtResults from '@/components/IrtResults'
 import IrtServerRuns from '@/components/IrtServerRuns'
 import { enqueueServerRun, serversOnline } from '@/lib/irtServer'
-import { locToServer, type ServerPlan } from '@/lib/irtServerSession'
+import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam } from '@/lib/irtTeam'
 import { setVisionBrain, setVisionBrainClaude } from '@/lib/visionBrain'
@@ -301,13 +301,26 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const pendingGroupPhone = useRef<string | null>(null)            // iPhone à mettre dans le groupe qu'on crée
   const submitNewGroup = (name: string) => { const g = name.trim(); if (g) { createGroup(g); if (pendingGroupPhone.current) setPhoneGroup(pendingGroupPhone.current, g) } pendingGroupPhone.current = null; setNewGroup(null) }
   // Posting Reels SUR LE SERVEUR (PC éteint) : la session est envoyée dans la file au lieu de tourner dans cette page.
-  // MASQUÉ pour l'instant (demande de l'équipe) : passer SERVER_MODE_VISIBLE à true pour réafficher la case.
-  const SERVER_MODE_VISIBLE = false
+  // Case « ☁ Sur le serveur » : Reels, carrousel, Story CTA, setup et warm-up (réaffichée le 29/11/2026, demande du propriétaire).
+  const SERVER_MODE_VISIBLE = true
   const [serverModeRaw, setServerModeS] = useState(() => { try { return localStorage.getItem('sf-irt-server-mode') === '1' } catch { return false } })
   const serverMode = SERVER_MODE_VISIBLE && serverModeRaw
   const setServerMode = (v: boolean) => { setServerModeS(v); try { localStorage.setItem('sf-irt-server-mode', v ? '1' : '0') } catch { /* noop */ } }
   const [serverN, setServerN] = useState<number | null>(0)
   const [srvRefresh, setSrvRefresh] = useState(0)
+  /** Envoie un plan au serveur (file irt_server_runs) et l'écrit au journal. */
+  const sendToServer = async (plan: ServerPlan, push: (m: string) => void) => {
+    const title = planTitle(plan)
+    const r = await enqueueServerRun({ orgId: currentOrg?.id ?? null, userId: user.id }, plan, title, (user.user_metadata?.full_name as string | undefined) ?? user.email?.split('@')[0] ?? null)
+    push(r.ok ? `☁ Session envoyée au serveur : ${title}. Tu peux fermer ScaleFlow et éteindre ce PC — le journal s’affiche ci-dessous.` : `⚠ Envoi au serveur impossible : ${r.error}`)
+    if (r.ok && !serverN) push('⚠ Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.')
+    setSrvRefresh(n => n + 1)
+  }
+  const serverToggle = SERVER_MODE_VISIBLE && serverN !== null
+    ? <div style={{ marginBottom: 10 }}><Toggle on={serverMode} onClick={() => setServerMode(!serverMode)} label="☁ Sur le serveur (PC éteint)" sub={serverN ? `${serverN} serveur${serverN > 1 ? 's' : ''} en ligne : la session tourne sur le serveur, tu peux fermer ScaleFlow et éteindre ce PC.` : 'Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.'} /></div>
+    : null
+  const onServer = serverMode && serverN !== null
+  const serverRuns = SERVER_MODE_VISIBLE ? <IrtServerRuns scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} /> : null
   const [grpFilter, setGrpFilter] = useState('')   // '' = tous les groupes
   const [mktFilter, setMktFilter] = useState<Market | ''>('')
   const [storyLink, setStoryLink] = useState('')               // lien CTA par défaut (Story)
@@ -592,7 +605,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     }
   }, [irtJobs, liveTick]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (curTab !== 'posting' || !SERVER_MODE_VISIBLE) return
+    if (!['posting', 'story', 'setup', 'warmup'].includes(curTab) || !SERVER_MODE_VISIBLE) return
     let alive = true
     const tick = () => void serversOnline().then(n => { if (alive) setServerN(n) })
     tick()
@@ -951,21 +964,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     })).filter(p => p.jobs.length)
 
     // ☁ Sur le serveur : la session part dans la file, un serveur ScaleFlow la fait tourner (ce PC peut être éteint)
-    if (kind === 'reel' && serverMode) {
+    if (serverMode) {
       const plan: ServerPlan = {
-        kind: 'reel',
-        opts: { airplaneOn, gapMin, gapScroll, parallel },
+        kind,
+        opts: { airplaneOn, gapMin, gapScroll, parallel, carMusic, storyUnique, trash: kind === 'story' ? storyOnce && src.mode === 'folder' : reelOnce },
         phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.jobs.map(j => ({
-          container: j.container, caption: j.caption, location: locToServer(j.location),
-          vids: j.vids.map(v => ({ id: v.id, title: v.title, filename: mediaFilename(v, 'reel'), storage_path: v.storage_path, file_url: v.file_url })),
+          container: j.container, caption: j.caption, location: locToServer(j.location), ...(kind === 'story' ? { link: j.link } : {}),
+          vids: j.vids.map(v => ({ id: v.id, title: v.title, filename: mediaFilename(v, kind), storage_path: v.storage_path, file_url: v.file_url })),
         })) })),
       }
-      const total = plan.phones.reduce((n, p) => n + p.jobs.length, 0)
-      const title = `Reels · ${plan.phones.length} iPhone(s) · ${total} post(s)`
-      const r = await enqueueServerRun({ orgId: currentOrg?.id ?? null, userId: user.id }, plan, title, (user.user_metadata?.full_name as string | undefined) ?? user.email?.split('@')[0] ?? null)
-      push(r.ok ? `☁ Session envoyée au serveur : ${title}. Tu peux fermer ScaleFlow et éteindre ce PC — le journal s’affiche ci-dessous.` : `⚠ Envoi au serveur impossible : ${r.error}`)
-      if (r.ok && !serverN) push('⚠ Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.')
-      setSrvRefresh(n => n + 1)
+      await sendToServer(plan, push)
       setRunning(false)
       return
     }
@@ -1166,6 +1174,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         push(`✍️ Génération de ${need[m]} bio(s) — ${MARKETS.find(x => x.k === m)?.label}…`)
         try { bios[m] = await generateBios(conns.groq, m, need[m]) } catch (e) { push(`⚠ Bios : ${e instanceof Error ? e.message : String(e)} → rien n’est lancé.`); R.finish(); setRunning(false); setRunId(null); return }
       }
+    }
+    // ☁ Sur le serveur : bios déjà générées, la photo de profil est dessinée par le serveur
+    if (serverMode) {
+      const plan: ServerPlan = {
+        kind: 'setup', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel, setupPfp },
+        phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map(c => ({ container: c, vids: [], caption: '', bio: setupBio ? (bios[marketOf(p.dev, c)].shift() ?? null) : null })) })),
+      }
+      await sendToServer(plan, push)
+      R.finish(); setRunning(false); setRunId(null)
+      return
     }
     let ok = 0
     const runPhone = async (p: typeof byPhone[number]) => {
@@ -1437,6 +1455,15 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const total = byPhone.reduce((n, p) => n + p.conts.length, 0)
     const R = startRun('farm', `Warm-up iRemoTech · ${total} compte(s)`, total); setRunId(R.id)
     const L = startIrtLog(teamScope, 'warmup')
+    if (serverMode) {
+      const plan: ServerPlan = {
+        kind: 'warmup', opts: { airplaneOn, gapMin: 0, gapScroll: false, parallel, warmup: cfg },
+        phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.conts.map(c => ({ container: c, vids: [], caption: '' })) })),
+      }
+      await sendToServer(plan, push)
+      R.finish(); setRunning(false); setRunId(null)
+      return
+    }
     push(`▶ Warm-up (${wPreset}) : ${byPhone.length} iPhone(s) · ${total} compte(s)${airplaneOn ? ' · rotation avion' : ''}${parallel ? ' · parallèle' : ' · série'}`)
 
     const runPhone = async (p: typeof byPhone[number]) => {
@@ -1924,7 +1951,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             {aiBadge} {setupBio && !aiOn ? 'Il faut une clé Groq (Réglages › Intégrations) pour générer les bios.' : 'Chaque compte reçoit une bio dans la langue de son marché. Ces marchés servent aussi aux descriptions du Posting.'}
           </div>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à mettre en place` : 'Choisis des comptes à l’étape 1'} options={<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} />} label={`Mettre en place ${totalJobs} compte(s)`} disabled={!totalJobs || running || (!setupPfp && !setupBio)} running={running} onClick={() => void runSetup()} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à mettre en place` : 'Choisis des comptes à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={onServer ? `Envoyer ${totalJobs} compte(s) au serveur` : `Mettre en place ${totalJobs} compte(s)`} disabled={!totalJobs || running || (!setupPfp && !setupBio)} running={running} onClick={() => void runSetup()} />
+        {serverRuns}
         <LogPanel />
       </>)}
       {curTab === 'phones' && (<>
@@ -2093,9 +2121,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             📱 Scroller pendant la pause <span style={{ color: DIM, fontSize: 11.5 }}>(activité naturelle sur le compte avant son post, évite le flag robot)</span>
           </label>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} ${postType === 'carousel' ? `carrousel${totalJobs > 1 ? 's' : ''} de ${carCount} photos` : `Reel${totalJobs > 1 ? 's' : ''}`} (${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))}) sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{SERVER_MODE_VISIBLE && postType !== 'carousel' && serverN !== null && <div style={{ marginBottom: 10 }}><Toggle on={serverMode} onClick={() => setServerMode(!serverMode)} label="☁ Sur le serveur (PC éteint)" sub={serverN ? `${serverN} serveur${serverN > 1 ? 's' : ''} en ligne : la session tourne sur le serveur, tu peux fermer ScaleFlow et éteindre ce PC.` : 'Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.'} /></div>}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={postType === 'carousel' ? `Lancer ${totalJobs * sessMax} carrousel(s)` : serverMode && serverN !== null ? `Envoyer ${totalJobs * sessMax} Reel(s) au serveur` : `Lancer ${totalJobs * sessMax} Reel(s)`} disabled={!totalJobs || (postType === 'carousel' ? (photoSrc.mode === 'folder' ? !photoSrc.folder : photoPool.length < carCount) : (reelSrc.mode === 'folder' ? !reelSrc.folder : !reelPool.length)) || running} running={running} onClick={() => run(postType === 'carousel' ? 'carousel' : 'reel')} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} ${postType === 'carousel' ? `carrousel${totalJobs > 1 ? 's' : ''} de ${carCount} photos` : `Reel${totalJobs > 1 ? 's' : ''}`} (${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))}) sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={postType === 'carousel' ? (onServer ? `Envoyer ${totalJobs * sessMax} carrousel(s) au serveur` : `Lancer ${totalJobs * sessMax} carrousel(s)`) : onServer ? `Envoyer ${totalJobs * sessMax} Reel(s) au serveur` : `Lancer ${totalJobs * sessMax} Reel(s)`} disabled={!totalJobs || (postType === 'carousel' ? (photoSrc.mode === 'folder' ? !photoSrc.folder : photoPool.length < carCount) : (reelSrc.mode === 'folder' ? !reelSrc.folder : !reelPool.length)) || running} running={running} onClick={() => run(postType === 'carousel' ? 'carousel' : 'reel')} />
         <LogPanel />
-        {SERVER_MODE_VISIBLE && postType !== 'carousel' && <IrtServerRuns scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} />}
+        {serverRuns}
       </>)}
 
       {/* ─────────────── ONGLET STORY ─────────────── */}
@@ -2220,7 +2248,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           })()}
           </>}
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} Stor${totalJobs > 1 ? 'ies' : 'y'} sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} storyAirplane />} label={`Lancer ${totalJobs} Story(s)`} disabled={!totalJobs || (storySrc.mode === 'folder' ? !storySrc.folder : !storyPool.length) || running} running={running} onClick={() => run('story')} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} Stor${totalJobs > 1 ? 'ies' : 'y'} sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} storyAirplane /></>} label={onServer ? `Envoyer ${totalJobs} Story(s) au serveur` : `Lancer ${totalJobs} Story(s)`} disabled={!totalJobs || (storySrc.mode === 'folder' ? !storySrc.folder : !storyPool.length) || running} running={running} onClick={() => run('story')} />
+        {serverRuns}
         <LogPanel />
       </>)}
 
@@ -2260,7 +2289,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           )}
           <p style={{ margin: '8px 0 0', fontSize: 11, color: DIM }}>Chaque session est aléatoire (durée, temps de visionnage, reels likés) pour rester crédible.</p>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à chauffer sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} accountMode />} label={`Lancer le warm-up (${totalJobs})`} disabled={!totalJobs || running} running={running} onClick={runWarmup} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à chauffer sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} accountMode /></>} label={onServer ? `Envoyer le warm-up au serveur (${totalJobs})` : `Lancer le warm-up (${totalJobs})`} disabled={!totalJobs || running} running={running} onClick={runWarmup} />
+        {serverRuns}
         <LogPanel />
       </>)}
 
