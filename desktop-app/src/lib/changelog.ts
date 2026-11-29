@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-29c',
+    date: '2026-11-29',
+    title: { fr: 'Résultats : nouvelle page, plus claire', en: 'Results: new, clearer page' },
+    items: {
+      fr: ['Page Résultats refaite : chiffres-clés en haut (comptes, abonnés, Reels et vues 24 h, Story CTA faites, viraux, à surveiller) — clique une carte colorée pour filtrer.', 'Deux onglets au lieu de deux tableaux empilés : « Stats Instagram » et « Automatisations ».', 'Tableaux plus lisibles : pastille de couleur par compte, iPhone sous le nom, états et CTA en étiquettes, chiffres alignés, en-tête qui reste visible quand on défile.', 'Posting : pastilles de comptes plus nettes (case à cocher ronde, étiquettes NEW / SETUP / CTA / REEL / WARM au lieu des emojis).'],
+      en: ['Results page redone: key figures at the top (accounts, followers, 24 h Reels and views, CTA stories done, viral, to watch) — click a coloured card to filter.', 'Two tabs instead of two stacked tables: “Instagram stats” and “Automations”.', 'More readable tables: a colour dot per account, iPhone under the name, statuses and CTA as tags, aligned figures, header that stays visible while scrolling.', 'Posting: cleaner account chips (round checkbox, NEW / SETUP / CTA / REEL / WARM tags instead of emojis).'],
+    },
+  },
+  {
     id: '2026-11-29b',
     date: '2026-11-29',
     title: { fr: 'iRemoTech et Genjutsu : interface plus soignée', en: 'iRemoTech and Genjutsu: a more polished interface' },

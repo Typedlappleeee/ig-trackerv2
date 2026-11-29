@@ -64,6 +64,8 @@ const card: CSSProperties = { background: 'linear-gradient(180deg, #131316 0%, #
 const btn: CSSProperties = { height: 32, padding: '0 12px', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 500, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: '#E4E4E7', whiteSpace: 'nowrap' }
 const gold: CSSProperties = { ...btn, background: '#EDEDEF', color: '#0A0A0B', border: '1px solid #EDEDEF' }
 const inp: CSSProperties = { height: 32, padding: '0 10px', borderRadius: 8, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13, outline: 'none', boxSizing: 'border-box' }
+// mini-étiquette d'état dans une pastille de compte (NEW, SETUP, CTA, REEL ×2…)
+const TAG: CSSProperties = { display: 'inline-flex', alignItems: 'center', height: 16, padding: '0 5px', borderRadius: 4, fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', whiteSpace: 'nowrap' }
 const lbl: CSSProperties = { fontSize: 12, fontWeight: 500, color: MUTED }
 const seg: CSSProperties = { display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, background: '#111113', border: `1px solid ${EDGE}` }
 const pill: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 7, height: 28, padding: '0 11px', borderRadius: 99, background: '#141416', border: `1px solid ${EDGE}`, fontSize: 12.5, color: '#C4C4CC', fontVariantNumeric: 'tabular-nums' }
@@ -1641,7 +1643,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                   {list.map(c => {
                     const cp = on && picked.has(c)
                     return (
-                      <span key={c} style={{ display: 'inline-flex', alignItems: 'center', height: 28, borderRadius: 7, fontSize: 12.5, fontWeight: 600, background: cp ? 'rgba(233,196,106,0.14)' : FIELD_BG, color: cp ? GOLD : '#A1A1AA', border: `1px solid ${cp ? 'rgba(233,196,106,0.45)' : FIELD_EDGE}`, fontVariantNumeric: 'tabular-nums' }}>
+                      <span key={c} className="pol-chip" style={{ display: 'inline-flex', alignItems: 'center', height: 30, borderRadius: 99, fontSize: 12.5, fontWeight: 600, background: cp ? 'rgba(233,196,106,0.14)' : FIELD_BG, color: cp ? '#F3D48A' : '#D4D4D8', border: `1px solid ${cp ? 'rgba(233,196,106,0.55)' : FIELD_EDGE}`, fontVariantNumeric: 'tabular-nums', userSelect: 'none' }}>
                         <span onMouseDown={e => { if (e.button !== 0) return; e.preventDefault()
                           // Maj + clic : coche tous les comptes entre le dernier cliqué et celui-ci (même sur plusieurs iPhones)
                           const ord = contOrder.current, a = contAnchor.current ? ord.findIndex(([d, x]) => d === contAnchor.current![0] && x === contAnchor.current![1]) : -1, b = ord.findIndex(([d, x]) => d === id && x === c)
@@ -1649,8 +1651,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                           if (e.shiftKey && a >= 0 && b >= 0) { const r = ord.slice(Math.min(a, b), Math.max(a, b) + 1); for (const d of new Set(r.map(([d]) => d))) if (!sel.has(d)) setSelConts(sc => ({ ...sc, [d]: new Set() })); for (const [d, x] of r) setCont(d, x, true); return }
                           const v = !(on && picked.has(c)); contPaint.current = v; if (!on) setSelConts(sc => ({ ...sc, [id]: new Set() })); setCont(id, c, v) }}
                           onMouseEnter={() => { if (contPaint.current === null) return; if (!on && contPaint.current) setSelConts(sc => ({ ...sc, [id]: new Set() })); if (on || contPaint.current) setCont(id, c, contPaint.current) }}
-                          onClick={e => { if (e.detail === 0) toggleCont(id, c) }} style={{ cursor: 'pointer', padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 5 }} data-no-tr>
-                          {cp && on ? <span style={{ fontSize: 10 }}>✓</span> : null}{c}
+                          onClick={e => { if (e.detail === 0) toggleCont(id, c) }} style={{ cursor: 'pointer', padding: '0 11px 0 5px', display: 'inline-flex', alignItems: 'center', gap: 6 }} data-no-tr>
+                          <span aria-hidden="true" style={{ width: 18, height: 18, borderRadius: 99, display: 'grid', placeItems: 'center', fontSize: 10, fontWeight: 800, background: cp ? GOLD : 'rgba(255,255,255,0.06)', color: cp ? '#0A0A0B' : 'transparent', border: cp ? 'none' : '1px solid rgba(255,255,255,0.14)' }}>✓</span>{c}
                           {(() => { const cf = connOf(id, c)
                             const isOld = team.oldAccs.includes(`${id}::${c.toLowerCase()}`)
                             if (isOld && !cf?.exact) return <span title="Marqué « déjà là avant » par l’équipe" style={{ fontSize: 10.5, fontWeight: 600, color: DIM }}>ancien</span>
@@ -1659,23 +1661,23 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                             const col = t === '1d' ? '#4ADE80' : t === '3d' ? '#60A5FA' : t === '7d' ? '#D4D4D8' : DIM
                             const txt = `${cf.exact ? '' : '≥ '}${cf.days} j`
                             const isNewB = t === '1d' || t === '3d'
-                            void isNewB
-                            return <span title={cf.exact ? `Connecté sur l’iPhone depuis ${cf.days} jour(s)` : `Connecté sur l’iPhone depuis au moins ${cf.days} jour(s) (date exacte inconnue)`}
-                              style={{ fontSize: 10.5, fontWeight: 700, color: col }}>{`${t === '1d' || t === '3d' ? '🆕 NEW · ' : ''}${txt}`}</span> })()}
+                            return <span title={cf.exact ? `Connecté sur l’iPhone depuis ${cf.days} jour(s)` : `Connecté sur l’iPhone depuis au moins ${cf.days} jour(s) (date exacte inconnue)`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                              {isNewB && <span style={{ ...TAG, color: '#93C5FD', background: 'rgba(96,165,250,0.16)' }}>NEW</span>}
+                              <span style={{ fontSize: 10.5, fontWeight: 600, color: isNewB ? DIM : col }}>{txt}</span></span> })()}
                           {(() => { const { all, day } = resOf(id, c)
                             const story = Math.max(day?.by.story.lastOk ?? 0, (team.lastStory[`${id}::${c}`] ?? 0) > Date.now() - 864e5 ? team.lastStory[`${id}::${c}`] : 0)
                             const b: [string, string, string][] = []
-                            if (all?.by.setup.lastOk) b.push(['🪪✓', `Setup fait le ${new Date(all.by.setup.lastOk).toLocaleString()}`, '#86EFAC'])
-                            if (story) b.push(['🔗 CTA', `Story CTA publiée ces dernières 24 h (${new Date(story).toLocaleTimeString()})`, '#4ADE80'])
-                            if (day?.by.reel.ok) b.push([`🎬 ${day.by.reel.ok}`, `${day.by.reel.ok} Reel(s) publié(s) ces dernières 24 h`, '#4ADE80'])
-                            if (day?.by.carousel.ok) b.push([`🖼 ${day.by.carousel.ok}`, `${day.by.carousel.ok} carrousel(s) publié(s) ces dernières 24 h`, '#4ADE80'])
-                            if (day?.by.warmup.ok) b.push(['🔥', `Warm-up fait ces dernières 24 h (${day.by.warmup.ok})`, '#FDBA74'])
+                            if (all?.by.setup.lastOk) b.push(['SETUP', `Setup fait le ${new Date(all.by.setup.lastOk).toLocaleString()}`, '#86EFAC'])
+                            if (story) b.push(['CTA', `Story CTA publiée ces dernières 24 h (${new Date(story).toLocaleTimeString()})`, '#4ADE80'])
+                            if (day?.by.reel.ok) b.push([`REEL ×${day.by.reel.ok}`, `${day.by.reel.ok} Reel(s) publié(s) ces dernières 24 h`, '#4ADE80'])
+                            if (day?.by.carousel.ok) b.push([`CARR. ×${day.by.carousel.ok}`, `${day.by.carousel.ok} carrousel(s) publié(s) ces dernières 24 h`, '#4ADE80'])
+                            if (day?.by.warmup.ok) b.push(['WARM', `Warm-up fait ces dernières 24 h (${day.by.warmup.ok})`, '#FDBA74'])
                             const ig = c.startsWith('@') ? igstats[c.slice(1).toLowerCase()] : undefined
                             if (ig?.viral48?.length) b.push([`🚀 ${Math.round(ig.viral48[0].views / 1000)}k`, `Reel à ${ig.viral48[0].views.toLocaleString('fr-FR')} vues publié ces 48 h`, '#F472B6'])
                             // échec récent = raté ces 24 h et pas réussi depuis
                             const errs = day ? (['reel', 'story', 'carousel', 'setup', 'warmup'] as const).filter(k => day.by[k].err > 0 && (day.by[k].lastErr ?? 0) > (day.by[k].lastOk ?? 0)).length : 0
-                            if (errs) b.push(['⚠', 'Échec ces dernières 24 h (détail dans Résultats)', '#F87171'])
-                            return b.map(([t, title, col]) => <span key={t} title={title} style={{ fontSize: 10.5, fontWeight: 700, color: col }}>{t}</span>)
+                            if (errs) b.push(['ÉCHEC', 'Échec ces dernières 24 h (détail dans Résultats)', '#F87171'])
+                            return b.map(([t, title, col]) => <span key={t} title={title} style={{ ...TAG, color: col, background: `${col}1F` }}>{t}</span>)
                           })()}
                           {(() => { const cs = contStates[id]?.[c]; if (!cs || c.startsWith('@')) return null
                             return <span title={`Vérifié à l’écran le ${new Date(cs.at).toLocaleString()}`} style={{ fontSize: 11, fontWeight: 500, color: cs.state === 'account' ? '#86EFAC' : cs.state === 'empty' ? DIM : cs.state === 'blocked' ? '#F87171' : DIM }}>
