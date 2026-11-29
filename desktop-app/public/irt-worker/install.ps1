@@ -9,7 +9,7 @@ $Origin = if ($env:SF_ORIGIN) { $env:SF_ORIGIN } else { 'https://scaleflow.compa
 $Dir = 'C:\sf-irt-worker'
 $EnvFile = Join-Path $Dir 'worker.env'
 $Task = 'ScaleFlow iRemoTech'
-$NodeVer = 'v20.18.1'
+$NodeVer = 'v22.11.0'   # la bibliotheque Supabase recente exige Node 22 (WebSocket natif)
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) { Write-Host 'Lance PowerShell en ADMINISTRATEUR (clic droit > Executer en tant qu''administrateur), puis recommence.' -ForegroundColor Red; return }
@@ -28,10 +28,16 @@ if (-not (Test-Path $EnvFile)) {
   icacls $EnvFile /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
 }
 
+# programme deja installe et en marche (reinstallation) : arrete pendant la mise a jour
+$ErrorActionPreference = 'Continue'
+cmd /c "schtasks /end /tn `"$Task`" >nul 2>&1"
+cmd /c "taskkill /f /im node.exe >nul 2>&1"
+$ErrorActionPreference = 'Stop'
+
 Write-Host '== Node.js ==' -ForegroundColor Cyan
 $node = 'C:\Program Files\nodejs\node.exe'
 $ok = $false
-if (Test-Path $node) { try { $ok = [int]((& $node -p "process.versions.node.split('.')[0]")) -ge 20 } catch { $ok = $false } }
+if (Test-Path $node) { try { $ok = [int]((& $node -p "process.versions.node.split('.')[0]")) -ge 22 } catch { $ok = $false } }
 if (-not $ok) {
   $msi = Join-Path $env:TEMP "node-$NodeVer-x64.msi"
   Invoke-WebRequest "https://nodejs.org/dist/$NodeVer/node-$NodeVer-x64.msi" -OutFile $msi -UseBasicParsing

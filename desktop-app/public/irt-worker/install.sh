@@ -22,9 +22,9 @@ if [ ! -f "$ENVF" ]; then
 fi
 
 echo "== Node.js =="
-if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 20 ]; then
+if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
   apt-get update -y && apt-get install -y curl ca-certificates
-  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -   # Node 22 : exige par la bibliotheque Supabase recente
   apt-get install -y nodejs
 fi
 
