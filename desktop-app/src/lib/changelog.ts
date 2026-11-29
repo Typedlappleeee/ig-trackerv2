@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30',
+    date: '2026-11-30',
+    title: { fr: 'iRemoTech : nouvel Accueil, écrans allégés', en: 'iRemoTech: new Home, lighter screens' },
+    items: {
+      fr: ['Accueil refait : « Que veux-tu faire ? » avec une grosse carte par action (Reels, Story CTA, setup, warm-up, création de comptes, résultats, serveur, iPhones), puis les chiffres du jour (iPhones en ligne, comptes, abonnés, Reels et vues 24 h, Story CTA en ligne, viraux).', 'Résultats : la liste des comptes défile avec la page (plus besoin de viser le tableau avec la souris), l’en-tête reste visible.', 'Le menu « Serveur » est remonté en haut, juste sous Accueil.', 'Choix des iPhones : légende des étiquettes (NEW, SETUP, CTA, REEL, WARM, ÉCHEC), aide repliée derrière « ⓘ un iPhone manque ? », bannière moins haute.', 'La carte « Sessions sur le serveur » sous les boutons Lancer ne se déplie plus toute seule et ne montre que les sessions des dernières 24 h.'],
+      en: ['Home redone: “What do you want to do?” with one big card per action (Reels, CTA Story, setup, warm-up, account creation, results, server, iPhones), then today’s figures (iPhones online, accounts, followers, 24 h Reels and views, CTA Stories live, viral).', 'Results: the account list scrolls with the page (no need to aim at the table with the mouse), the header stays visible.', 'The “Server” menu moved to the top, right under Home.', 'iPhone picker: tag legend (NEW, SETUP, CTA, REEL, WARM, FAILED), help folded behind “ⓘ an iPhone missing?”, shorter banner.', 'The “Sessions on the server” card under the Launch buttons no longer unfolds by itself and only shows the last 24 h.'],
+    },
+  },
+  {
     id: '2026-11-29h',
     date: '2026-11-29',
     title: { fr: 'Nouvelle page Serveur + lancements programmés', en: 'New Server page + scheduled launches' },

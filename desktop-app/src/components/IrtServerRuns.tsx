@@ -72,7 +72,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
         if (!alive) return
         setRuns(r)
         // ouverture auto de la session en cours la plus récente (sinon la dernière lancée il y a moins d'1 h)
-        if (!picked.current && r?.length) {
+        if (full && !picked.current && r?.length) {
           const live = r.find(x => x.status === 'running' || x.status === 'queued') ?? r.find(x => x.status !== 'scheduled' && Date.now() - Date.parse(x.created_at) < 3600_000)
           if (live) setOpen(o => o ?? live.id)
         }
@@ -103,10 +103,13 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
 
   if (runs === undefined) return full ? <div style={{ padding: 22, color: MUTED, fontSize: 13 }}>Chargement…</div> : null
   if (runs === null) return full ? <div style={{ padding: 22, borderRadius: 14, border: `1px dashed rgba(255,255,255,0.12)`, color: MUTED, fontSize: 13 }}>Les tables du serveur ne sont pas encore créées dans Supabase (SQL 20261125_irt_server.sql).</div> : null
-  if (!runs.length && !full) return null
+  if (!full) {
+    const recent = runs.filter(r => r.status === 'running' || r.status === 'queued' || r.status === 'scheduled' || Date.now() - Date.parse(r.created_at) < 864e5)
+    if (!recent.length) return null
+  }
 
   const act = async (id: string, fn: () => Promise<void>) => { setBusy(id); try { await fn() } finally { setBusy(null); setTickN(n => n + 1) } }
-  const shown = runs.filter(r => inFilter(r, filter))
+  const shown = full ? runs.filter(r => inFilter(r, filter)) : runs.filter(r => r.status === 'running' || r.status === 'queued' || r.status === 'scheduled' || Date.now() - Date.parse(r.created_at) < 864e5)
   const active = runs.filter(r => r.status === 'running' || r.status === 'queued').length
   const st24 = runStats(runs, Date.now() - 864e5)
   const online = (workers ?? []).filter(w => w.online)

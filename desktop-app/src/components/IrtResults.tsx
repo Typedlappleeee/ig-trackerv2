@@ -39,10 +39,10 @@ function Kpi({ label, value, sub, color = INK, on, onClick, bar }: { label: stri
     </div>
   )
 }
-const TH: CSSProperties = { padding: '10px 12px', fontWeight: 600, fontSize: 11.5, color: MUTED, whiteSpace: 'nowrap', textAlign: 'left', position: 'sticky', top: 0, background: '#121214', zIndex: 1 }
+const TH: CSSProperties = { padding: '10px 12px', fontWeight: 600, fontSize: 11.5, color: MUTED, whiteSpace: 'nowrap', textAlign: 'left', position: 'sticky', top: 0, background: '#121214', zIndex: 2, boxShadow: `0 1px 0 ${EDGE}` }
 const TD: CSSProperties = { padding: '9px 12px', whiteSpace: 'nowrap', verticalAlign: 'middle' }
 const NUM: CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
-const TABLE_WRAP: CSSProperties = { overflow: 'auto', maxHeight: '70vh', borderRadius: 14, border: `1px solid ${EDGE}`, background: '#0E0E10' }
+const TABLE_WRAP: CSSProperties = { borderRadius: 14, border: `1px solid ${EDGE}`, background: '#0E0E10' }
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
 type Acc = { name: string; device: string; phone: string; days?: number | null; exact?: boolean; isNew?: boolean }
 
@@ -136,9 +136,9 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, color: INK }}>
                 <thead>
                   <tr>
-                    <th style={TH}>Compte</th>
+                    <th style={{ ...TH, borderTopLeftRadius: 14 }}>Compte</th>
                     {cols.map(k => <th key={k} style={TH}>{LABEL[k]}</th>)}
-                    <th style={{ ...TH, textAlign: 'right' }}>Dernière activité</th>
+                    <th style={{ ...TH, textAlign: 'right', borderTopRightRadius: 14 }}>Dernière activité</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -263,7 +263,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
         <div style={TABLE_WRAP}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, color: INK }}>
             <thead><tr>
-              <th style={TH}>Compte</th>
+              <th style={{ ...TH, borderTopLeftRadius: 14 }}>Compte</th>
               <th style={TH} title="Indicatif : Instagram ne publie pas l’état « flag » d’un compte. Introuvable = suspendu / banni / renommé ; portée en chute = derniers Reels à moins d’un quart des précédents.">État</th>
               <th style={{ ...TH, ...NUM }}>Abonnés</th>
               <th style={{ ...TH, ...NUM }} title="Abonnements">Abonn.</th>
@@ -272,7 +272,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
               <th style={TH}>CTA</th>
               <th style={TH} title="Reel de plus de 5 000 vues publié ces 48 h">🚀 48 h</th>
               <th style={TH} title="Dernier Reel vu sur Instagram ou publié par ScaleFlow">Dernier post</th>
-              <th style={{ ...TH, textAlign: 'right' }} title="Dernière lecture des stats">Relu</th>
+              <th style={{ ...TH, textAlign: 'right', borderTopRightRadius: 14 }} title="Dernière lecture des stats">Relu</th>
             </tr></thead>
             <tbody>
               {rows.map(r => {

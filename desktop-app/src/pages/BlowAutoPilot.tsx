@@ -88,7 +88,7 @@ export function progressRows(logs: string[]): { tag: string; state: 'run' | 'ok'
 
 function H({ title, sub, right, image }: { title: string; sub?: string; right?: ReactNode; image?: string }) {
   if (image) return (
-    <div style={{ position: 'relative', overflow: 'hidden', isolation: 'isolate', borderRadius: 18, border: '1px solid rgba(255,255,255,0.08)', minHeight: 200, display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', padding: '26px 28px', marginBottom: 22, background: '#0E0E10' }}>
+    <div style={{ position: 'relative', overflow: 'hidden', isolation: 'isolate', borderRadius: 18, border: '1px solid rgba(255,255,255,0.08)', minHeight: 150, display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', padding: '22px 26px', marginBottom: 18, background: '#0E0E10' }}>
       <img src={`${import.meta.env.BASE_URL}${image.replace(/^\//, '')}`} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: -2, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '60% 50%' }} />
       <span aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: -1, background: 'linear-gradient(90deg, rgba(10,10,11,.95) 0%, rgba(10,10,11,.8) 42%, rgba(10,10,11,.3) 80%, rgba(10,10,11,.45) 100%)' }} />
       <div style={{ flex: 1, minWidth: 0, maxWidth: 680 }}>
@@ -1567,9 +1567,15 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       </span>}>
       {keyOpen && <div style={{ marginBottom: 12, padding: 12, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}><IrtKeyForm orgId={currentOrg?.id ?? null} userId={user.id} current={irt.key} onSaved={() => { setKeyOpen(false); irt.reload() }} onCancel={() => setKeyOpen(false)} /></div>}
       {devices.length === 0 && !loading && <div style={{ fontSize: 13, color: MUTED }}>Aucun iPhone trouvé sur ta clé iRemoTech.</div>}
-      <div style={{ marginBottom: 10, fontSize: 12, color: DIM }}>
-        {devices.length} iPhone{devices.length > 1 ? 's' : ''} sur la clé iRemoTech <span data-no-tr style={{ fontFamily: MONO }}>…{(irt.key ?? '').slice(-4)}</span> · liste actualisée toutes les 15 s. Un iPhone manque ? Vérifie qu’il est rattaché à cette clé dans le tableau de bord iRemoTech (API Access), ou mets une clé plus récente avec « ⚙ Clé iRemoTech ».
-      </div>
+      <details style={{ marginBottom: 10, fontSize: 12, color: DIM }}>
+        <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span>{devices.length} iPhone{devices.length > 1 ? 's' : ''} · clé <span data-no-tr style={{ fontFamily: MONO }}>…{(irt.key ?? '').slice(-4)}</span></span>
+          <span style={{ color: MUTED, textDecoration: 'underline dotted' }}>ⓘ un iPhone manque ?</span>
+        </summary>
+        <div style={{ marginTop: 6, padding: '9px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.025)', border: `1px solid ${EDGE}`, lineHeight: 1.5 }}>
+          La liste est actualisée toutes les 15 s. Si un iPhone manque, vérifie qu’il est rattaché à cette clé dans le tableau de bord iRemoTech (API Access), ou mets une clé plus récente avec « ⚙ Clé iRemoTech ».
+        </div>
+      </details>
       {syncOff && devices.length > 0 && (
         <div style={{ marginBottom: 10, fontSize: 12, color: '#FBBF24', lineHeight: 1.5 }}>
           ⚠ Containers enregistrés sur ce navigateur seulement : colle le SQL <code>20261028_irt_containers.sql</code> dans Supabase pour les partager en temps réel.
@@ -1655,6 +1661,14 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           </div>
           {opts?.manage && <div style={{ fontSize: 12, color: DIM, marginBottom: 10 }}>Groupe et marché de chaque iPhone : partagés avec toute l’équipe. Le marché de l’iPhone sert aux descriptions, à la localisation et aux bios de ses comptes (sauf marché propre à un compte).</div>}
           {!list.length && <div style={{ fontSize: 13, color: MUTED, padding: '6px 2px' }}>{base.length ? 'Aucun iPhone ne correspond. Détecte les comptes / containers dans « Téléphones » ou « Comptes Instagram ».' : 'Aucun iPhone.'}</div>}
+      {!opts?.manage && list.some(d => (conts[d.public_id] ?? []).some(c => c.startsWith('@'))) && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', margin: '0 0 10px', fontSize: 11.5, color: DIM }}>
+          <span>Étiquettes :</span>
+          {([['NEW', '#93C5FD', 'moins de 3 jours'], ['SETUP', '#86EFAC', 'profil fait'], ['CTA', '#4ADE80', 'Story CTA du jour'], ['REEL ×2', '#4ADE80', 'Reels publiés (24 h)'], ['WARM', '#FDBA74', 'warm-up fait'], ['ÉCHEC', '#F87171', 'raté récemment']] as [string, string, string][]).map(([t, c, l]) => (
+            <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span data-no-tr style={{ ...TAG, color: c, background: `${c}1F` }}>{t}</span>{l}</span>
+          ))}
+        </div>
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', borderRadius: 10, border: list.length ? `1px solid ${EDGE}` : 'none', overflow: 'hidden' }}>
         {(() => { contOrder.current = list.flatMap(d => (conts[d.public_id] ?? []).map(c => [d.public_id, c] as [string, string])); return null })()}
         {list.map(d => {
@@ -1875,17 +1889,58 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       {loading && <div style={{ ...card, color: MUTED, fontSize: 13, textAlign: 'center' }}>Connexion à iRemoTech…</div>}
 
       {/* ─────────────── ONGLET TÉLÉPHONES (gestion complète) ─────────────── */}
-      {curTab === 'home' && serverRuns}
       {curTab === 'home' && (() => {
         const accs = devices.flatMap(d => deviceAccounts(irtJobs[d.public_id] ?? [], (conts[d.public_id] ?? []).filter(c => c.startsWith('@'))).accounts)
-        const stat = (label: string, v: number | string, go?: IrtTab) => (
-          <div key={label} onClick={go ? () => goTab(go) : undefined} style={{ ...card, margin: 0, cursor: go ? 'pointer' : 'default' }}>
-            <div style={{ fontSize: 12, color: MUTED }}>{label}</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: INK, marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>{v}</div>
+        const grid: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 12, marginBottom: 18 }
+        // tuiles « Que veux-tu faire ? » : une action = une grosse carte cliquable avec sa phrase d'explication
+        const tile = (go: IrtTab, icon: string, title: string, sub: string, story = false) => (
+          <div key={title} role="button" className="pol-card pol-tile" onClick={() => { if (go === 'posting') setStorySub(story); goTab(go) }}
+            style={{ display: 'flex', alignItems: 'center', gap: 13, padding: '15px 16px', borderRadius: 14, cursor: 'pointer', background: 'linear-gradient(180deg, #151518 0%, #101012 100%)', border: `1px solid ${EDGE}`, boxShadow: '0 12px 30px -24px rgba(0,0,0,.9)' }}>
+            <span aria-hidden="true" style={{ flex: 'none', width: 42, height: 42, borderRadius: 12, display: 'grid', placeItems: 'center', fontSize: 20, background: 'linear-gradient(180deg, rgba(233,196,106,0.2), rgba(233,196,106,0.06))', border: '1px solid rgba(233,196,106,0.3)' }}>{icon}</span>
+            <span style={{ minWidth: 0, flex: 1 }}>
+              <span style={{ display: 'block', fontSize: 14.5, fontWeight: 700, color: INK, letterSpacing: '-0.01em' }}>{title}</span>
+              <span style={{ display: 'block', fontSize: 12, color: MUTED, marginTop: 2, lineHeight: 1.4 }}>{sub}</span>
+            </span>
+            <span aria-hidden="true" style={{ flex: 'none', color: DIM, fontSize: 16 }}>›</span>
           </div>
         )
-        const grid: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 12, marginBottom: 18 }
+        // chiffres du jour (comptes des iPhones normaux, stats Instagram relues chaque jour)
+        const mine = Object.entries(conts).filter(([d]) => kindOf(d) !== 'jb').flatMap(([, l]) => l).filter(c => c.startsWith('@')).map(c => igstats[c.slice(1).toLowerCase()]).filter(Boolean)
+        const read = mine.filter(x => !x.missing)
+        const sum = (f: (x: IgStat) => number) => read.reduce((n, x) => n + f(x), 0)
+        const big = (n: number) => n >= 10_000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : n.toLocaleString('fr-FR')
+        const ctaN = read.filter(x => x.storyLink).length
+        const kpi = (label: string, v: React.ReactNode, sub: string, color = INK, go?: IrtTab, bar?: number) => (
+          <div key={label} className="pol-card" role={go ? 'button' : undefined} onClick={go ? () => goTab(go) : undefined} style={{ minWidth: 0, padding: '14px 16px', borderRadius: 14, cursor: go ? 'pointer' : 'default', background: 'linear-gradient(180deg, #141417 0%, #101012 100%)', border: `1px solid ${EDGE}` }}>
+            <div style={{ fontSize: 11.5, fontWeight: 600, color: MUTED, letterSpacing: '.02em' }}>{label}</div>
+            <div style={{ marginTop: 6, fontSize: 26, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.1, color, fontVariantNumeric: 'tabular-nums' }}>{v}</div>
+            {bar != null && <div style={{ marginTop: 8, height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.07)', overflow: 'hidden' }}><div style={{ width: `${Math.round(Math.max(0, Math.min(1, bar)) * 100)}%`, height: '100%', borderRadius: 99, background: color }} /></div>}
+            <div style={{ marginTop: 6, fontSize: 11.5, color: DIM }}>{sub}</div>
+          </div>
+        )
+        const head = (t: string) => <div style={{ fontSize: 13, fontWeight: 700, color: INK, margin: '6px 0 10px' }}>{t}</div>
         return (<>
+          {head('Que veux-tu faire ?')}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 10, marginBottom: 20 }}>
+            {tile('posting', '🎬', 'Publier des Reels', 'Reels ou carrousels photo sur tes comptes, chacun à son tour.')}
+            {tile('posting', '🔗', 'Story CTA', 'Une Story avec le lien de chaque compte, sticker placé tout seul.', true)}
+            {tile('setup', '🪪', 'Mettre en place un compte', 'Photo de profil unique et bio selon le marché.')}
+            {tile('warmup', '🔥', 'Faire un warm-up', 'Tes comptes scrollent comme un humain pour rester crédibles.')}
+            {tile('account', '🆕', 'Créer des comptes', 'Un compte dans chaque container vide, numéro et SMS automatiques.')}
+            {tile('resultats', '📊', 'Voir les résultats', 'Stats Instagram du jour et ce qui a réussi ou raté, compte par compte.')}
+            {SERVER_MODE_VISIBLE && tile('serveur', '☁', 'Serveur (PC éteint)', 'Sessions en cours et programmées, charge du serveur, relances.')}
+            {tile('phones', '📱', 'Mes iPhones', 'Détecter les comptes, ranger par groupe et par marché.')}
+          </div>
+          {head('Aujourd’hui')}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginBottom: 20 }}>
+            {kpi('iPhones en ligne', <>{onlineN}<span style={{ fontSize: 15, color: DIM, fontWeight: 500 }}> / {devices.length}</span></>, teamGroups(team).length ? `${teamGroups(team).length} groupe(s)` : 'aucun groupe', onlineN === devices.length && devices.length ? '#4ADE80' : GOLD, 'phones', devices.length ? onlineN / devices.length : 0)}
+            {kpi('Comptes Instagram', accs.length, `${createdAccts.filter(a => a.ok).length} créé(s) par ScaleFlow`, INK, 'igaccounts')}
+            {kpi('Abonnés (total)', read.length ? big(sum(x => x.followers ?? 0)) : '—', read.length ? `${read.length} compte(s) avec des stats` : 'stats pas encore relues', INK, 'resultats')}
+            {kpi('Reels publiés (24 h)', read.length ? sum(x => x.reels24 ?? 0) : '—', read.length ? `${big(sum(x => x.views24 ?? 0))} vues` : 'vus sur Instagram', '#4ADE80', 'resultats')}
+            {kpi('Story CTA en ligne', read.length ? <>{ctaN}<span style={{ fontSize: 15, color: DIM, fontWeight: 500 }}> / {read.length}</span></> : '—', read.length ? (read.length - ctaN ? `${read.length - ctaN} à faire` : 'toutes faites') : 'avec le lien', ctaN === read.length && read.length ? '#4ADE80' : GOLD, 'resultats', read.length ? ctaN / read.length : undefined)}
+            {kpi('🚀 Viraux (48 h)', read.filter(x => x.viral48?.length).length, 'Reel ≥ 5 000 vues', '#F472B6', 'resultats')}
+          </div>
+          {serverRuns}
           <div style={{ fontSize: 13, fontWeight: 700, color: INK, margin: '4px 0 10px' }}>Crédits iRemoTech{usage?.billing?.period ? <span style={{ color: DIM, fontWeight: 500 }}> · {usage.billing.period}</span> : null}</div>
           {(() => {
             const bl = usage?.billing, free = bl?.free_remaining_today
@@ -1922,19 +1977,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
               </div>
             </>)
           })()}
-          <div style={{ fontSize: 13, fontWeight: 700, color: INK, margin: '4px 0 10px' }}>iPhones et comptes</div>
-          <div style={grid}>
-            {stat('iPhones en ligne', `${onlineN} / ${devices.length}`, 'phones')}
-            {stat('Comptes Instagram', accs.length, 'igaccounts')}
-            {stat('Groupes', teamGroups(team).length, 'phones')}
-            {stat('Comptes créés', createdAccts.filter(a => a.ok).length, 'comptes')}
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button style={{ ...btn, height: 34 }} onClick={() => goTab('posting')}>🎬 Posting</button>
-            <button style={{ ...btn, height: 34 }} onClick={() => goTab('warmup')}>🔥 Warm-up</button>
-            <button style={{ ...btn, height: 34 }} onClick={() => goTab('account')}>🆕 Création de compte</button>
-            <button style={{ ...btn, height: 34 }} onClick={() => irt.key && void fetchUsage(irt.key).then(u => { if (u) setUsage(u) })}>↻ Actualiser les crédits</button>
-          </div>
+          <div><button style={{ ...btn, height: 30, fontSize: 12 }} onClick={() => irt.key && void fetchUsage(irt.key).then(u => { if (u) setUsage(u) })}>↻ Actualiser les crédits</button></div>
         </>)
       })()}
       {curTab === 'setup' && (<>
