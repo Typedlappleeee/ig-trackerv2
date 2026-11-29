@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-29h',
+    date: '2026-11-29',
+    title: { fr: 'Nouvelle page Serveur + lancements programmés', en: 'New Server page + scheduled launches' },
+    items: {
+      fr: ['iRemoTech › Serveur : état de chaque serveur (en ligne, processeur, mémoire, sessions en cours), chiffres des dernières 24 h (tâches faites, taux de réussite) et toutes les sessions avec filtres.', 'Chaque session se déplie : avancement par iPhone, résultat compte par compte (✓ / ✗), journal détaillé, bouton « Copier le journal ».', '⏰ Programmer : sous la case « ☁ Sur le serveur », choisis une date et une heure — le serveur lance la session tout seul, ScaleFlow fermé. « Lancer maintenant » ou « Annuler » tant qu’elle n’a pas démarré.', '↻ Relancer les ratés : une nouvelle session avec seulement les tâches qui ont échoué. Un post dont le bouton de publication a été touché n’est jamais relancé tout seul (il est marqué « à vérifier »).', 'Corrections d’affichage : le journal d’un lancement ne se reconstruit plus à chaque ligne (il sautait / perdait sa position), et plus de « Aucun serveur en ligne » ou « Aucun compte détecté » affiché une seconde au chargement.'],
+      en: ['iRemoTech › Server: status of each server (online, CPU, memory, running sessions), figures for the last 24 h (tasks done, success rate) and every session with filters.', 'Each session unfolds: progress per iPhone, result per account (✓ / ✗), detailed log, “Copy log” button.', '⏰ Schedule: under the “☁ On the server” switch, pick a date and time — the server starts the session by itself, ScaleFlow closed. “Start now” or “Cancel” as long as it has not started.', '↻ Relaunch the failed: a new session with only the tasks that failed. A post whose publish button was tapped is never relaunched automatically (it is marked “to check”).', 'Display fixes: a launch log is no longer rebuilt on every line (it jumped / lost its position), and no more “No server online” or “No account detected” shown for a second while loading.'],
+    },
+  },
+  {
     id: '2026-11-29g',
     date: '2026-11-29',
     title: { fr: 'Posting : sous-dossiers ignorés, plus de CTA / PDP en Reel', en: 'Posting: subfolders ignored, no more CTA / PFP as Reels' },

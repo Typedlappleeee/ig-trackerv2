@@ -40,3 +40,27 @@ describe('session serveur : avancement par iPhone', async () => {
     ])
   })
 })
+
+describe('page Serveur : charge, relance des ratés, chiffres', async () => {
+  const { parseWorker, failedJobs, retryPlan, runStats } = await import('./irtServer')
+  it('charge du serveur : ancien format (« 3 ») et nouveau (JSON)', () => {
+    const now = Date.parse('2026-11-29T12:00:00Z')
+    expect(parseWorker({ id: 'a', last_seen: '2026-11-29T11:59:30Z', version: '3', active_runs: 1 }, now)).toMatchObject({ online: true, v: '3', cpu: null, active: 1 })
+    expect(parseWorker({ id: 'b', last_seen: '2026-11-29T11:00:00Z', version: '{"v":"4","cpu":37,"mem":58,"cores":4,"ramGb":7.8,"max":2,"os":"win32"}' }, now)).toMatchObject({ online: false, v: '4', cpu: 37, mem: 58, cores: 4, max: 2, os: 'win32' })
+  })
+  it('relance : seulement les tâches ratées dont le bouton de publication n’a pas été touché', () => {
+    const results = [{ d: 'd1', n: '@a', ok: true, j: 0 }, { d: 'd1', n: '@a', ok: false, j: 1 }, { d: 'd1', n: '@b', ok: false, j: 2, t: true }, { d: 'd2', n: '@c', ok: false, j: 0 }]
+    expect(failedJobs(results).retry.map(r => r.n)).toEqual(['@a', '@c'])
+    expect(failedJobs(results).check.map(r => r.n)).toEqual(['@b'])
+    const job = (c: string) => ({ container: c, vids: [], caption: '' })
+    const plan = { kind: 'reel' as const, opts: { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }, phones: [{ dev: 'd1', name: 'A', jobs: [job('@a'), job('@a'), job('@b')] }, { dev: 'd2', name: 'B', jobs: [job('@c')] }, { dev: 'd3', name: 'C', jobs: [job('@z')] }] }
+    const again = retryPlan(plan, results)!
+    expect(again.phones.map(p => `${p.dev}:${p.jobs.length}`)).toEqual(['d1:1', 'd2:1'])
+    expect(retryPlan(plan, [{ d: 'd1', n: '@a', ok: true, j: 0 }])).toBeNull()
+  })
+  it('chiffres des dernières 24 h', () => {
+    const now = Date.now(), iso = (h: number) => new Date(now - h * 3600e3).toISOString()
+    const run = (status: string, h: number, done: number, ok: number) => ({ id: status + h, title: null, status, cancel_requested: false, progress: { total: done, done, ok }, error: null, created_by_name: null, created_at: iso(h), started_at: null, finished_at: null, worker_id: null }) as never
+    expect(runStats([run('done', 2, 10, 9), run('running', 1, 4, 3), run('scheduled', 0, 0, 0), run('done', 40, 50, 50)], now - 864e5)).toEqual({ sessions: 3, done: 14, ok: 12, rate: 12 / 14, running: 1, waiting: 1 })
+  })
+})

@@ -1,42 +1,88 @@
-// iRemoTech : sessions lancées SUR LE SERVEUR (PC éteint) — état, avancement par iPhone, journal en direct, arrêt.
-// Visible par toute l'agence (chacun voit les sessions de l'espace, qui les a lancées et où elles en sont). La session
-// en cours la plus récente s'ouvre toute seule ; les résultats compte par compte vont aussi dans la page Résultats.
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { listServerRuns, fetchServerLogs, cancelServerRun, phoneProgress, type ServerRun, type ServerLog } from '@/lib/irtServer'
+// iRemoTech : sessions lancées SUR LE SERVEUR (PC éteint). Deux formes :
+//  · compacte (sous chaque bouton « Lancer », Accueil) : les dernières sessions, avancement et journal ;
+//  · page « Serveur » (`full`) : état et charge des serveurs, chiffres du jour, toutes les sessions avec filtres,
+//    résultats compte par compte, relance des tâches ratées, sessions programmées (lancer maintenant / annuler).
+// Visible par toute l'agence. Les résultats par compte vont aussi dans la page Résultats.
+import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
+import {
+  listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, relaunchFailed, listWorkers, phoneProgress, failedJobs, runStats,
+  type ServerRun, type ServerLog, type WorkerInfo,
+} from '@/lib/irtServer'
 import { confirmDialog, toast } from '@/lib/ui'
 
-const INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', EDGE = 'rgba(255,255,255,0.07)', OK = '#4ADE80', BAD = '#F87171'
-const btn: CSSProperties = { height: 28, padding: '0 10px', borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 500, background: '#161618', border: '1px solid rgba(255,255,255,0.09)', color: '#E4E4E7' }
+const INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', EDGE = 'rgba(255,255,255,0.07)', OK = '#4ADE80', BAD = '#F87171', BLUE = '#60A5FA', GOLD = '#E9C46A'
+const btn: CSSProperties = { height: 28, padding: '0 10px', borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 500, background: '#161618', border: '1px solid rgba(255,255,255,0.09)', color: '#E4E4E7', whiteSpace: 'nowrap' }
 const STATUS: Record<ServerRun['status'], { t: string; c: string }> = {
-  queued: { t: 'En attente du serveur', c: '#FCD34D' }, running: { t: 'En cours', c: '#60A5FA' }, done: { t: 'Terminée', c: OK },
-  failed: { t: 'Interrompue', c: BAD }, cancelled: { t: 'Arrêtée', c: MUTED },
+  scheduled: { t: 'Programmée', c: '#C4B5FD' }, queued: { t: 'En attente du serveur', c: '#FCD34D' }, running: { t: 'En cours', c: BLUE },
+  done: { t: 'Terminée', c: OK }, failed: { t: 'Interrompue', c: BAD }, cancelled: { t: 'Arrêtée', c: MUTED },
 }
+const KIND_ICON: Record<string, string> = { reel: '🎬', carousel: '🖼', story: '🔗', setup: '🪪', warmup: '🔥' }
 const ago = (iso: string) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : new Date(iso).toLocaleDateString() }
+const dur = (ms: number) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` }
+const inTime = (iso: string) => { const ms = Date.parse(iso) - Date.now(); return ms <= 0 ? 'maintenant' : `dans ${dur(ms)}` }
+const clock = (iso: string) => new Date(iso).toLocaleString(undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-export default function IrtServerRuns({ scope, refreshKey, limit = 12, title = '☁ Sessions sur le serveur (PC éteint)' }: { scope: { orgId: string | null; userId: string }; refreshKey: number; limit?: number; title?: string }) {
-  const [runs, setRuns] = useState<ServerRun[] | null>([])
+function Kpi({ label, value, sub, color = INK, bar }: { label: string; value: React.ReactNode; sub?: React.ReactNode; color?: string; bar?: number }) {
+  return (
+    <div className="pol-card" style={{ minWidth: 0, padding: '14px 16px', borderRadius: 14, background: 'linear-gradient(180deg, #141417 0%, #101012 100%)', border: `1px solid ${EDGE}`, boxShadow: '0 12px 30px -24px rgba(0,0,0,.9)' }}>
+      <div style={{ fontSize: 11.5, fontWeight: 600, color: MUTED, letterSpacing: '.02em' }}>{label}</div>
+      <div style={{ marginTop: 6, fontSize: 26, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.1, color, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      {bar != null && <div style={{ marginTop: 8, height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.07)', overflow: 'hidden' }}><div style={{ width: `${Math.round(Math.max(0, Math.min(1, bar)) * 100)}%`, height: '100%', borderRadius: 99, background: color }} /></div>}
+      {sub && <div style={{ marginTop: 6, fontSize: 11.5, color: DIM }}>{sub}</div>}
+    </div>
+  )
+}
+/** Jauge (processeur / mémoire) : verte, puis dorée à 70 %, rouge à 90 %. */
+function Gauge({ label, pct }: { label: string; pct: number | null }) {
+  const c = pct == null ? DIM : pct >= 90 ? BAD : pct >= 70 ? GOLD : OK
+  return (
+    <div style={{ flex: 1, minWidth: 120 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: MUTED }}><span>{label}</span><b style={{ color: c, fontVariantNumeric: 'tabular-nums' }}>{pct == null ? '—' : `${pct} %`}</b></div>
+      <div style={{ marginTop: 5, height: 6, borderRadius: 99, background: 'rgba(255,255,255,0.07)', overflow: 'hidden' }}><div style={{ width: `${pct ?? 0}%`, height: '100%', borderRadius: 99, background: c, transition: 'width .8s' }} /></div>
+    </div>
+  )
+}
+
+type Filter = 'all' | 'live' | 'scheduled' | 'done' | 'bad'
+const FILTERS: { k: Filter; l: string }[] = [{ k: 'all', l: 'Toutes' }, { k: 'live', l: 'En cours' }, { k: 'scheduled', l: 'Programmées' }, { k: 'done', l: 'Terminées' }, { k: 'bad', l: 'Interrompues' }]
+const inFilter = (r: ServerRun, f: Filter) => f === 'all' ? true : f === 'live' ? r.status === 'running' || r.status === 'queued' : f === 'scheduled' ? r.status === 'scheduled' : f === 'done' ? r.status === 'done' : r.status === 'failed' || r.status === 'cancelled'
+
+export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = false, byName = null, onOpenServer }: {
+  scope: { orgId: string | null; userId: string }; refreshKey: number; limit?: number
+  full?: boolean                    // page « Serveur » complète
+  byName?: string | null            // nom affiché de la personne (relances)
+  onOpenServer?: () => void         // forme compacte : lien « Tout voir » vers la page Serveur
+}) {
+  const [runs, setRuns] = useState<ServerRun[] | null | undefined>(undefined)   // undefined = pas encore chargé (rien n'est affiché : pas de flash)
+  const [workers, setWorkers] = useState<WorkerInfo[] | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const picked = useRef(false)          // l'utilisateur a choisi lui-même la session ouverte → plus d'ouverture auto
   const [logs, setLogs] = useState<ServerLog[]>([])
   const [raw, setRaw] = useState(false)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [tickN, setTickN] = useState(0)
   const lastId = useRef(0)
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let alive = true
-    const tick = () => void listServerRuns(scope, limit).then(r => {
-      if (!alive) return
-      setRuns(r)
-      // ouverture auto de la session en cours la plus récente (sinon la dernière lancée il y a moins d'1 h)
-      if (!picked.current && r?.length) {
-        const live = r.find(x => x.status === 'running' || x.status === 'queued') ?? r.find(x => Date.now() - Date.parse(x.created_at) < 3600_000)
-        if (live) setOpen(o => o ?? live.id)
-      }
-    })
+    const tick = () => {
+      void listServerRuns(scope, full ? 60 : limit).then(r => {
+        if (!alive) return
+        setRuns(r)
+        // ouverture auto de la session en cours la plus récente (sinon la dernière lancée il y a moins d'1 h)
+        if (!picked.current && r?.length) {
+          const live = r.find(x => x.status === 'running' || x.status === 'queued') ?? r.find(x => x.status !== 'scheduled' && Date.now() - Date.parse(x.created_at) < 3600_000)
+          if (live) setOpen(o => o ?? live.id)
+        }
+      })
+      if (full) void listWorkers().then(w => { if (alive) setWorkers(w) })
+    }
     tick()
     const t = setInterval(tick, 4000)
     return () => { alive = false; clearInterval(t) }
-  }, [scope.orgId, scope.userId, refreshKey, limit])
+  }, [scope.orgId, scope.userId, refreshKey, limit, full, tickN]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // journal de la session ouverte, en direct (toutes les 3 s)
   useEffect(() => {
@@ -55,73 +101,150 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 12, title = '
     return () => { alive = false; clearInterval(t) }
   }, [open])
 
-  if (runs === null || !runs.length) return null // tables pas encore créées / aucune session
+  if (runs === undefined) return full ? <div style={{ padding: 22, color: MUTED, fontSize: 13 }}>Chargement…</div> : null
+  if (runs === null) return full ? <div style={{ padding: 22, borderRadius: 14, border: `1px dashed rgba(255,255,255,0.12)`, color: MUTED, fontSize: 13 }}>Les tables du serveur ne sont pas encore créées dans Supabase (SQL 20261125_irt_server.sql).</div> : null
+  if (!runs.length && !full) return null
+
+  const act = async (id: string, fn: () => Promise<void>) => { setBusy(id); try { await fn() } finally { setBusy(null); setTickN(n => n + 1) } }
+  const shown = runs.filter(r => inFilter(r, filter))
   const active = runs.filter(r => r.status === 'running' || r.status === 'queued').length
-  return (
-    <div className="pol-card" style={{ margin: '14px 0', borderRadius: 14, border: `1px solid ${active ? 'rgba(96,165,250,0.3)' : EDGE}`, background: 'linear-gradient(180deg, #131316 0%, #101012 100%)', overflow: 'hidden' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', borderBottom: `1px solid ${EDGE}` }}>
-        <span style={{ fontSize: 14, fontWeight: 700, color: INK }}>{title}</span>
-        {active > 0 && <span className="pol-live" style={{ fontSize: 12, fontWeight: 600, color: '#60A5FA' }}>{`${active} en cours`}</span>}
-        <span style={{ marginLeft: 'auto', fontSize: 11.5, color: DIM }}>Résultats compte par compte : page Résultats</span>
-      </div>
-      {runs.map(r => {
-        const st = STATUS[r.status], p = r.progress ?? {}
-        const live = r.status === 'running' || r.status === 'queued'
-        const total = p.total ?? 0, done = p.done ?? 0, ok = p.ok ?? 0, ko = Math.max(0, done - ok)
-        const isOpen = open === r.id
-        const phones = isOpen ? phoneProgress(logs.map(l => l.line)) : []
-        return (
-          <div key={r.id} style={{ borderTop: `1px solid ${EDGE}` }}>
-            <div className="pol-row" onClick={() => { picked.current = true; setOpen(isOpen ? null : r.id) }} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '11px 14px', cursor: 'pointer' }}>
-              <span className={live ? 'pol-live' : undefined} style={{ width: 9, height: 9, borderRadius: 99, background: st.c, flex: 'none' }} />
-              <span style={{ fontSize: 13, color: INK, fontWeight: 600 }} data-no-tr>{r.title ?? 'Session'}</span>
-              <span style={{ fontSize: 12, fontWeight: 600, color: st.c }}>{r.cancel_requested && r.status === 'running' ? 'Arrêt demandé…' : st.t}</span>
-              <span style={{ fontSize: 11.5, color: DIM }} data-no-tr>{[r.created_by_name, ago(r.created_at)].filter(Boolean).join(' · ')}</span>
-              <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: MUTED }}>
-                  <b style={{ color: OK }}>{`✓ ${ok}`}</b>{ko > 0 && <b style={{ color: BAD, marginLeft: 8 }}>{`✗ ${ko}`}</b>}<span style={{ marginLeft: 8 }}>{`${done}/${total}`}</span>
-                </span>
-                {live && !r.cancel_requested && <button type="button" style={{ ...btn, color: BAD }} onClick={e => { e.stopPropagation(); void confirmDialog({ title: 'Arrêter cette session ?', text: 'Le post en cours se termine, puis le serveur s’arrête.', confirmLabel: 'Arrêter', danger: true }).then(y => { if (y) void cancelServerRun(r) }) }}>■ Arrêter</button>}
-                <span style={{ fontSize: 12, color: DIM }}>{isOpen ? '▴' : '▾'}</span>
+  const st24 = runStats(runs, Date.now() - 864e5)
+  const online = (workers ?? []).filter(w => w.online)
+
+  const runRow = (r: ServerRun) => {
+    const st = STATUS[r.status] ?? STATUS.queued, p = r.progress ?? {}
+    const live = r.status === 'running' || r.status === 'queued'
+    const total = p.total ?? 0, done = p.done ?? 0, ok = p.ok ?? 0, ko = Math.max(0, done - ok)
+    const isOpen = open === r.id
+    const phones = isOpen ? phoneProgress(logs.map(l => l.line)) : []
+    const { retry, check } = failedJobs(p.results)
+    const finished = r.status === 'done' || r.status === 'failed' || r.status === 'cancelled'
+    const late = r.status === 'scheduled' && p.runAt && Date.parse(p.runAt) < Date.now() - 120_000
+    const when = r.status === 'scheduled' && p.runAt ? `${clock(p.runAt)} · ${inTime(p.runAt)}`
+      : r.started_at ? (r.finished_at ? `${clock(r.started_at)} · ${dur(Date.parse(r.finished_at) - Date.parse(r.started_at))}` : `depuis ${dur(Date.now() - Date.parse(r.started_at))}`) : ago(r.created_at)
+    return (
+      <div key={r.id} style={{ borderTop: `1px solid ${EDGE}` }}>
+        <div className="pol-row" onClick={() => { picked.current = true; setOpen(isOpen ? null : r.id) }} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px', cursor: 'pointer' }}>
+          <span className={live ? 'pol-live' : undefined} style={{ width: 9, height: 9, borderRadius: 99, background: st.c, flex: 'none' }} />
+          <span style={{ fontSize: 13, color: INK, fontWeight: 600 }} data-no-tr>{`${KIND_ICON[r.kind ?? ''] ?? '☁'} ${r.title ?? 'Session'}`}</span>
+          <span style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, color: st.c, background: `${st.c}1A`, border: `1px solid ${st.c}33` }}>{r.cancel_requested && r.status === 'running' ? 'Arrêt demandé…' : st.t}</span>
+          <span style={{ fontSize: 11.5, color: DIM }} data-no-tr>{[r.created_by_name, when].filter(Boolean).join(' · ')}</span>
+          <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+            {r.status !== 'scheduled' && (
+              <span style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: MUTED }}>
+                <b style={{ color: OK }}>{`✓ ${ok}`}</b>{ko > 0 && <b style={{ color: BAD, marginLeft: 8 }}>{`✗ ${ko}`}</b>}<span style={{ marginLeft: 8 }}>{`${done}/${total}`}</span>
               </span>
-              {total > 0 && (
-                <div style={{ flexBasis: '100%', height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.06)', overflow: 'hidden', display: 'flex' }}>
-                  <div style={{ width: `${(ok / total) * 100}%`, background: OK, transition: 'width .6s' }} />
-                  <div style={{ width: `${(ko / total) * 100}%`, background: BAD, transition: 'width .6s' }} />
-                </div>
-              )}
+            )}
+            {r.status === 'scheduled' && <button type="button" style={btn} disabled={busy === r.id} onClick={e => { e.stopPropagation(); void act(r.id, () => startServerRunNow(r)) }}>▶ Lancer maintenant</button>}
+            {finished && retry.length > 0 && <button type="button" style={{ ...btn, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} disabled={busy === r.id}
+              title="Nouvelle session avec seulement les tâches ratées. Celles dont le bouton de publication a été touché ne sont jamais relancées (le post est peut-être parti)."
+              onClick={e => { e.stopPropagation(); void act(r.id, async () => { const out = await relaunchFailed(scope, r, byName); toast(out.ok ? `${out.n} tâche(s) relancée(s) sur le serveur` : `Relance impossible : ${out.error}`, out.ok ? 'ok' : 'bad') }) }}>{`↻ Relancer les ${retry.length} raté(s)`}</button>}
+            {(live || r.status === 'scheduled') && !r.cancel_requested && <button type="button" style={{ ...btn, color: BAD }} onClick={e => { e.stopPropagation(); void confirmDialog(r.status === 'running' ? { title: 'Arrêter cette session ?', text: 'Le post en cours se termine, puis le serveur s’arrête.', confirmLabel: 'Arrêter', danger: true } : { title: 'Annuler cette session ?', text: 'Elle n’a pas encore commencé : rien ne sera lancé.', confirmLabel: 'Annuler la session', danger: true }).then(y => { if (y) void act(r.id, () => cancelServerRun(r)) }) }}>{r.status === 'running' ? '■ Arrêter' : '✕ Annuler'}</button>}
+            <span style={{ fontSize: 12, color: DIM }}>{isOpen ? '▴' : '▾'}</span>
+          </span>
+          {total > 0 && r.status !== 'scheduled' && (
+            <div style={{ flexBasis: '100%', height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.06)', overflow: 'hidden', display: 'flex' }}>
+              <div style={{ width: `${(ok / total) * 100}%`, background: OK, transition: 'width .6s' }} />
+              <div style={{ width: `${(ko / total) * 100}%`, background: BAD, transition: 'width .6s' }} />
             </div>
-            {r.error && <div style={{ padding: '0 14px 10px 33px', fontSize: 12, color: BAD }} data-no-tr>{r.error}</div>}
-            {isOpen && (
-              <div style={{ padding: '0 14px 14px' }}>
-                {phones.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 10 }}>
-                    {phones.map(ph => (
-                      <div key={ph.phone} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 10, background: '#0D0D0F', border: `1px solid ${EDGE}` }}>
-                        <span style={{ width: 8, height: 8, borderRadius: 99, flex: 'none', background: ph.finished ? (ph.fail ? '#FBBF24' : OK) : '#60A5FA' }} className={ph.finished ? undefined : 'pol-live'} />
-                        <span data-no-tr style={{ fontSize: 12.5, fontWeight: 700, color: INK, minWidth: 90 }}>{ph.phone}</span>
-                        <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                          <b style={{ color: OK }}>{`✓ ${ph.ok}`}</b>{ph.fail > 0 && <b style={{ color: BAD, marginLeft: 6 }}>{`✗ ${ph.fail}`}</b>}{ph.skipped > 0 && <span style={{ color: MUTED, marginLeft: 6 }}>{`🔎 ${ph.skipped}`}</span>}
-                        </span>
-                        <span data-no-tr style={{ flex: 1, minWidth: 0, fontSize: 12, color: MUTED, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ph.finished ? 'terminé' : ph.last}</span>
-                      </div>
-                    ))}
+          )}
+        </div>
+        {r.error && <div style={{ padding: '0 14px 10px 33px', fontSize: 12, color: BAD }} data-no-tr>{r.error}</div>}
+        {late && <div style={{ padding: '0 14px 10px 33px', fontSize: 12, color: GOLD }}>L’heure est passée et la session n’a pas démarré : le programme du serveur est trop ancien ou éteint. Redémarre-le, ou clique « Lancer maintenant ».</div>}
+        {isOpen && (
+          <div style={{ padding: '0 14px 14px' }}>
+            {phones.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 10 }}>
+                {phones.map(ph => (
+                  <div key={ph.phone} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 10, background: '#0D0D0F', border: `1px solid ${EDGE}` }}>
+                    <span style={{ width: 8, height: 8, borderRadius: 99, flex: 'none', background: ph.finished ? (ph.fail ? '#FBBF24' : OK) : BLUE }} className={ph.finished || !live ? undefined : 'pol-live'} />
+                    <span data-no-tr style={{ fontSize: 12.5, fontWeight: 700, color: INK, minWidth: 90 }}>{ph.phone}</span>
+                    <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                      <b style={{ color: OK }}>{`✓ ${ph.ok}`}</b>{ph.fail > 0 && <b style={{ color: BAD, marginLeft: 6 }}>{`✗ ${ph.fail}`}</b>}{ph.skipped > 0 && <span style={{ color: MUTED, marginLeft: 6 }}>{`🔎 ${ph.skipped}`}</span>}
+                    </span>
+                    <span data-no-tr style={{ flex: 1, minWidth: 0, fontSize: 12, color: MUTED, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ph.finished ? 'terminé' : ph.last}</span>
                   </div>
-                )}
-                <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                  <button type="button" style={btn} onClick={() => setRaw(v => !v)}>{raw ? 'Masquer le journal' : 'Journal détaillé'}</button>
-                  {logs.length > 0 && <button type="button" style={btn} onClick={() => { try { navigator.clipboard.writeText(logs.map(l => l.line).join('\n')); toast('Journal copié : colle-le à Claude ou à l’équipe', 'ok') } catch { toast('Copie impossible', 'bad') } }}>📋 Copier le journal</button>}
+                ))}
+              </div>
+            )}
+            {(p.results?.length ?? 0) > 0 && (
+              <div style={{ marginBottom: 10 }}>
+                <div style={{ fontSize: 11.5, fontWeight: 600, color: MUTED, margin: '2px 0 6px' }}>Résultat par compte</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {p.results!.map((x, i) => (
+                    <span key={i} data-no-tr title={x.ok ? undefined : `${x.e ?? 'raté'}${x.t ? ' — bouton de publication touché : vérifie le compte à la main' : ''}`}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 24, padding: '0 9px', borderRadius: 99, fontSize: 11.5, fontWeight: 600, color: x.ok ? OK : x.t ? GOLD : BAD, background: `${x.ok ? OK : x.t ? GOLD : BAD}14`, border: `1px solid ${x.ok ? OK : x.t ? GOLD : BAD}33` }}>
+                      {x.ok ? '✓' : x.t ? '?' : '✗'} {x.n}{x.p ? <span style={{ color: DIM, fontWeight: 500 }}>{x.p}</span> : null}
+                    </span>
+                  ))}
                 </div>
-                {(raw || !phones.length) && (
-                  <div ref={box} data-no-tr style={{ maxHeight: 360, overflow: 'auto', padding: 10, borderRadius: 10, background: '#09090A', border: `1px solid ${EDGE}`, fontFamily: "'JetBrains Mono',monospace", fontSize: 11.5, lineHeight: 1.55, color: '#C4C4CC', whiteSpace: 'pre-wrap' }}>
-                    {logs.length ? logs.map(l => <div key={l.id}>{l.line}</div>) : <span style={{ color: DIM }}>{r.status === 'queued' ? 'En attente qu’un serveur prenne la session…' : 'Pas encore de journal.'}</span>}
-                  </div>
-                )}
+                {check.length > 0 && <div style={{ marginTop: 6, fontSize: 11.5, color: GOLD }}>{`${check.length} post(s) à vérifier à la main : le bouton de publication a été touché, le post est peut-être en ligne (jamais relancé tout seul).`}</div>}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+              <button type="button" style={btn} onClick={() => setRaw(v => !v)}>{raw ? 'Masquer le journal' : 'Journal détaillé'}</button>
+              {logs.length > 0 && <button type="button" style={btn} onClick={() => { try { navigator.clipboard.writeText(logs.map(l => l.line).join('\n')); toast('Journal copié : colle-le à Claude ou à l’équipe', 'ok') } catch { toast('Copie impossible', 'bad') } }}>📋 Copier le journal</button>}
+            </div>
+            {(raw || (!phones.length && !(p.results?.length))) && (
+              <div ref={box} data-no-tr style={{ maxHeight: 360, overflow: 'auto', padding: 10, borderRadius: 10, background: '#09090A', border: `1px solid ${EDGE}`, fontFamily: "'JetBrains Mono',monospace", fontSize: 11.5, lineHeight: 1.55, color: '#C4C4CC', whiteSpace: 'pre-wrap' }}>
+                {logs.length ? logs.map(l => <div key={l.id}>{l.line}</div>) : <span style={{ color: DIM }}>{r.status === 'queued' ? 'En attente qu’un serveur prenne la session…' : r.status === 'scheduled' ? 'Session programmée : elle démarrera à son heure.' : 'Pas encore de journal.'}</span>}
               </div>
             )}
           </div>
-        )
-      })}
+        )}
+      </div>
+    )
+  }
+
+  const list = (
+    <div className="pol-card" style={{ margin: full ? 0 : '14px 0', borderRadius: 14, border: `1px solid ${active ? 'rgba(96,165,250,0.3)' : EDGE}`, background: 'linear-gradient(180deg, #131316 0%, #101012 100%)', overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px' }}>
+        <span style={{ fontSize: 14, fontWeight: 700, color: INK }}>{full ? 'Sessions' : '☁ Sessions sur le serveur (PC éteint)'}</span>
+        {active > 0 && <span className="pol-live" style={{ fontSize: 12, fontWeight: 600, color: BLUE }}>{`${active} en cours`}</span>}
+        {full ? (
+          <span style={{ marginLeft: 'auto', display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
+            {FILTERS.map(f => { const n = runs.filter(r => inFilter(r, f.k)).length, on = filter === f.k
+              return <button key={f.k} type="button" onClick={() => setFilter(f.k)} style={{ height: 26, padding: '0 10px', borderRadius: 7, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: on ? 600 : 500, background: on ? 'rgba(255,255,255,0.1)' : 'transparent', color: on ? INK : MUTED }}>{f.l} <span style={{ opacity: 0.6 }}>{n}</span></button> })}
+          </span>
+        ) : onOpenServer && <button type="button" style={{ ...btn, marginLeft: 'auto' }} onClick={onOpenServer}>Tout voir →</button>}
+      </div>
+      {shown.length ? shown.map(runRow) : <div style={{ padding: '18px 14px', borderTop: `1px solid ${EDGE}`, color: MUTED, fontSize: 13 }}>{runs.length ? 'Aucune session dans ce filtre.' : 'Aucune session pour l’instant. Coche « ☁ Sur le serveur » avant de lancer un Posting, une Story CTA, un setup ou un warm-up.'}</div>}
+    </div>
+  )
+  if (!full) return list
+
+  return (
+    <div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginBottom: 16 }}>
+        <Kpi label="Serveurs en ligne" value={online.length} color={online.length ? OK : BAD} sub={online.length ? online.map(w => w.id).join(', ') : 'aucun : les sessions attendent'} />
+        <Kpi label="Sessions en cours" value={st24.running} color={st24.running ? BLUE : INK} sub={`${st24.waiting} en attente ou programmée(s)`} />
+        <Kpi label="Tâches faites (24 h)" value={st24.done} sub={`${st24.sessions} session(s)`} />
+        <Kpi label="Réussite (24 h)" value={st24.rate == null ? '—' : `${Math.round(st24.rate * 100)} %`} color={st24.rate == null ? INK : st24.rate >= 0.9 ? OK : st24.rate >= 0.7 ? GOLD : BAD} bar={st24.rate ?? undefined} sub={`${st24.ok} réussie(s) sur ${st24.done}`} />
+      </div>
+
+      {(workers ?? []).length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 10, marginBottom: 16 }}>
+          {workers!.map(w => (
+            <div key={w.id} className="pol-card" style={{ padding: '14px 16px', borderRadius: 14, background: 'linear-gradient(180deg, #141417 0%, #101012 100%)', border: `1px solid ${w.online ? 'rgba(74,222,128,0.25)' : EDGE}` }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
+                <span className={w.online ? 'pol-live' : undefined} style={{ width: 9, height: 9, borderRadius: 99, background: w.online ? OK : BAD }} />
+                <span data-no-tr style={{ fontSize: 14, fontWeight: 700, color: INK }}>{w.id}</span>
+                <span style={{ fontSize: 11.5, fontWeight: 600, color: w.online ? OK : BAD }}>{w.online ? 'En ligne' : `Hors ligne · vu ${ago(w.lastSeen)}`}</span>
+                <span data-no-tr style={{ marginLeft: 'auto', fontSize: 11.5, color: DIM }}>{[w.os === 'win32' ? 'Windows' : w.os === 'linux' ? 'Linux' : w.os, w.cores ? `${w.cores} cœurs` : null, w.ramGb ? `${w.ramGb} Go` : null, `v${w.v}`].filter(Boolean).join(' · ')}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 12 }}>
+                <Gauge label="Processeur" pct={w.online ? w.cpu : null} />
+                <Gauge label="Mémoire" pct={w.online ? w.mem : null} />
+                <Gauge label={`Sessions (${w.active}/${w.max ?? '?'})`} pct={w.online && w.max ? Math.round((w.active / w.max) * 100) : null} />
+              </div>
+              {w.online && w.cpu == null && w.v !== '?' && Number(w.v) < 4 && <div style={{ marginTop: 10, fontSize: 11.5, color: GOLD }}>{`Programme ancien (v${w.v}) : redémarre-le pour voir la charge et utiliser les sessions programmées.`}</div>}
+              {w.online && (w.cpu ?? 0) >= 90 && <div style={{ marginTop: 10, fontSize: 11.5, color: BAD }}>Processeur saturé : lance moins d’iPhones en même temps sur ce serveur, ou prends un serveur plus gros.</div>}
+            </div>
+          ))}
+        </div>
+      )}
+      {list}
+      <div style={{ marginTop: 10, fontSize: 12, color: DIM }}>Clique une session pour voir ses iPhones, ses comptes et son journal · « ↻ Relancer les ratés » crée une nouvelle session avec seulement ce qui a échoué · <span style={{ color: GOLD }}>partagé avec toute l’agence</span></div>
     </div>
   )
 }

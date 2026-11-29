@@ -46,7 +46,8 @@ const TABLE_WRAP: CSSProperties = { overflow: 'auto', maxHeight: '70vh', borderR
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
 type Acc = { name: string; device: string; phone: string; days?: number | null; exact?: boolean; isNew?: boolean }
 
-export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices }: {
+export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false }: {
+  loading?: boolean             // iPhones pas encore chargés : « Chargement… » au lieu de « Aucun compte détecté »
   scope: { userId: string; orgId: string | null }
   hideDevices?: Set<string>     // iPhones jailbreak : jamais affichés dans les résultats ni les stats
   igstats?: Record<string, IgStat>
@@ -112,7 +113,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
       </div>
 
       {view === 'stats' && (
-        <IgStatsTable igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone))}
+        <IgStatsTable loading={loading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone))}
           ctaDone={new Set(aggregateResults(entries ?? [], Date.now() - 864e5).filter(a => a.by.story.ok > 0).map(a => `${a.device}::${a.name.toLowerCase()}`))}
           sfLast={new Map(aggregateResults(entries ?? []).map(a => [`${a.device}::${a.name.toLowerCase()}`, Math.max(a.by.reel.lastOk ?? 0, a.by.carousel.lastOk ?? 0)] as [string, number]).filter(e => e[1] > 0))}
           sfReels={new Map(aggregateResults(entries ?? [], Date.now() - 864e5).map(a => [`${a.device}::${a.name.toLowerCase()}`, a.by.reel.ok + a.by.carousel.ok] as [string, number]))}
@@ -187,7 +188,7 @@ const SORTS: { k: StatSort; l: string }[] = [
 function lsGet<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d } catch { return d } }
 function lsSet(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* noop */ } }
 
-function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfReels, sfLast }: { igstats: Record<string, IgStat>; accounts: Acc[]; busy: boolean; error?: string | null; onRefresh?: () => void; ctaDone?: Set<string>; sfReels?: Map<string, number>; sfLast?: Map<string, number> }) {
+function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfReels, sfLast, loading }: { loading?: boolean; igstats: Record<string, IgStat>; accounts: Acc[]; busy: boolean; error?: string | null; onRefresh?: () => void; ctaDone?: Set<string>; sfReels?: Map<string, number>; sfLast?: Map<string, number> }) {
   const [filters, setFilters] = useState<StatFilter[]>(() => lsGet('sf-irt-stat-filters', []))
   const [sort, setSort] = useState<StatSort>(() => lsGet('sf-irt-stat-sort', 'viral'))
   const toggle = (k: StatFilter) => setFilters(f => { const n = f.includes(k) ? f.filter(x => x !== k) : [...f, k]; lsSet('sf-irt-stat-filters', n); return n })
@@ -258,7 +259,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
         {onRefresh && <button onClick={onRefresh} disabled={busy} style={{ ...FIELD, height: 30, fontSize: 12.5, cursor: busy ? 'default' : 'pointer' }}>{busy ? 'Lecture…' : '↻ Relire les stats maintenant'}</button>}
       </div>
       {error && <div style={{ margin: '0 0 10px', padding: '10px 14px', borderRadius: 10, border: '1px solid rgba(248,113,113,0.3)', background: 'rgba(248,113,113,0.06)', color: BAD, fontSize: 12.5 }}>⚠ Stats non relues : <span data-no-tr>{error}</span>{/HIKERAPI_KEY/.test(error) ? ' — ajoute la clé HikerAPI (HIKERAPI_KEY) dans les variables d’environnement Vercel, puis redéploie.' : ''}</div>}
-      {!rows.length ? <div style={{ padding: 22, borderRadius: 14, border: `1px dashed ${FIELD_EDGE}`, color: MUTED, fontSize: 13, textAlign: 'center' }}>{all.length ? 'Aucun compte ne correspond à ces filtres.' : 'Aucun compte iRemoTech détecté.'}</div> : (
+      {!rows.length ? <div style={{ padding: 22, borderRadius: 14, border: `1px dashed ${FIELD_EDGE}`, color: MUTED, fontSize: 13, textAlign: 'center' }}>{all.length ? 'Aucun compte ne correspond à ces filtres.' : loading ? 'Chargement…' : 'Aucun compte iRemoTech détecté.'}</div> : (
         <div style={TABLE_WRAP}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, color: INK }}>
             <thead><tr>

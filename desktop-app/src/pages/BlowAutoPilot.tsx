@@ -57,7 +57,7 @@ const EDGE = 'rgba(255,255,255,0.07)', FIELD_EDGE = 'rgba(255,255,255,0.09)', FI
 const MONO = "'JetBrains Mono',monospace"
 const SEL_BG = 'rgba(255,255,255,0.07)', SEL_EDGE = 'rgba(233,196,106,0.45)'
 type VidRef = { id: string; title: string; storage_path: string | null; file_url: string | null; used_count?: number }
-export type IrtTab = 'home' | 'setup' | 'phones' | 'igaccounts' | 'posting' | 'story' | 'warmup' | 'account' | 'comptes' | 'resultats'
+export type IrtTab = 'home' | 'setup' | 'phones' | 'igaccounts' | 'posting' | 'story' | 'warmup' | 'account' | 'comptes' | 'resultats' | 'serveur'
 
 const card: CSSProperties = { background: 'linear-gradient(180deg, #131316 0%, #101012 100%)', border: `1px solid ${EDGE}`, borderRadius: 14, padding: 18, marginBottom: 14, boxShadow: '0 1px 0 rgba(255,255,255,0.03) inset, 0 12px 32px -22px rgba(0,0,0,0.9)' }
 // Boutons alignés sur <Btn> (lib/ui) : ghost = bordé neutre, `gold` = primaire clair.
@@ -306,21 +306,38 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [serverModeRaw, setServerModeS] = useState(() => { try { return localStorage.getItem('sf-irt-server-mode') === '1' } catch { return false } })
   const serverMode = SERVER_MODE_VISIBLE && serverModeRaw
   const setServerMode = (v: boolean) => { setServerModeS(v); try { localStorage.setItem('sf-irt-server-mode', v ? '1' : '0') } catch { /* noop */ } }
-  const [serverN, setServerN] = useState<number | null>(0)
+  // dernier nombre connu gardé : pas de « Aucun serveur en ligne » affiché une seconde à chaque ouverture de page
+  const [serverN, setServerNS] = useState<number | null>(() => { try { const v = localStorage.getItem('sf-irt-server-n'); return v == null ? null : Number(v) } catch { return null } })
+  const setServerN = (n: number | null) => { setServerNS(n); try { if (n == null) localStorage.removeItem('sf-irt-server-n'); else localStorage.setItem('sf-irt-server-n', String(n)) } catch { /* noop */ } }
   const [srvRefresh, setSrvRefresh] = useState(0)
   /** Envoie un plan au serveur (file irt_server_runs) et l'écrit au journal. */
+  // ⏰ Programmer : date et heure (locales) du lancement sur le serveur ; vide = tout de suite
+  const [serverAt, setServerAt] = useState('')
+  const serverAtDate = serverAt && Number.isFinite(Date.parse(serverAt)) && Date.parse(serverAt) > Date.now() + 30_000 ? new Date(serverAt) : null
+  const myName = (user.user_metadata?.full_name as string | undefined) ?? user.email?.split('@')[0] ?? null
   const sendToServer = async (plan: ServerPlan, push: (m: string) => void) => {
     const title = planTitle(plan)
-    const r = await enqueueServerRun({ orgId: currentOrg?.id ?? null, userId: user.id }, plan, title, (user.user_metadata?.full_name as string | undefined) ?? user.email?.split('@')[0] ?? null)
-    push(r.ok ? `☁ Session envoyée au serveur : ${title}. Tu peux fermer ScaleFlow et éteindre ce PC — le journal s’affiche ci-dessous.` : `⚠ Envoi au serveur impossible : ${r.error}`)
+    const r = await enqueueServerRun({ orgId: currentOrg?.id ?? null, userId: user.id }, plan, title, myName, serverAtDate)
+    push(!r.ok ? `⚠ Envoi au serveur impossible : ${r.error}` : serverAtDate ? `⏰ Session programmée pour le ${serverAtDate.toLocaleString()} : ${title}. Le serveur la lancera tout seul, tu peux fermer ScaleFlow.` : `☁ Session envoyée au serveur : ${title}. Tu peux fermer ScaleFlow et éteindre ce PC — le journal s’affiche ci-dessous.`)
+    if (r.ok) setServerAt('')
     if (r.ok && !serverN) push('⚠ Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.')
     setSrvRefresh(n => n + 1)
   }
   const serverToggle = SERVER_MODE_VISIBLE && serverN !== null
-    ? <div style={{ marginBottom: 10 }}><Toggle on={serverMode} onClick={() => setServerMode(!serverMode)} label="☁ Sur le serveur (PC éteint)" sub={serverN ? `${serverN} serveur${serverN > 1 ? 's' : ''} en ligne : la session tourne sur le serveur, tu peux fermer ScaleFlow et éteindre ce PC.` : 'Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.'} /></div>
+    ? <div style={{ marginBottom: 10 }}>
+        <Toggle on={serverMode} onClick={() => setServerMode(!serverMode)} label="☁ Sur le serveur (PC éteint)" sub={serverN ? `${serverN} serveur${serverN > 1 ? 's' : ''} en ligne : la session tourne sur le serveur, tu peux fermer ScaleFlow et éteindre ce PC.` : 'Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.'} />
+        {serverMode && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8, padding: '10px 13px', borderRadius: 10, border: `1px solid ${serverAtDate ? 'rgba(196,181,253,0.4)' : EDGE}`, background: serverAtDate ? 'rgba(196,181,253,0.06)' : 'rgba(255,255,255,0.015)' }}>
+            <span style={{ fontSize: 13, fontWeight: 500, color: INK }}>⏰ Programmer</span>
+            <input type="datetime-local" value={serverAt} onChange={e => setServerAt(e.target.value)} style={{ ...inp, colorScheme: 'dark' }} />
+            {serverAt && <button type="button" style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => setServerAt('')}>Tout de suite</button>}
+            <span style={{ fontSize: 12, color: serverAt && !serverAtDate ? '#F87171' : MUTED }}>{serverAtDate ? `Le serveur lancera la session le ${serverAtDate.toLocaleString()}.` : serverAt ? 'Cette date est déjà passée : la session partira tout de suite.' : 'Laisse vide pour lancer tout de suite.'}</span>
+          </div>
+        )}
+      </div>
     : null
   const onServer = serverMode && serverN !== null
-  const serverRuns = SERVER_MODE_VISIBLE ? <IrtServerRuns scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} /> : null
+  const serverRuns = SERVER_MODE_VISIBLE ? <IrtServerRuns scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} limit={4} byName={myName} onOpenServer={onTab ? () => onTab('serveur') : undefined} /> : null
   const [grpFilter, setGrpFilter] = useState('')   // '' = tous les groupes
   const [mktFilter, setMktFilter] = useState<Market | ''>('')
   const [storyLink, setStoryLink] = useState('')               // lien CTA par défaut (Story)
@@ -1807,12 +1824,13 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     account: { title: 'Créer des comptes', sub: 'Un compte Instagram dans chaque container vide, numéro et code SMS automatiques.' },
     igaccounts: { title: 'Comptes Instagram', sub: 'Tous les comptes de tes iPhones, relus depuis iRemoTech : statut, publications, abonnés, warm-ups. Vérifie et chauffe en un clic.' },
     resultats: { title: 'Résultats', sub: 'Compte par compte : Reels publiés, Story CTA, carrousels, setup et warm-up réussis ou ratés.' },
+    serveur: { title: 'Serveur', sub: 'Tes automatisations qui tournent PC éteint : serveurs, sessions en cours et programmées, résultats et relances.' },
     comptes: { title: 'Comptes créés', sub: 'Identifiants, numéros et historique des comptes créés depuis ScaleFlow.' },
   }
   // Bannière photo de chaque onglet (images générées, public/site/irt-*.webp)
   const TAB_IMAGE: Record<IrtTab, string> = {
     home: 'site/irt-home.webp', phones: 'site/irt-phones.webp', igaccounts: 'site/irt-phones.webp', posting: 'site/irt-posting.webp',
-    story: 'site/irt-story.webp', warmup: 'site/irt-warmup.webp', account: 'site/irt-account.webp', comptes: 'site/irt-account.webp', resultats: 'site/irt-posting.webp', setup: 'site/irt-setup.webp',
+    story: 'site/irt-story.webp', warmup: 'site/irt-warmup.webp', account: 'site/irt-account.webp', comptes: 'site/irt-account.webp', resultats: 'site/irt-posting.webp', serveur: 'site/irt-home.webp', setup: 'site/irt-setup.webp',
   }
   const TABS: { k: IrtTab; label: string; icon: string }[] = [
     { k: 'home', label: 'Accueil', icon: '🏠' },
@@ -1824,6 +1842,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     { k: 'account', label: 'Création de compte', icon: '🆕' },
     { k: 'comptes', label: 'Comptes créés', icon: '🆕' },
     { k: 'resultats', label: 'Résultats', icon: '📊' },
+    { k: 'serveur', label: 'Serveur', icon: '☁' },
   ]
 
   return (
@@ -1966,7 +1985,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
         <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à mettre en place` : 'Choisis des comptes à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={onServer ? `Envoyer ${totalJobs} compte(s) au serveur` : `Mettre en place ${totalJobs} compte(s)`} disabled={!totalJobs || running || (!setupPfp && !setupBio)} running={running} onClick={() => void runSetup()} />
         {serverRuns}
-        <LogPanel />
+        {LogPanel()}
       </>)}
       {curTab === 'phones' && (<>
         {phonePicker({ manage: true })}
@@ -1982,8 +2001,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       </>)}
 
       {/* ─────────────── ONGLET POSTING ─────────────── */}
-      {curTab === 'resultats' && serverRuns}
-      {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats}
+      {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} />}
+      {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={loading && !devices.length}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const cf = connOf(d.public_id, c); const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d' } }))}
         onRefreshStats={() => refreshIgStats(true)} />}
@@ -2136,7 +2155,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           </label>
         </div>
         <LaunchBar n={3} summary={totalJobs ? `${totalJobs} ${postType === 'carousel' ? `carrousel${totalJobs > 1 ? 's' : ''} de ${carCount} photos` : `Reel${totalJobs > 1 ? 's' : ''}`} (${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))}) sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={postType === 'carousel' ? (onServer ? `Envoyer ${totalJobs * sessMax} carrousel(s) au serveur` : `Lancer ${totalJobs * sessMax} carrousel(s)`) : onServer ? `Envoyer ${totalJobs * sessMax} Reel(s) au serveur` : `Lancer ${totalJobs * sessMax} Reel(s)`} disabled={!totalJobs || (postType === 'carousel' ? (photoSrc.mode === 'folder' ? !photoSrc.folder : photoPool.length < carCount) : (reelSrc.mode === 'folder' ? !reelSrc.folder : !reelPool.length)) || running} running={running} onClick={() => run(postType === 'carousel' ? 'carousel' : 'reel')} />
-        <LogPanel />
+        {LogPanel()}
         {serverRuns}
       </>)}
 
@@ -2264,7 +2283,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
         <LaunchBar n={3} summary={totalJobs ? `${totalJobs} Stor${totalJobs > 1 ? 'ies' : 'y'} sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} storyAirplane /></>} label={onServer ? `Envoyer ${totalJobs} Story(s) au serveur` : `Lancer ${totalJobs} Story(s)`} disabled={!totalJobs || (storySrc.mode === 'folder' ? !storySrc.folder : !storyPool.length) || running} running={running} onClick={() => run('story')} />
         {serverRuns}
-        <LogPanel />
+        {LogPanel()}
       </>)}
 
       {/* ─────────────── ONGLET WARM-UP ─────────────── */}
@@ -2305,7 +2324,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
         <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à chauffer sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} accountMode /></>} label={onServer ? `Envoyer le warm-up au serveur (${totalJobs})` : `Lancer le warm-up (${totalJobs})`} disabled={!totalJobs || running} running={running} onClick={runWarmup} />
         {serverRuns}
-        <LogPanel />
+        {LogPanel()}
       </>)}
 
       {/* ─────────────── ONGLET CRÉATION DE COMPTE ─────────────── */}
@@ -2459,7 +2478,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           </div>
         </div>
         <LaunchBar n={4} summary={autoDetect ? (sel.size ? `${sel.size} iPhone${sel.size > 1 ? 's' : ''} : détection des containers puis un compte dans chaque container vide` : 'Choisis des iPhones à l’étape 1') : totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à créer` : 'Choisis des comptes ou containers à l’étape 1'} options={<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} accountMode forceAirplane />} label={autoDetect ? `Détecter et remplir les containers (${sel.size} iPhone${sel.size > 1 ? 's' : ''})${acctLoop && (smsProvider === 'herosms' ? heroKey : smsProvider === 'smspool' ? smspoolKey : sim5Key) ? ` · boucle ×${loopMax}` : ''}` : (smsProvider === 'herosms' ? heroKey : smsProvider === 'smspool' ? smspoolKey : sim5Key) ? (acctLoop ? `Créer jusqu’à ${totalJobs * loopMax} compte(s) en boucle` : `Créer ${totalJobs} compte(s)`) : `Tester le flow (${totalJobs})`} disabled={(autoDetect ? !sel.size : !totalJobs) || running || !!detecting} running={running} onClick={createAccounts} />
-        <LogPanel />
+        {LogPanel()}
         {createdAccts.length > 0 && (
           <div style={card}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>

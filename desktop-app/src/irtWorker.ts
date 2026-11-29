@@ -15,7 +15,7 @@ type Bridge = {
   wtick: (runId: string, ok: boolean) => Promise<void>
   wskip?: (runId: string) => Promise<void>
   wtrash?: (runId: string, id: string) => Promise<void>
-  wrec?: (runId: string, e: { device: string; phone: string; name: string; ok: boolean; error?: string }) => Promise<void>
+  wrec?: (runId: string, e: { device: string; phone: string; name: string; ok: boolean; error?: string; job?: number; tapped?: boolean }) => Promise<void>
   wteam?: (runId: string, patch: { story?: string; posted?: { key: string; bases: string[] } }) => Promise<void>
 }
 const w = window as unknown as Bridge & { irtRunPhone: unknown; irtReady: boolean; irtVersion: string; irtKinds: ServerKind[] }
@@ -40,7 +40,7 @@ w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: Ser
       tick: ok => { void w.wtick(runId, ok) },
       skip: () => { void w.wskip?.(runId) },
       trash: id => { void w.wtrash?.(runId, id) },
-      rec: (device, ph, name, ok, error) => { void w.wrec?.(runId, { device, phone: ph, name, ok, ...(error ? { error } : {}) }) },
+      rec: (device, ph, name, ok, error, job, tapped) => { void w.wrec?.(runId, { device, phone: ph, name, ok, ...(error ? { error } : {}), ...(typeof job === 'number' ? { job } : {}), ...(tapped ? { tapped: true } : {}) }) },
       teamStory: (dev, c) => { void w.wteam?.(runId, { story: `${dev}::${c}` }) },
       teamPosted: (dev, c, bases) => { void w.wteam?.(runId, { posted: { key: `${dev}::${c}`, bases } }) },
       // photo générée / aux métadonnées uniques : envoyée en base64 au relais iRemoTech du programme serveur

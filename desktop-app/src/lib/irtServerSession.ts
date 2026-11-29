@@ -58,7 +58,7 @@ export interface ServerHooks {
   /** média publié → corbeille de la Banque */
   trash?: (id: string) => void
   /** résultat d'un compte pour la page Résultats */
-  rec?: (dev: string, phone: string, name: string, ok: boolean, error?: string) => void
+  rec?: (dev: string, phone: string, name: string, ok: boolean, error?: string, job?: number, tapped?: boolean) => void
   /** réglages d'équipe : Story CTA publiée / vidéos d'origine publiées par ce compte */
   teamStory?: (dev: string, container: string) => void
   teamPosted?: (dev: string, container: string, bases: string[]) => void
@@ -76,11 +76,11 @@ export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOp
   const tag = `[${p.name}]`
   const log = (m: string) => h.log(`${tag} ${m}`)
   const vh = { log, shouldStop: h.shouldStop }
-  const rec = (c: string, ok: boolean, error?: string) => h.rec?.(p.dev, p.name, c, ok, error)
+  const rec: Rec = (c, ok, error, job, tapped) => h.rec?.(p.dev, p.name, c, ok, error, job, tapped)
   try {
     await recalibrateTouch(key, p.dev, vh)
     // écran qui ne répond plus aux touches : iPhone sauté, avec un message clair (comme dans la page)
-    if (await touchBroken(key, p.dev, vh)) { for (const j of p.jobs) { h.tick(false); rec(j.container, false, 'écran de l’iPhone ne répond pas aux touches') } log('🏁 iPhone terminé'); return }
+    if (await touchBroken(key, p.dev, vh)) { for (const [i, j] of p.jobs.entries()) { h.tick(false); rec(j.container, false, 'écran de l’iPhone ne répond pas aux touches', i) } log('🏁 iPhone terminé'); return }
     // correction automatique du clavier iOS coupée une fois par iPhone (mémo dans le profil du navigateur du serveur)
     if (kind !== 'warmup') {
       const acKey = `sf-irt-kbclean2-${p.dev}`
@@ -97,7 +97,7 @@ export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOp
 }
 
 type Vh = { log: (m: string) => void; shouldStop: () => boolean }
-type Rec = (c: string, ok: boolean, error?: string) => void
+type Rec = (c: string, ok: boolean, error?: string, job?: number, tapped?: boolean) => void
 
 /** Ouvre le compte / container ; un 2e essai après remise au propre par l'IA. 'missing' = compte absent de la liste. */
 async function reach(key: string, dev: string, c: string, vh: Vh): Promise<'ok' | 'missing' | 'fail'> {
@@ -114,7 +114,7 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
   for (const [ji, job] of p.jobs.entries()) {
     if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
     if (notFound.has(job.container)) { h.skip?.(); continue }
-    if (unreachable.has(job.container)) { log(`⏭ « ${job.container} » sauté (compte non atteint plus tôt dans la session)`); h.tick(false); rec(job.container, false, 'compte non atteint (sauté)'); continue }
+    if (unreachable.has(job.container)) { log(`⏭ « ${job.container} » sauté (compte non atteint plus tôt dans la session)`); h.tick(false); rec(job.container, false, 'compte non atteint (sauté)', ji); continue }
     try {
       log(`\n📦 ${unit(job.container)} « ${job.container} » · ${job.vids.map(v => v.title).join(' + ')}`)
       const sameAcct = stayedIn === job.container
@@ -133,7 +133,7 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
           log(`🔎 compte « ${job.container} » introuvable sur cet iPhone → ${left} post(s) ignoré(s), pas compté(s) comme échec`)
           notFound.add(job.container); h.skip?.(); stayedIn = null; continue
         }
-        if (r === 'fail') { log(`⏭ ${unit(job.container)} « ${job.container} » non atteint → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; unreachable.add(job.container); h.tick(false); rec(job.container, false, 'compte non atteint'); stayedIn = null; continue }
+        if (r === 'fail') { log(`⏭ ${unit(job.container)} « ${job.container} » non atteint → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; unreachable.add(job.container); h.tick(false); rec(job.container, false, 'compte non atteint', ji); stayedIn = null; continue }
         await sleep(1200)
       }
       stayedIn = null
@@ -167,7 +167,7 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
         if (!await uploadMedia(key, p.dev, url, v.filename)) { injected = false; const e = lastUploadError(p.dev) ?? ''; why = /fetch média 4\d\d|média 4\d\d/.test(e) ? `fichier « ${v.title} » introuvable dans la Banque (supprimé ?)` : `envoi refusé par iRemoTech${e ? ` (${e})` : ''}`; break }
         if (job.vids.length > 1) await sleep(2500) // dates distinctes → ordre de la galerie garanti
       }
-      if (!injected) { log(`❌ ${why || 'média introuvable ou injection refusée'} → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; h.tick(false); rec(job.container, false, why || 'média introuvable ou injection refusée'); continue }
+      if (!injected) { log(`❌ ${why || 'média introuvable ou injection refusée'} → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; h.tick(false); rec(job.container, false, why || 'média introuvable ou injection refusée', ji); continue }
       log('⏳ 10 s (indexation)…')
       await sleep(10000)
       const doPost = async () => {
@@ -202,12 +202,12 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
         }
       }
       h.tick(posted)
-      if (!h.shouldStop() || posted) rec(job.container, posted, posted ? undefined : 'publication interrompue')
+      if (!h.shouldStop() || posted) rec(job.container, posted, posted ? undefined : 'publication interrompue', ji, !posted && publishTapped(p.dev))
     } catch (e) {
       log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)} → post suivant`)
       try { await forceCloseForegroundApp(key, p.dev, vh); cleaned = true } catch { /* noop */ }
       stayedIn = null
-      h.tick(false); rec(job.container, false, 'erreur inattendue')
+      h.tick(false); rec(job.container, false, 'erreur inattendue', ji, publishTapped(p.dev))
     }
   }
 }
@@ -215,18 +215,18 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
 // ── Setup de profil : photo générée + bio (déjà écrite dans le plan) ─────────────────────────────────────────────
 async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, log: (m: string) => void, vh: Vh, rec: Rec): Promise<void> {
   const pfp = !!opts.setupPfp
-  for (const job of p.jobs) {
+  for (const [ji, job] of p.jobs.entries()) {
     if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
     const c = job.container
     try {
       log(`\n🪪 ${c}`)
       const r0 = await reach(key, p.dev, c, vh)
       if (r0 === 'missing') { log(`🔎 compte « ${c} » introuvable sur cet iPhone → ignoré, pas compté comme échec`); await forceCloseForegroundApp(key, p.dev, vh); h.skip?.(); continue }
-      if (r0 === 'fail') { log(`⏭ ${c} non atteint`); await forceCloseForegroundApp(key, p.dev, vh); h.tick(false); rec(c, false, 'compte non atteint'); continue }
+      if (r0 === 'fail') { log(`⏭ ${c} non atteint`); await forceCloseForegroundApp(key, p.dev, vh); h.tick(false); rec(c, false, 'compte non atteint', ji); continue }
       if (pfp) {
         const { bytes } = await generatePfp()
         log('🎨 photo de profil générée → envoi sur l’iPhone')
-        if (!h.uploadBytes || !await h.uploadBytes(p.dev, bytes, imgName())) { log('❌ envoi de la photo refusé'); h.tick(false); rec(c, false, 'envoi de la photo refusé'); continue }
+        if (!h.uploadBytes || !await h.uploadBytes(p.dev, bytes, imgName())) { log('❌ envoi de la photo refusé'); h.tick(false); rec(c, false, 'envoi de la photo refusé', ji); continue }
         await sleep(9000)
       }
       const bio = job.bio || undefined
@@ -244,11 +244,11 @@ async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Serv
       log(`${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}`)
       if (!good && !h.shouldStop()) { log('🧹 setup raté → Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh) }
       h.tick(good)
-      rec(c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}`)
+      rec(c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}`, ji)
     } catch (e) {
       log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)} → compte suivant`)
       try { await forceCloseForegroundApp(key, p.dev, vh) } catch { /* noop */ }
-      h.tick(false); rec(c, false, 'erreur inattendue')
+      h.tick(false); rec(c, false, 'erreur inattendue', ji)
     }
   }
 }
@@ -256,7 +256,7 @@ async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Serv
 // ── Warm-up : scroll naturel sur chaque compte ───────────────────────────────────────────────────────────────────
 async function warmupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, log: (m: string) => void, vh: Vh, rec: Rec): Promise<void> {
   const cfg = opts.warmup ?? { minMs: 5 * 60_000, maxMs: 8 * 60_000, likeRate: 0.05, commentRate: 0 }
-  for (const job of p.jobs) {
+  for (const [ji, job] of p.jobs.entries()) {
     if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
     const c = job.container
     try {
@@ -264,15 +264,15 @@ async function warmupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Ser
       if (opts.airplaneOn) await airplaneReset(key, p.dev, vh)
       const r0 = await reach(key, p.dev, c, vh)
       if (r0 === 'missing') { log(`🔎 compte « ${c} » introuvable sur cet iPhone → ignoré, pas compté comme échec`); h.skip?.(); continue }
-      if (r0 === 'fail') { log('⏭ conteneur non atteint'); h.tick(false); rec(c, false, 'compte non atteint'); continue }
+      if (r0 === 'fail') { log('⏭ conteneur non atteint'); h.tick(false); rec(c, false, 'compte non atteint', ji); continue }
       await sleep(1200)
       let res: Awaited<ReturnType<typeof warmupByVision>> | undefined
       try { res = await warmupByVision(key, p.dev, { ...cfg, comments: cfg.comments ?? [] }, vh) } catch (e) { log(`✗ ${e instanceof Error ? e.message : String(e)}`) }
       h.tick(!!res?.ok)
-      rec(c, !!res?.ok, res?.ok ? undefined : 'warm-up interrompu')
+      rec(c, !!res?.ok, res?.ok ? undefined : 'warm-up interrompu', ji)
     } catch (e) {
       log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)} → compte suivant`)
-      h.tick(false); rec(c, false, 'erreur inattendue')
+      h.tick(false); rec(c, false, 'erreur inattendue', ji)
     }
   }
 }

@@ -2,12 +2,15 @@
 // sessions de l'espace, journal en direct (irt_server_logs), arrêt, et état des serveurs (irt_workers).
 // SQL : supabase/migrations/20261125_irt_server.sql · serveur : public/irt-worker/ (install.sh, worker.mjs).
 import { supabase } from './supabase'
-import { planTotal, type ServerPlan } from './irtServerSession'
+import { planTotal, planTitle, type ServerPlan } from './irtServerSession'
 
-export type ServerRunStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+export type ServerRunStatus = 'scheduled' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+/** Résultat d'une tâche : d = iPhone (id), p = son nom, n = compte, e = erreur, j = n° de la tâche dans le plan de
+ *  l'iPhone, t = bouton de publication touché (post peut-être parti → jamais relancé tout seul). */
+export interface RunResult { d: string; p?: string; n: string; ok: boolean; e?: string; j?: number; t?: boolean }
 export interface ServerRun {
-  id: string; title: string | null; status: ServerRunStatus; cancel_requested: boolean
-  progress: { total?: number; done?: number; ok?: number }; error: string | null
+  id: string; kind?: string | null; title: string | null; status: ServerRunStatus; cancel_requested: boolean
+  progress: { total?: number; done?: number; ok?: number; results?: RunResult[]; runAt?: string }; error: string | null
   created_by_name: string | null; created_at: string; started_at: string | null; finished_at: string | null; worker_id: string | null
 }
 export interface ServerLog { id: number; at: string; line: string }
@@ -21,11 +24,14 @@ export async function serversOnline(): Promise<number | null> {
   return (data ?? []).length
 }
 
-export async function enqueueServerRun(s: Scope, plan: ServerPlan, title: string, byName: string | null): Promise<{ ok: boolean; id?: string; error?: string }> {
+/** `runAt` (futur) = session PROGRAMMÉE : elle attend son heure, puis le serveur la met dans la file. */
+export async function enqueueServerRun(s: Scope, plan: ServerPlan, title: string, byName: string | null, runAt?: Date | null): Promise<{ ok: boolean; id?: string; error?: string }> {
   const devices = plan.phones.map(p => p.dev)
+  const later = runAt && runAt.getTime() > Date.now() + 30_000 ? runAt : null
   const { data, error } = await supabase.from('irt_server_runs').insert({
     org_id: s.orgId, user_id: s.userId, kind: plan.kind, title, devices, plan, created_by_name: byName,
-    progress: { total: planTotal(plan), done: 0, ok: 0 },
+    status: later ? 'scheduled' : 'queued',
+    progress: { total: planTotal(plan), done: 0, ok: 0, ...(later ? { runAt: later.toISOString() } : {}) },
   }).select('id').maybeSingle()
   if (error) return { ok: false, error: missing(error.message) ? 'tables du serveur absentes : colle le SQL 20261125_irt_server.sql dans Supabase' : error.message }
   return { ok: true, id: (data as { id: string } | null)?.id }
@@ -33,7 +39,7 @@ export async function enqueueServerRun(s: Scope, plan: ServerPlan, title: string
 
 export async function listServerRuns(s: Scope, limit = 12): Promise<ServerRun[] | null> {
   const { data, error } = await supabase.from('irt_server_runs')
-    .select('id,title,status,cancel_requested,progress,error,created_by_name,created_at,started_at,finished_at,worker_id')
+    .select('id,kind,title,status,cancel_requested,progress,error,created_by_name,created_at,started_at,finished_at,worker_id')
     .eq('space', s.orgId ?? `u:${s.userId}`).order('created_at', { ascending: false }).limit(limit)
   if (error) return missing(error.message) ? null : []
   return (data ?? []) as ServerRun[]
@@ -44,10 +50,64 @@ export async function fetchServerLogs(runId: string, afterId = 0): Promise<Serve
   return (data ?? []) as ServerLog[]
 }
 
-/** Arrêt demandé : le serveur termine le post en cours puis s'arrête (une session en attente est annulée tout de suite). */
+/** Arrêt demandé : le serveur termine le post en cours puis s'arrête (une session en attente / programmée est annulée tout de suite). */
 export async function cancelServerRun(r: ServerRun): Promise<void> {
-  if (r.status === 'queued') await supabase.from('irt_server_runs').update({ status: 'cancelled', cancel_requested: true, finished_at: new Date().toISOString() }).eq('id', r.id).eq('status', 'queued')
+  if (r.status === 'queued' || r.status === 'scheduled') await supabase.from('irt_server_runs').update({ status: 'cancelled', cancel_requested: true, finished_at: new Date().toISOString() }).eq('id', r.id).in('status', ['queued', 'scheduled'])
   else await supabase.from('irt_server_runs').update({ cancel_requested: true }).eq('id', r.id)
+}
+/** Session programmée → lancée tout de suite. */
+export async function startServerRunNow(r: ServerRun): Promise<void> {
+  await supabase.from('irt_server_runs').update({ status: 'queued' }).eq('id', r.id).eq('status', 'scheduled')
+}
+
+// ── Serveurs (charge, version) ──────────────────────────────────────────────────────────────────────────────────
+export interface WorkerInfo { id: string; online: boolean; lastSeen: string; active: number; v: string; cpu: number | null; mem: number | null; cores: number | null; ramGb: number | null; max: number | null; os: string | null }
+/** `version` = « 3 » (ancien programme) ou un JSON { v, cpu, mem, cores, ramGb, max, os } (programme ≥ 4). Pure. */
+export function parseWorker(row: { id: string; last_seen: string; version?: string | null; active_runs?: number | null }, now = Date.now()): WorkerInfo {
+  let j: Record<string, unknown> = {}
+  const raw = row.version ?? ''
+  if (raw.startsWith('{')) { try { j = JSON.parse(raw) as Record<string, unknown> } catch { /* ancien format */ } }
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  return {
+    id: row.id, online: now - Date.parse(row.last_seen) < 90_000, lastSeen: row.last_seen, active: row.active_runs ?? 0,
+    v: typeof j.v === 'string' ? j.v : raw.startsWith('{') ? '?' : raw || '?', cpu: num(j.cpu), mem: num(j.mem), cores: num(j.cores), ramGb: num(j.ramGb), max: num(j.max), os: typeof j.os === 'string' ? j.os : null,
+  }
+}
+export async function listWorkers(): Promise<WorkerInfo[] | null> {
+  const { data, error } = await supabase.from('irt_workers').select('id,last_seen,version,active_runs').order('last_seen', { ascending: false }).limit(20)
+  if (error) return missing(error.message) ? null : []
+  // serveurs vus ces 7 derniers jours seulement (les anciens tests ne polluent pas la page)
+  return ((data ?? []) as { id: string; last_seen: string; version: string | null; active_runs: number | null }[]).map(r => parseWorker(r)).filter(w => Date.now() - Date.parse(w.lastSeen) < 7 * 864e5)
+}
+
+// ── Relance des tâches ratées d'une session ─────────────────────────────────────────────────────────────────────
+/** Tâches ratées relançables (jamais celles dont le bouton de publication a été touché : le post est peut-être
+ *  parti) et tâches « à vérifier à la main ». Pure. */
+export function failedJobs(results: RunResult[] | undefined): { retry: RunResult[]; check: RunResult[] } {
+  const bad = (results ?? []).filter(r => !r.ok)
+  return { retry: bad.filter(r => !r.t && typeof r.j === 'number'), check: bad.filter(r => r.t) }
+}
+/** Plan réduit aux tâches ratées relançables. null = rien à relancer. Pure. */
+export function retryPlan(plan: ServerPlan, results: RunResult[] | undefined): ServerPlan | null {
+  const { retry } = failedJobs(results)
+  const phones = plan.phones.map(p => ({ ...p, jobs: p.jobs.filter((_, i) => retry.some(r => r.d === p.dev && r.j === i)) })).filter(p => p.jobs.length)
+  return phones.length ? { ...plan, phones } : null
+}
+/** Relance les tâches ratées d'une session terminée, dans une nouvelle session. */
+export async function relaunchFailed(s: Scope, r: ServerRun, byName: string | null): Promise<{ ok: boolean; n?: number; error?: string }> {
+  const { data, error } = await supabase.from('irt_server_runs').select('plan').eq('id', r.id).maybeSingle()
+  if (error || !data) return { ok: false, error: error?.message ?? 'session introuvable' }
+  const plan = retryPlan((data as { plan: ServerPlan }).plan, r.progress?.results)
+  if (!plan) return { ok: false, error: 'aucune tâche à relancer' }
+  const out = await enqueueServerRun(s, plan, `↻ ${planTitle(plan)}`, byName)
+  return out.ok ? { ok: true, n: planTotal(plan) } : { ok: false, error: out.error }
+}
+
+/** Chiffres des sessions depuis `since` (ms). Pure. */
+export function runStats(runs: ServerRun[], since: number): { sessions: number; done: number; ok: number; rate: number | null; running: number; waiting: number } {
+  const recent = runs.filter(r => Date.parse(r.created_at) >= since)
+  const done = recent.reduce((n, r) => n + (r.progress?.done ?? 0), 0), ok = recent.reduce((n, r) => n + (r.progress?.ok ?? 0), 0)
+  return { sessions: recent.length, done, ok, rate: done ? ok / done : null, running: runs.filter(r => r.status === 'running').length, waiting: runs.filter(r => r.status === 'queued' || r.status === 'scheduled').length }
 }
 
 export interface PhoneProgress { phone: string; ok: number; fail: number; skipped: number; last: string; finished: boolean }

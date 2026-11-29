@@ -10,7 +10,7 @@
 // Windows : install.ps1 écrit ces variables dans worker.env (même dossier que ce programme).
 import { chromium } from 'playwright'
 import { createClient } from '@supabase/supabase-js'
-import { hostname, homedir } from 'node:os'
+import { hostname, homedir, cpus, totalmem, freemem, platform } from 'node:os'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '3'
+const VERSION = '4'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -111,6 +111,9 @@ async function runSession(run) {
   // résultats compte par compte → page Résultats de ScaleFlow (table post_runs, une ligne par session)
   const results = []
   let resultsId = null, resultsSaved = 0
+  // résultats par tâche gardés dans la session elle-même (page Serveur : détail par compte, relance des ratés)
+  const taskResults = []
+  const prog = () => ({ total, done, ok, results: taskResults.slice(-400) })
   const saveResults = async () => {
     if (results.length === resultsSaved) return
     const n = results.length
@@ -147,7 +150,7 @@ async function runSession(run) {
   }
   const flushTimer = setInterval(() => { void flush(); void saveResults() }, 2000)
   const beat = setInterval(async () => {
-    const { data } = await db.from('irt_server_runs').update({ heartbeat_at: now(), progress: { total, done, ok } }).eq('id', run.id).select('cancel_requested').maybeSingle()
+    const { data } = await db.from('irt_server_runs').update({ heartbeat_at: now(), progress: prog() }).eq('id', run.id).select('cancel_requested').maybeSingle()
     if (data?.cancel_requested) cancel = true
   }, 10000)
   let page = null
@@ -178,7 +181,7 @@ async function runSession(run) {
     await page.exposeFunction('wtick', (_id, good) => { done++; if (good) ok++ })
     await page.exposeFunction('wskip', () => { total = Math.max(done, total - 1) })
     await page.exposeFunction('wtrash', async (_id, mediaId) => { await db.from('content_bank').update({ deleted_at: now() }).eq('id', mediaId) })
-    await page.exposeFunction('wrec', (_id, e) => { if (e && e.name) results.push({ name: String(e.name), ok: !!e.ok, ...(e.error ? { error: String(e.error).slice(0, 200) } : {}), device: String(e.device || ''), phone: String(e.phone || ''), at: Date.now(), action: kind }) })
+    await page.exposeFunction('wrec', (_id, e) => { if (e && e.name) taskResults.push({ d: String(e.device || ''), p: String(e.phone || ''), n: String(e.name), ok: !!e.ok, ...(e.error ? { e: String(e.error).slice(0, 160) } : {}), ...(typeof e.job === 'number' ? { j: e.job } : {}), ...(e.tapped ? { t: true } : {}) }); if (e && e.name) results.push({ name: String(e.name), ok: !!e.ok, ...(e.error ? { error: String(e.error).slice(0, 200) } : {}), device: String(e.device || ''), phone: String(e.phone || ''), at: Date.now(), action: kind }) })
     await page.exposeFunction('wteam', (_id, patch) => { teamPatch(patch) })
     await page.goto(`${ORIGIN}/irt-worker.html?v=${Date.now()}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.irtReady === true, null, { timeout: 120000 })
@@ -199,7 +202,7 @@ async function runSession(run) {
     await flush()
     await saveResults()
     await teamChain
-    await db.from('irt_server_runs').update({ status, error, finished_at: now(), heartbeat_at: now(), progress: { total, done, ok } }).eq('id', run.id)
+    await db.from('irt_server_runs').update({ status, error, finished_at: now(), heartbeat_at: now(), progress: prog() }).eq('id', run.id)
     if (page) await page.close().catch(() => undefined)
     active.delete(run.id)
     log(`session ${run.id} : ${status} (${ok}/${total})`)
@@ -207,8 +210,21 @@ async function runSession(run) {
 }
 
 // ── Boucle principale ─────────────────────────────────────────────────────────────────────────────────────
+// Charge du serveur (processeur depuis le battement précédent, mémoire) : affichée dans ScaleFlow › iRemoTech › Serveur.
+// Rangée en JSON dans la colonne `version` (aucun SQL à passer).
+let cpuPrev = null
+function load() {
+  const t = cpus().reduce((a, c) => { const x = c.times; a.idle += x.idle; a.all += x.user + x.nice + x.sys + x.idle + x.irq; return a }, { idle: 0, all: 0 })
+  const cpu = cpuPrev && t.all > cpuPrev.all ? Math.round(100 * (1 - (t.idle - cpuPrev.idle) / (t.all - cpuPrev.all))) : null
+  cpuPrev = t
+  return { v: VERSION, cpu, mem: Math.round(100 * (1 - freemem() / totalmem())), cores: cpus().length, ramGb: Math.round(totalmem() / 1073741824 * 10) / 10, max: MAX_RUNS, os: platform() }
+}
 async function heartbeat() {
-  await db.from('irt_workers').upsert({ id: WORKER_ID, last_seen: now(), version: VERSION, active_runs: active.size }, { onConflict: 'id' })
+  await db.from('irt_workers').upsert({ id: WORKER_ID, last_seen: now(), version: JSON.stringify(load()), active_runs: active.size }, { onConflict: 'id' })
+}
+// Sessions PROGRAMMÉES dont l'heure est passée → dans la file (l'heure est dans progress.runAt, format ISO UTC)
+async function promoteScheduled() {
+  await db.from('irt_server_runs').update({ status: 'queued' }).eq('status', 'scheduled').lte('progress->>runAt', now())
 }
 async function recoverStale() {
   // sessions « en cours » de CE serveur au démarrage = interrompues (redémarrage) ; ailleurs, plus de battement depuis 10 min.
@@ -234,6 +250,7 @@ setInterval(async () => {
 }, 60 * 60_000)
 for (;;) {
   try {
+    await promoteScheduled().catch(() => undefined)
     if (active.size < MAX_RUNS) {
       const { data, error } = await db.rpc('irt_claim_run', { p_worker: WORKER_ID })
       if (error) log('file des sessions :', error.message)
