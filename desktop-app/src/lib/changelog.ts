@@ -14,10 +14,10 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: '2026-11-29g',
     date: '2026-11-29',
-    title: { fr: 'Posting : plus jamais de CTA / photo de profil en Reel', en: 'Posting: never a CTA / profile picture as a Reel again' },
+    title: { fr: 'Posting : sous-dossiers ignorés, plus de CTA / PDP en Reel', en: 'Posting: subfolders ignored, no more CTA / PFP as Reels' },
     items: {
-      fr: ['Les médias rangés dans un dossier « CTA », « Story », « Stories », « PDP », « PFP » ou « Photo de profil » ne partent plus jamais en Reel ni en carrousel — ni quand tu choisis le dossier parent (qui inclut ses sous-dossiers), ni quand tu ajoutes toute la Banque au pool à la main. Le journal indique combien ont été écartés.'],
-      en: ['Media stored in a “CTA”, “Story”, “Stories”, “PDP”, “PFP” or “Profile picture” folder are never posted as a Reel or carousel anymore — neither when you choose the parent folder (which includes its subfolders), nor when you add the whole Bank to the pool by hand. The log says how many were left out.'],
+      fr: ['Posting iRemoTech (Reels, carrousel, Story CTA) depuis un dossier : seuls les médias rangés DIRECTEMENT dans ce dossier sont pris, plus jamais ceux de ses sous-dossiers.', 'Et les médias d’un dossier « CTA », « Story », « Stories », « PDP », « PFP » ou « Photo de profil » ne partent jamais en Reel ni en carrousel, même ajoutés au pool à la main (« Tout ajouter »). Le journal indique combien ont été écartés.'],
+      en: ['iRemoTech posting (Reels, carousel, CTA Story) from a folder: only media stored DIRECTLY in that folder are used, never those of its subfolders.', 'And media from a “CTA”, “Story”, “Stories”, “PDP”, “PFP” or “Profile picture” folder are never posted as a Reel or carousel, even added to the pool by hand (“Add all”). The log says how many were left out.'],
     },
   },
   {

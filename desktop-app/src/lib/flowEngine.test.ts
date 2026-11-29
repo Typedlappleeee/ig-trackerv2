@@ -339,6 +339,8 @@ describe('cas ciblés', () => {
     expect((await folderMedia({ orgId: null, userId: 'u' }, 'A', 'image')).length).toBe(0)
     expect((await folderMedia({ orgId: null, userId: 'u' }, 'B', 'image')).map(x => x.id)).toEqual(['i1', 'i2', 'i3', 'i4'])
     expect((await folderMedia({ orgId: null, userId: 'u' }, 'C', 'video')).length).toBe(0)
+    // direct : sans les sous-dossiers
+    expect((await folderMedia({ orgId: null, userId: 'u' }, 'B', 'image', true)).every(x => x.folder === 'B')).toBe(true)
   })
 
   it('source « toute la banque » : images seulement pour une story', async () => {

@@ -830,7 +830,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const key = irt.key
     if (src.mode === 'folder') {
       // Story CTA : photos ET vidéos du dossier (même enchaînement sur l'iPhone : galerie, éditeur, sticker lien)
-      try { pool = await folderMedia(bankScope, src.folder, kind === 'story' ? 'any' : isImg ? 'image' : 'video') }
+      // seulement les médias DU dossier choisi, jamais ceux de ses sous-dossiers (demande du propriétaire, 29/11/2026 :
+      // sinon les vidéos CTA / PDP rangées dans un sous-dossier partaient en Reels)
+      try { pool = await folderMedia(bankScope, src.folder, kind === 'story' ? 'any' : isImg ? 'image' : 'video', true) }
       catch (e) { setLogs([`⚠ Banque : ${e instanceof Error ? e.message : String(e)}`]); setRunning(false); return }
       // Reels / carrousels : jamais les médias des sous-dossiers Story CTA / photos de profil (« CTA », « PDP »…)
       if (kind !== 'story') {
