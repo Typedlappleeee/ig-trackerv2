@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-29',
+    date: '2026-11-29',
+    title: { fr: 'Genjutsu : toutes les modèles, pour toute l’agence', en: 'Genjutsu: every model, for the whole agency' },
+    items: {
+      fr: ['La liste des modèles réunit maintenant celles de TOUS les comptes Higgsfield de l’équipe (avant : seulement celles du premier compte, donc une modèle créée sur un autre compte était invisible). Tout le monde voit la même liste, et n’importe quel compte peut générer avec n’importe quelle modèle.'],
+      en: ['The model list now gathers the models of ALL the team’s Higgsfield accounts (before: only the first account’s, so a model created on another account was invisible). Everyone sees the same list, and any account can generate with any model.'],
+    },
+  },
+  {
     id: '2026-11-28d',
     date: '2026-11-28',
     title: { fr: 'Posting : nouvelle barre d’onglets d’Instagram', en: 'Posting: Instagram’s new tab bar' },

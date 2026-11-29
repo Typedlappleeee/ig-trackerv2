@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 const mem = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) } })
 vi.mock('./supabase', () => ({ supabase: {} }))
-const { saveJobs, mergeJobs } = await import('./genjutsuHF')
+const { saveJobs, mergeJobs, mergeModels } = await import('./genjutsuHF')
 type GjJob = import('./genjutsuHF').GjJob
 
 describe('Genjutsu : stockage plein → les rendus récents restent', () => {
@@ -27,5 +27,16 @@ describe('Genjutsu : liste partagée dans l’agence', () => {
     expect(out.map(j => j.id)).toEqual(['c', 'a', 'b'])
     expect(out.find(j => j.id === 'a')!.status).toBe('running')
     expect(out.find(j => j.id === 'b')!.status).toBe('failed')
+  })
+})
+
+describe('modèles de tous les comptes', () => {
+  it('fusionne les comptes, une seule modèle par nom, la prête en priorité', () => {
+    const m = (id: string, name: string, ready = true) => ({ id, name, photo: null, mediaId: ready ? 'x' + id : null, ready })
+    const out = mergeModels([
+      { account: 'Compte 1', models: [m('1', 'Zoe 1'), m('2', 'Luna', false)] },
+      { account: 'Compte 2', models: [m('3', 'luna'), m('4', 'Kenza')] },
+    ])
+    expect(out.map(x => `${x.id}@${x.account}`)).toEqual(['1@Compte 1', '3@Compte 2', '4@Compte 2'])
   })
 })

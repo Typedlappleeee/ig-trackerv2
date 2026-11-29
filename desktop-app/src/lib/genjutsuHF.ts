@@ -201,7 +201,25 @@ export async function readCredits(account: string): Promise<number | null> {
   return credits
 }
 
-export interface HfModel { id: string; name: string; photo: string | null; mediaId: string | null; ready: boolean }
+export interface HfModel { id: string; name: string; photo: string | null; mediaId: string | null; ready: boolean; account?: string }
+/** Modèles de TOUS les comptes connectés, fusionnées : une modèle créée sur n'importe quel compte de l'équipe apparaît
+ *  pour tout le monde (avant : seulement celles du 1er compte). Même nom sur deux comptes = une seule (la 1re prête).
+ *  `failed` = comptes illisibles (à reconnecter). Pure hors réseau : `mergeModels`. */
+export function mergeModels(lists: { account: string; models: HfModel[] }[]): HfModel[] {
+  const by = new Map<string, HfModel>()
+  for (const { account, models } of lists) for (const m of models) {
+    const k = m.name.trim().toLowerCase(), cur = by.get(k)
+    if (!cur || (!cur.ready && m.ready)) by.set(k, { ...m, account })
+  }
+  return [...by.values()]
+}
+export async function listAllModels(accounts: string[]): Promise<{ models: HfModel[]; failed: { account: string; error: unknown }[] }> {
+  const failed: { account: string; error: unknown }[] = []
+  const lists = await Promise.all(accounts.map(async account => {
+    try { return { account, models: await listModels(account) } } catch (error) { failed.push({ account, error }); return { account, models: [] as HfModel[] } }
+  }))
+  return { models: mergeModels(lists), failed }
+}
 export async function listModels(account: string): Promise<HfModel[]> {
   const all: Any[] = []
   let cursor: string | null = null

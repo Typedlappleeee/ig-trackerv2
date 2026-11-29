@@ -23,7 +23,7 @@ import { folderTree, joinPath, normPath, listBankFolders, loadModelFolders, setM
 import { loadGjLayout, mergeLayout, pushGjLayout, saveGjGroup, hideGjModel } from '@/lib/gjLayout'
 import { listPresets, savePreset, deletePreset, upsertPreset, type PromptPreset } from '@/lib/gjPresets'
 import {
-  MAX_RUNNING, TYPICAL_MS, setRelayPassword, relayReady, listAccounts, readCredits, listModels, createModel, deleteModel, uploadLocalVideo, hiddenModels, addHiddenModels, readPromptPresets,
+  MAX_RUNNING, TYPICAL_MS, setRelayPassword, relayReady, listAccounts, readCredits, listAllModels, createModel, deleteModel, uploadLocalVideo, hiddenModels, addHiddenModels, readPromptPresets,
   startAccountLogin, finishAccountLogin, removeAccount, needsReconnect,
   buildPrompt, buildDuoPrompt, buildWanPrompt, ENGINE_LABEL, WAN_MAX_S, estimateCredits, type GjEngine, parseLinks, resolveVideo, cachedSource, isInstagram, enqueue, retryJob, removeJob, clearFinished, respoof,
   getJobs, subscribeJobs, isActive, pump, setJobsSpace, syncJobs, isMine, type HfAccount, type HfModel, type PromptOpts, type GjJob, type SpoofPlan,
@@ -160,25 +160,30 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
   const [creating, setCreating] = useState(false)
   // Modèles PARTAGÉES : toujours celles du premier compte (références communes à tous les comptes)
   const refAccount = accounts?.[0]?.name ?? account
-  const setPicked = (ids: string[]) => { setPickedState(ids); writeJson(`${PICK_KEY}:${refAccount}`, ids) }
+  const setPicked = (ids: string[]) => { setPickedState(ids); writeJson(PICK_KEY, ids) }
+  // Liste TOTALE : modèles de tous les comptes de l'équipe (une modèle créée sur le compte 2 était invisible avant)
+  const accNames = (accounts ?? []).map(a => a.name).join('|') || (account ?? '')
   const loadModels = useCallback(async (quiet = false) => {
-    if (!refAccount) return
+    const names = accNames.split('|').filter(Boolean)
+    if (!names.length) return
     if (!quiet) { setModels(null); setModelsErr(null) }
-    try {
-      const hidden = new Set(hiddenModels())
-      const l = (await listModels(refAccount)).filter(m => !hidden.has(m.id))
-      setModels(l)
-      setPickedState(p => p.filter(id => l.some(m => m.id === id)))
-    } catch (e) {
-      if (needsReconnect(e)) setReco(m => ({ ...m, [refAccount]: true }))
+    const hidden = new Set(hiddenModels())
+    const { models: all, failed } = await listAllModels(names)
+    for (const f of failed) if (needsReconnect(f.error)) setReco(m => ({ ...m, [f.account]: true }))
+    if (failed.length === names.length) {
+      const e = failed[0]?.error
       if (!quiet) { setModelsErr(e instanceof Error ? e.message : String(e)); setModels([]) }
+      return
     }
-  }, [refAccount])
+    const l = all.filter(m => !hidden.has(m.id))
+    setModels(l)
+    setPickedState(p => p.filter(id => l.some(m => m.id === id)))
+  }, [accNames])
   useEffect(() => {
-    if (access !== 'ok' || !refAccount) return
-    setPickedState(readJson<string[]>(`${PICK_KEY}:${refAccount}`, []))
+    if (access !== 'ok' || !accNames) return
+    setPickedState(readJson<string[]>(PICK_KEY, readJson<string[]>(`${PICK_KEY}:${refAccount}`, [])))
     void loadModels()
-  }, [access, refAccount, loadModels])
+  }, [access, accNames, loadModels]) // eslint-disable-line react-hooks/exhaustive-deps
   // une modèle tout juste créée met quelques secondes à être prête
   useEffect(() => {
     if (!models?.some(m => !m.ready)) return
@@ -375,7 +380,7 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
   const fmtCr = (n: number) => (Math.round(n * 10) / 10).toLocaleString('fr-FR')
   function launch() {
     if (blocker) return
-    const ref = (m: HfModel) => ({ id: m.id, name: m.name, mediaId: m.mediaId!, photo: m.photo, account: refAccount })
+    const ref = (m: HfModel) => ({ id: m.id, name: m.name, mediaId: m.mediaId!, photo: m.photo, account: m.account ?? refAccount })
     const job = (l: string, m: HfModel) => ({
       account, source: l, label: labelOf(l), prompt: prompt.trim(), res, engine,
       model: ref(m), spoof: planFor(m),
@@ -601,7 +606,7 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
                       onClick={async e => {
                         e.stopPropagation()
                         if (!await confirmDialog({ title: `Supprimer « ${m.name} » ?`, text: 'Elle disparaît de la liste des modèles. Les vidéos déjà faites restent dans la Banque.', confirmLabel: 'Supprimer', danger: true })) return
-                        const r = await deleteModel(refAccount, m.id)
+                        const r = await deleteModel(m.account ?? refAccount, m.id)
                         if (sharedRef.current) void hideGjModel(sharedRef.current, m.id).catch(() => undefined)
                         setModels(l => (l ?? []).filter(x => x.id !== m.id)); setPicked(picked.filter(x => x !== m.id))
                         toast(r === 'deleted' ? `« ${m.name} » supprimée` : `« ${m.name} » masquée dans ScaleFlow`, 'ok')
