@@ -49,3 +49,22 @@ export async function cancelServerRun(r: ServerRun): Promise<void> {
   if (r.status === 'queued') await supabase.from('irt_server_runs').update({ status: 'cancelled', cancel_requested: true, finished_at: new Date().toISOString() }).eq('id', r.id).eq('status', 'queued')
   else await supabase.from('irt_server_runs').update({ cancel_requested: true }).eq('id', r.id)
 }
+
+export interface PhoneProgress { phone: string; ok: number; fail: number; skipped: number; last: string; finished: boolean }
+/** Avancement par iPhone tiré du journal d'une session serveur (lignes « [iPhone] message »). Pure. */
+export function phoneProgress(lines: string[]): PhoneProgress[] {
+  const m = new Map<string, PhoneProgress>()
+  for (const raw of lines) {
+    const t = raw.replace(/^\n+/, '').match(/^\[([^\]]+)\]\s*([\s\S]*)$/)
+    if (!t) continue
+    const phone = t[1], msg = t[2].replace(/^\s+/, '')
+    const p = m.get(phone) ?? { phone, ok: 0, fail: 0, skipped: 0, last: '', finished: false }
+    if (/^✅/.test(msg)) p.ok++
+    else if (/^⚠ « .* » interrompu|^⏭ .*non atteint|^⏭ « .* » sauté|^❌ .*→ (suivant|post suivant|compte suivant)|^⚠ .* : photo/.test(msg)) p.fail++
+    else if (/^🔎 compte .* introuvable/.test(msg)) p.skipped++
+    if (/^🏁 iPhone terminé/.test(msg)) p.finished = true
+    else if (msg.trim()) p.last = msg.replace(/^[^\p{L}\d«(@]+/u, '').slice(0, 140)
+    m.set(phone, p)
+  }
+  return [...m.values()]
+}

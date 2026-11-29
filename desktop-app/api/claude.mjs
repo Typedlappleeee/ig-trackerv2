@@ -1,6 +1,6 @@
 // Relais Claude (API Anthropic) pour les textes générés par ScaleFlow : descriptions de Reels, bios, textes CTA.
 // La clé reste sur le serveur (variable Vercel ANTHROPIC_API_KEY), jamais envoyée au navigateur. Réservé aux
-// utilisateurs connectés (session Supabase). Modèle : variable CLAUDE_MODEL, sinon claude-haiku-5-5 (choix du propriétaire : rapide, peu cher).
+// utilisateurs connectés (session Supabase) et au serveur iRemoTech (en-tête x-sf-worker-key = clé secrète Supabase du projet). Modèle : variable CLAUDE_MODEL, sinon claude-haiku-5-5 (choix du propriétaire : rapide, peu cher).
 //   POST { op: 'status' }                           → { ok, enabled, model }
 //   POST { op: 'chat', system, user, max_tokens, image? } → { ok, text } | { ok: false, status, error, retryAfter }
 //   (image = capture d'écran en data URL base64, pour le cerveau des automatisations iRemoTech)
@@ -12,6 +12,25 @@ const MODEL = process.env.CLAUDE_MODEL || 'claude-haiku-5-5'
 const BRAIN_MODEL = process.env.CLAUDE_BRAIN_MODEL || 'claude-sonnet-5-5'
 const send = (res, body) => res.status(200).json(body)
 
+// clés de serveur déjà vérifiées (empreinte en mémoire, 1 h) : une vérification Supabase par instance et par heure
+const okWorkers = new Map()
+async function workerAllowed(k) {
+  if (!k || k.length < 20 || k.length > 500) return false
+  const { createHash } = await import('node:crypto')
+  const h = createHash('sha256').update(k).digest('hex')
+  const at = okWorkers.get(h)
+  if (at && Date.now() - at < 3600_000) return true
+  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
+  if (!url) return false
+  try {
+    // réservé aux clés secrètes / service_role : la liste des utilisateurs (admin) n'est jamais accessible autrement
+    const headers = { apikey: k, ...(k.startsWith('eyJ') ? { Authorization: `Bearer ${k}` } : {}) }
+    const r = await fetch(`${url}/auth/v1/admin/users?per_page=1`, { headers, signal: AbortSignal.timeout(8000) })
+    if (r.ok) { okWorkers.set(h, Date.now()); return true }
+  } catch { /* refusé */ }
+  return false
+}
+
 export default async function handler(req, res) {
   try {
     if (req.method !== 'POST') return send(res, { ok: false, error: 'POST attendu' })
@@ -22,7 +41,9 @@ export default async function handler(req, res) {
     // session ScaleFlow obligatoire (sinon n'importe qui consommerait la clé)
     const jwt = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '')
     const { data: auth } = jwt ? await db().auth.getUser(jwt) : { data: null }
-    if (!auth?.user) return send(res, { ok: false, status: 401, error: 'session expirée : reconnecte-toi' })
+    // serveur iRemoTech (PC éteint) : pas de session utilisateur → il présente la clé secrète Supabase du projet,
+    // vérifiée auprès de Supabase (seul le propriétaire du projet l'a) avant tout appel à Claude
+    if (!auth?.user && !(await workerAllowed(String(req.headers['x-sf-worker-key'] || '')))) return send(res, { ok: false, status: 401, error: 'session expirée : reconnecte-toi' })
     if (b.op !== 'chat') return send(res, { ok: false, error: 'op inconnue' })
     const system = String(b.system ?? '').slice(0, 60_000)
     const user = String(b.user ?? '').slice(0, 60_000)

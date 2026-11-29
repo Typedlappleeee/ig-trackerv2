@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '2'
+const VERSION = '3'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -158,6 +158,8 @@ async function runSession(run) {
     const c = await browser()
     page = await c.newPage()
     await page.route('**/api/iremotech', irtRelay)
+    // Claude (cerveau des automatisations) : la page n'a pas de session → la clé secrète du projet sert de laissez-passer
+    await page.route('**/api/claude', route => route.continue({ headers: { ...route.request().headers(), 'x-sf-worker-key': KEY } }))
     await page.exposeFunction('wlog', (_id, line) => { buf.push(String(line)) })
     await page.exposeFunction('wstop', async () => {
       if (cancel) return true

@@ -1844,6 +1844,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       {loading && <div style={{ ...card, color: MUTED, fontSize: 13, textAlign: 'center' }}>Connexion à iRemoTech…</div>}
 
       {/* ─────────────── ONGLET TÉLÉPHONES (gestion complète) ─────────────── */}
+      {curTab === 'home' && serverRuns}
       {curTab === 'home' && (() => {
         const accs = devices.flatMap(d => deviceAccounts(irtJobs[d.public_id] ?? [], (conts[d.public_id] ?? []).filter(c => c.startsWith('@'))).accounts)
         const stat = (label: string, v: number | string, go?: IrtTab) => (
@@ -1969,6 +1970,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       </>)}
 
       {/* ─────────────── ONGLET POSTING ─────────────── */}
+      {curTab === 'resultats' && serverRuns}
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const cf = connOf(d.public_id, c); const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d' } }))}

@@ -22,13 +22,19 @@ export const claudeEnabled = async () => (await claudeStatus()).enabled
 export class ClaudeError extends Error { constructor(msg: string, public status: number, public retryAfterMs: number | null) { super(msg) } }
 /** Un message (prompt système + demande) → texte. Erreur ClaudeError (statut + délai conseillé) sinon. */
 export async function claudeChat(system: string, user: string, maxTokens = 4000, image?: string): Promise<string> {
-  const { supabase } = await import('@/lib/supabase')   // chargé à la demande (pas au démarrage des tests)
-  const { data: { session } } = await supabase.auth.getSession()
-  if (!session) throw new ClaudeError('session expirée : reconnecte-toi', 401, null)
+  // page du serveur iRemoTech (PC éteint) : pas de session utilisateur, le programme serveur ajoute sa propre clé
+  const onWorker = typeof window !== 'undefined' && (window as unknown as { __SF_WORKER?: boolean }).__SF_WORKER === true
+  let token = ''
+  if (!onWorker) {
+    const { supabase } = await import('@/lib/supabase')   // chargé à la demande (pas au démarrage des tests)
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) throw new ClaudeError('session expirée : reconnecte-toi', 401, null)
+    token = session.access_token
+  }
   let r: Response
   try {
     r = await fetch(`${API_ORIGIN}/api/claude`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ op: 'chat', system, user, max_tokens: maxTokens, ...(image ? { image } : {}) }),
     })
   } catch (e) { throw new ClaudeError(e instanceof Error ? e.message : String(e), 0, null) }

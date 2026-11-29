@@ -3,6 +3,8 @@
 // de ScaleFlow (toujours la version publiée du site : le serveur se met à jour tout seul). Le journal, l'arrêt, les liens
 // des médias, la Banque, les résultats et les réglages d'équipe passent par des fonctions fournies par le programme
 // serveur (window.w*). Un programme serveur plus ancien n'a pas les nouvelles fonctions : elles sont alors ignorées.
+import { claudeStatus } from './lib/claude'
+import { setVisionBrainClaude } from './lib/visionBrain'
 import { runServerPhone, type ServerPhone, type ServerOpts, type ServerVid, type ServerKind } from './lib/irtServerSession'
 
 type Bridge = {
@@ -51,6 +53,9 @@ w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: Ser
     }, kind)
   } finally { clearInterval(timer) }
 }
+// Claude en renfort sur les écrans inconnus / erreurs, comme dans la page (relais /api/claude, clé ajoutée par le serveur)
+;(window as unknown as { __SF_WORKER: boolean }).__SF_WORKER = true
+void claudeStatus().then(st => setVisionBrainClaude(st.enabled))
 w.irtVersion = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'
 w.irtKinds = ['reel', 'carousel', 'story', 'setup', 'warmup']
 w.irtReady = true

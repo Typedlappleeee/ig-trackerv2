@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-29f',
+    date: '2026-11-29',
+    title: { fr: 'Serveur : suivi en direct et Claude en renfort', en: 'Server: live tracking and Claude as backup' },
+    items: {
+      fr: ['Sessions sur le serveur : carte de suivi avec barre de progression (réussis en vert, ratés en rouge), une ligne par iPhone (✓ / ✗ / comptes introuvables, étape en cours), journal détaillé et bouton « Copier le journal ». La session en cours s’ouvre toute seule ; le suivi est aussi sur l’Accueil et la page Résultats.', 'Claude intervient maintenant aussi sur le serveur quand un écran est inconnu ou qu’une étape échoue (avant, il ne pouvait pas : le serveur n’a pas de session ScaleFlow).'],
+      en: ['Server sessions: tracking card with a progress bar (successes in green, failures in red), one row per iPhone (✓ / ✗ / accounts not found, current step), detailed log and a “Copy log” button. The running session opens by itself; tracking is also on Home and the Results page.', 'Claude now also steps in on the server when a screen is unknown or a step fails (before, it could not: the server has no ScaleFlow session).'],
+    },
+  },
+  {
     id: '2026-11-29e',
     date: '2026-11-29',
     title: { fr: 'iRemoTech : tout peut tourner sur le serveur (PC éteint)', en: 'iRemoTech: everything can run on the server (PC off)' },
