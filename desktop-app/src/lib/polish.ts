@@ -23,6 +23,8 @@ export const POLISH_CSS = `
 .sf-pol .pol-row:hover { background-color: rgba(255,255,255,.035) !important; }
 .sf-pol .pol-cta:not(:disabled) { box-shadow: 0 6px 22px -6px var(--pol-glow), inset 0 1px 0 rgba(255,255,255,.35); }
 .sf-pol .pol-cta:not(:disabled):hover { filter: brightness(1.08); box-shadow: 0 10px 30px -6px var(--pol-glow), inset 0 1px 0 rgba(255,255,255,.4); transform: translateY(-1px); }
+.sf-pol .gj-job { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.sf-pol .gj-job:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -18px rgba(0,0,0,.95); }
 @keyframes polPulse { 0%, 100% { opacity: 1 } 50% { opacity: .45 } }
 .sf-pol .pol-live { animation: polPulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sf-pol *, .sf-pol .pol-live { transition: none !important; animation: none !important; } }

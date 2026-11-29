@@ -733,18 +733,20 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
             </>) : <span style={{ fontSize: 12, color: MUTED }}>→ la vidéo telle quelle, dans le dossier de chaque modèle</span>}
           </Step>
 
+          <div style={{ position: 'sticky', bottom: 10, zIndex: 5, display: 'flex', flexDirection: 'column', gap: 8, padding: 10, margin: '0 -4px', borderRadius: 16, background: 'rgba(14,14,16,.86)', backdropFilter: 'blur(10px)', border: `1px solid ${blocker ? EDGE : 'rgba(168,85,247,.35)'}`, boxShadow: '0 -8px 30px -12px rgba(0,0,0,.9)' }}>
           <button type="button" className="pol-cta" onClick={launch} disabled={!!blocker}
             style={{ height: 46, borderRadius: 12, border: 'none', cursor: blocker ? 'not-allowed' : 'pointer', fontSize: 14.5, fontWeight: 700, letterSpacing: '-0.01em',
               background: blocker ? '#1C1C1F' : `linear-gradient(135deg, ${ACCENT}, #7C3AED)`, color: blocker ? DIM : '#fff', boxShadow: blocker ? 'none' : '0 8px 24px -10px rgba(168,85,247,.7)' }}>
             {blocker ?? (est != null ? `Lancer ${total} ${ENGINE_LABEL[engine]}${duo ? ' duo' : ''} · ≈ ${fmtCr(est * total)} crédits` : `Lancer ${total} ${ENGINE_LABEL[engine]}${duo ? ' duo' : ''}`)}
           </button>
-          {!blocker && <span style={{ marginTop: -6, textAlign: 'center', fontSize: 12, color: MUTED }}>
+          {!blocker && <span style={{ textAlign: 'center', fontSize: 11.5, lineHeight: 1.5, color: MUTED }}>
             {`${usable.length} vidéo${usable.length > 1 ? 's' : ''} × ${duo ? '1 duo' : `${chosen.length + randomPools.length} modèle${chosen.length + randomPools.length > 1 ? 's' : ''}`} · ${res} · ${MAX_RUNNING} à la fois sur le compte`}
             <br />
             {est != null
               ? `≈ ${fmtCr(est)} crédits par vidéo (moyenne de tes dernières générations ${ENGINE_LABEL[engine]} ${res})${account && credits[account] != null ? ` · solde ${fmtCr(credits[account]!)}` : ''}`
               : `Crédits : le coût exact s’affiche sur chaque vidéo dès la 1re génération ${ENGINE_LABEL[engine]} ${res}`}
           </span>}
+          </div>
         </div>
 
         {/* ── colonne de droite : les résultats ── */}
@@ -768,7 +770,7 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
               </div>
             </div>
           ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(178px, 1fr))', gap: 12 }}>
               {shown.map(j => <JobCard key={j.id} job={j} now={now} onRespoof={() => respoof(j.id, planFor(j.model, true))} />)}
             </div>
           )}
@@ -884,42 +886,52 @@ function JobCard({ job: j, now, onRespoof }: { job: GjJob; now: number; onRespoo
   const done = j.status === 'done' && !!j.resultUrl
   const media = done ? j.resultUrl : j.sourceUrl ? `${j.sourceUrl}#t=0.5` : null
   const canRespoof = done && (!j.spoof || !j.spoofDone || !!j.spoofError)
+  const meta = [!isMine(j) && j.byName ? `par ${j.byName}` : null, j.engine === 'wan' ? 'WAN' : null, j.model2 ? 'duo' : null, j.res].filter(Boolean).join(' · ')
+  const live = j.status === 'running' || j.status === 'preparing' || j.status === 'saving' || j.status === 'spoofing'
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', borderRadius: 11, overflow: 'hidden', background: '#0D0D0F', border: `1px solid ${j.status === 'failed' ? 'rgba(252,165,165,.22)' : EDGE}` }}>
+    <div className="gj-job" style={{ display: 'flex', flexDirection: 'column', borderRadius: 14, overflow: 'hidden', background: '#0D0D0F', border: `1px solid ${j.status === 'failed' ? 'rgba(252,165,165,.28)' : live ? 'rgba(168,85,247,.3)' : EDGE}` }}>
       <div style={{ position: 'relative', aspectRatio: '9 / 16', background: '#0A0A0B', overflow: 'hidden' }}
         onMouseEnter={() => { if (done) void v.current?.play().catch(() => undefined) }} onMouseLeave={() => { if (done && v.current) { v.current.pause() } }}>
         {!done && j.model.photo && <img src={j.model.photo} alt="" style={{ position: 'absolute', inset: -12, width: 'calc(100% + 24px)', height: 'calc(100% + 24px)', objectFit: 'cover', filter: 'blur(14px) brightness(.35)' }} />}
         {media && <video ref={v} src={media} muted loop playsInline preload="metadata"
           style={{ position: 'relative', width: '100%', height: '100%', objectFit: 'cover', display: 'block', filter: done ? 'none' : 'blur(5px) brightness(.45)', mixBlendMode: done ? 'normal' : 'luminosity' }} />}
-        <div style={{ position: 'absolute', top: 6, left: 6, right: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
-          {j.model.photo && <img src={j.model.photo} alt="" style={{ width: 22, height: 22, borderRadius: 99, objectFit: 'cover', border: '1.5px solid rgba(255,255,255,.7)' }} />}
-          {j.model2?.photo && <img src={j.model2.photo} alt="" style={{ width: 22, height: 22, marginLeft: -12, borderRadius: 99, objectFit: 'cover', border: '1.5px solid rgba(255,255,255,.7)' }} />}
-          <span data-no-tr style={{ fontSize: 11.5, fontWeight: 700, color: '#fff', textShadow: '0 1px 4px rgba(0,0,0,.8)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{j.model2 ? `${j.model.name} + ${j.model2.name}` : j.model.name}</span>
-          {!isMine(j) && j.byName && <span data-no-tr style={{ fontSize: 10.5, color: '#E4E4E7', textShadow: '0 1px 4px rgba(0,0,0,.8)', whiteSpace: 'nowrap' }}>{`par ${j.byName}`}</span>}
-          <span style={{ marginLeft: 'auto', fontSize: 10, color: 'rgba(255,255,255,.75)', textShadow: '0 1px 4px rgba(0,0,0,.8)', whiteSpace: 'nowrap' }}>{`${j.engine === 'wan' ? 'WAN · ' : ''}${j.model2 ? 'duo · ' : ''}${j.res}`}</span>
+        {/* en-tête : modèle (nom entier) puis « par X · moteur · résolution » dessous, sur un dégradé pour rester lisible */}
+        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px 22px', background: 'linear-gradient(180deg, rgba(0,0,0,.72) 0%, rgba(0,0,0,0) 100%)' }}>
+          <span style={{ display: 'flex', flexShrink: 0 }}>
+            {j.model.photo && <img src={j.model.photo} alt="" style={{ width: 28, height: 28, borderRadius: 99, objectFit: 'cover', border: '1.5px solid rgba(255,255,255,.8)' }} />}
+            {j.model2?.photo && <img src={j.model2.photo} alt="" style={{ width: 28, height: 28, marginLeft: -12, borderRadius: 99, objectFit: 'cover', border: '1.5px solid rgba(255,255,255,.8)' }} />}
+          </span>
+          <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <span data-no-tr style={{ fontSize: 12.5, fontWeight: 700, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{j.model2 ? `${j.model.name} + ${j.model2.name}` : j.model.name}</span>
+            <span data-no-tr style={{ fontSize: 10.5, color: 'rgba(255,255,255,.72)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{meta}</span>
+          </span>
         </div>
         {!done && (
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: 8, padding: 12, textAlign: 'center' }}>
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: st.color }}>{st.text}</span>
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', gap: 9, padding: 14, textAlign: 'center' }}>
+            <span className={live ? 'pol-live' : undefined} style={{ fontSize: 13, fontWeight: 700, color: st.color }}>{st.text}</span>
             {st.progress != null && (
-              <div style={{ width: '80%', height: 4, borderRadius: 99, background: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
-                <div style={{ width: `${st.progress}%`, height: '100%', background: ACCENT, transition: 'width 1s linear' }} />
+              <div style={{ width: '82%', height: 5, borderRadius: 99, background: 'rgba(255,255,255,.12)', overflow: 'hidden' }}>
+                <div style={{ width: `${st.progress}%`, height: '100%', borderRadius: 99, background: `linear-gradient(90deg, ${ACCENT}, #C084FC)`, transition: 'width 1s linear' }} />
               </div>
             )}
             {j.status === 'failed' && j.error && <span data-no-tr style={{ fontSize: 11, lineHeight: 1.4, color: '#E4E4E7', display: '-webkit-box', WebkitLineClamp: 7, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{j.error}</span>}
           </div>
         )}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '7px 8px' }}>
-        {done && <span style={{ fontSize: 11.5, fontWeight: 600, color: j.spoofError ? WARN : st.color }} title={j.spoofError ?? j.spoof?.folder}>
-          {j.spoofError ? (j.spoof?.count ? `${j.spoofDone ?? 0}/${j.spoof.count} versions · ${j.spoofError}` : j.spoofError) : st.text}
-        </span>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '9px 10px 10px' }}>
+        {(done || j.credits != null) && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {done && <span style={{ fontSize: 12, fontWeight: 600, color: j.spoofError ? WARN : st.color }} title={j.spoofError ?? j.spoof?.folder}>
+              {j.spoofError ? (j.spoof?.count ? `${j.spoofDone ?? 0}/${j.spoof.count} versions · ${j.spoofError}` : j.spoofError) : st.text}
+            </span>}
+            {j.credits != null && <span style={{ marginLeft: 'auto', fontSize: 10.5, fontWeight: 600, padding: '1px 7px', borderRadius: 99, color: WARN, background: 'rgba(251,191,36,.1)', whiteSpace: 'nowrap' }} title="Crédits Higgsfield utilisés (solde avant / après le lancement)">{`− ${j.credits.toLocaleString('fr-FR')} crédits`}</span>}
+          </div>
+        )}
         {j.trimmedFrom != null && <span style={{ fontSize: 11, color: MUTED }}>{`Coupée à 15 s (vidéo de ${Math.round(j.trimmedFrom)} s)`}</span>}
-        {j.credits != null && <span style={{ fontSize: 11, color: WARN }} title="Crédits Higgsfield utilisés (solde avant / après le lancement)">{`− ${j.credits.toLocaleString('fr-FR')} crédits`}</span>}
-        {done && j.spoof?.folder && <span data-no-tr title={j.spoof.folder} style={{ marginTop: -3, fontSize: 11, color: DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{`📁 ${crumbs(j.spoof.folder)}`}</span>}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        {done && j.spoof?.folder && <span data-no-tr title={j.spoof.folder} style={{ fontSize: 11, color: DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{`📁 ${crumbs(j.spoof.folder)}`}</span>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
           <a href={j.source} target="_blank" rel="noreferrer" data-no-tr title={j.source}
-            style={{ fontSize: 11, color: MUTED, textDecoration: 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1, minWidth: 0 }}>
+            style={{ fontSize: 11.5, color: MUTED, textDecoration: 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1, minWidth: 0 }}>
             {j.sourceUser ? `@${j.sourceUser}` : j.label ?? reelLabel(j.source)}
           </a>
           {done && <IconBtn title="Ouvrir la vidéo" href={j.resultUrl!} d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6|M15 3h6v6|M10 14L21 3" />}
@@ -932,7 +944,7 @@ function JobCard({ job: j, now, onRespoof }: { job: GjJob; now: number; onRespoo
   )
 }
 function IconBtn({ title, d, onClick, href }: { title: string; d: string; onClick?: () => void; href?: string }) {
-  const s: CSSProperties = { width: 24, height: 24, borderRadius: 6, display: 'grid', placeItems: 'center', background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: '#D4D4D8', cursor: 'pointer', flexShrink: 0, padding: 0 }
+  const s: CSSProperties = { width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center', background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: '#D4D4D8', cursor: 'pointer', flexShrink: 0, padding: 0 }
   return href
     ? <a href={href} target="_blank" rel="noreferrer" title={title} style={s}><Icon d={d} size={11} /></a>
     : <button type="button" title={title} onClick={onClick} style={s}><Icon d={d} size={11} /></button>

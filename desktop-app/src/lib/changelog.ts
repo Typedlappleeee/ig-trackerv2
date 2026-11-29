@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-29d',
+    date: '2026-11-29',
+    title: { fr: 'Genjutsu : rendus plus lisibles', en: 'Genjutsu: more readable renders' },
+    items: {
+      fr: ['Cartes des rendus plus grandes : le nom de la modèle s’affiche en entier, avec « par qui · moteur · résolution » juste dessous ; barre de progression plus visible, crédits en étiquette, lien du reel et boutons qui ne se chevauchent plus.', 'Le bouton « Lancer » reste visible en bas de l’écran pendant que tu règles la modèle, les vidéos et le rendu. Le fonctionnement ne change pas.'],
+      en: ['Bigger render cards: the model name shows in full, with “by whom · engine · resolution” right below; a more visible progress bar, credits as a tag, reel link and buttons that no longer overlap.', 'The “Launch” button stays visible at the bottom of the screen while you set the model, the videos and the render. Nothing changes in how it works.'],
+    },
+  },
+  {
     id: '2026-11-29c',
     date: '2026-11-29',
     title: { fr: 'Résultats : nouvelle page, plus claire', en: 'Results: new, clearer page' },
