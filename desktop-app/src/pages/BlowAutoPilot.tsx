@@ -12,6 +12,7 @@ import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import type { OrgState } from '@/lib/data'
 import { useIremotech, listDevices, fetchUsage, uploadMedia, lastUploadError, isDeviceOn, deviceLabel, type IrtDevice, type IrtUsage } from '@/lib/iremotech'
+import { POLISH_CSS } from '@/lib/polish'
 import { onAccountsSeen, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList } from '@/lib/iremotechVision'
 import { addCreatedAccount, loadCreatedAccounts, removeCreatedAccount, clearCreatedAccounts, type CreatedAccount } from '@/lib/irtCreatedAccounts'
 import { addWarmupSession } from '@/lib/irtWarmupHistory'
@@ -58,15 +59,15 @@ const SEL_BG = 'rgba(255,255,255,0.07)', SEL_EDGE = 'rgba(233,196,106,0.45)'
 type VidRef = { id: string; title: string; storage_path: string | null; file_url: string | null; used_count?: number }
 export type IrtTab = 'home' | 'setup' | 'phones' | 'igaccounts' | 'posting' | 'story' | 'warmup' | 'account' | 'comptes' | 'resultats'
 
-const card: CSSProperties = { background: '#111113', border: `1px solid ${EDGE}`, borderRadius: 8, padding: 16, marginBottom: 12 }
+const card: CSSProperties = { background: 'linear-gradient(180deg, #131316 0%, #101012 100%)', border: `1px solid ${EDGE}`, borderRadius: 14, padding: 18, marginBottom: 14, boxShadow: '0 1px 0 rgba(255,255,255,0.03) inset, 0 12px 32px -22px rgba(0,0,0,0.9)' }
 // Boutons alignés sur <Btn> (lib/ui) : ghost = bordé neutre, `gold` = primaire clair.
-const btn: CSSProperties = { height: 32, padding: '0 12px', borderRadius: 6, cursor: 'pointer', fontSize: 13, fontWeight: 500, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: '#E4E4E7', whiteSpace: 'nowrap' }
+const btn: CSSProperties = { height: 32, padding: '0 12px', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 500, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: '#E4E4E7', whiteSpace: 'nowrap' }
 const gold: CSSProperties = { ...btn, background: '#EDEDEF', color: '#0A0A0B', border: '1px solid #EDEDEF' }
-const inp: CSSProperties = { height: 32, padding: '0 10px', borderRadius: 6, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13, outline: 'none', boxSizing: 'border-box' }
+const inp: CSSProperties = { height: 32, padding: '0 10px', borderRadius: 8, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13, outline: 'none', boxSizing: 'border-box' }
 const lbl: CSSProperties = { fontSize: 12, fontWeight: 500, color: MUTED }
-const seg: CSSProperties = { display: 'inline-flex', gap: 2, padding: 2, borderRadius: 7, background: '#111113', border: `1px solid ${EDGE}` }
+const seg: CSSProperties = { display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, background: '#111113', border: `1px solid ${EDGE}` }
 const pill: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 7, height: 28, padding: '0 11px', borderRadius: 99, background: '#141416', border: `1px solid ${EDGE}`, fontSize: 12.5, color: '#C4C4CC', fontVariantNumeric: 'tabular-nums' }
-const logBox: CSSProperties = { padding: 10, borderRadius: 6, background: '#0D0D0F', border: `1px solid ${EDGE}`, overflowY: 'auto', fontFamily: MONO, fontSize: 11, lineHeight: 1.6, color: '#A1A1AA', whiteSpace: 'pre-wrap' }
+const logBox: CSSProperties = { padding: 12, borderRadius: 10, background: '#0D0D0F', border: `1px solid ${EDGE}`, overflowY: 'auto', fontFamily: MONO, fontSize: 11, lineHeight: 1.6, color: '#A1A1AA', whiteSpace: 'pre-wrap' }
 
 /** Lignes de progression tirées du journal : `[iPhone·container] message` → statut + dernière étape. */
 export function progressRows(logs: string[]): { tag: string; state: 'run' | 'ok' | 'fail' | 'skip'; last: string }[] {
@@ -109,9 +110,9 @@ function H({ title, sub, right, image }: { title: string; sub?: string; right?: 
 }
 function Toggle({ on, onClick, label, sub }: { on: boolean; onClick: () => void; label: string; sub?: string }) {
   return (
-    <div onClick={onClick} style={{ display: 'flex', alignItems: 'center', gap: 11, cursor: 'pointer', padding: '10px 12px', borderRadius: 8, background: on ? 'rgba(255,255,255,0.03)' : 'transparent', border: `1px solid ${on ? 'rgba(255,255,255,0.12)' : EDGE}` }}>
+    <div onClick={onClick} style={{ display: 'flex', alignItems: 'center', gap: 11, cursor: 'pointer', padding: '11px 13px', borderRadius: 10, background: on ? 'rgba(233,196,106,0.05)' : 'rgba(255,255,255,0.015)', border: `1px solid ${on ? 'rgba(233,196,106,0.28)' : EDGE}`, transition: 'background .15s, border-color .15s' }} className="pol-row">
       <span style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: on ? 'flex-end' : 'flex-start', width: 38, height: 22, padding: 2, borderRadius: 99, background: on ? GOLD : 'rgba(255,255,255,0.12)', transition: 'background .15s' }}>
-        <span style={{ width: 18, height: 18, borderRadius: 99, background: '#fff' }} />
+        <span style={{ width: 18, height: 18, borderRadius: 99, background: '#fff', boxShadow: '0 1px 3px rgba(0,0,0,.4)' }} />
       </span>
       <span style={{ minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: 13, fontWeight: 500, color: INK }}>{label}</span>
@@ -1603,7 +1604,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           const list = conts[id] ?? [], picked = selConts[id] ?? new Set<string>()
           const kind = kindOf(id), unit = kind === 'normal' ? 'compte' : 'container'
           return (
-            <div key={id} style={{ borderTop: `1px solid ${EDGE}`, background: on ? 'rgba(233,196,106,0.04)' : '#0E0E10', padding: '10px 12px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 8, opacity: live || on ? 1 : 0.6 }}>
+            <div key={id} className="pol-row" style={{ borderTop: `1px solid ${EDGE}`, background: on ? 'rgba(233,196,106,0.05)' : '#0E0E10', boxShadow: on ? 'inset 3px 0 0 #E9C46A' : 'none', padding: '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 8, opacity: live || on ? 1 : 0.6 }}>
               <div onClick={() => togglePhone(id)} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', flex: '0 1 440px', minWidth: 240, flexWrap: 'wrap', rowGap: 6 }}>
                 <span title={on ? 'Tout décocher' : 'Tout cocher'} style={{ display: 'grid', placeItems: 'center', width: 18, height: 18, borderRadius: 5, background: on ? GOLD : 'transparent', color: '#0A0A0B', fontSize: 11, fontWeight: 700, border: on ? `1px solid ${GOLD}` : '1px solid rgba(255,255,255,0.2)', flex: 'none' }}>{on ? (list.length && picked.size < list.length ? '–' : '✓') : ''}</span>
                 <span style={{ minWidth: 140, flex: '1 1 auto' }}>
@@ -1742,7 +1743,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         {rows.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {rows.map(r => (
-              <div key={r.tag} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: '#0D0D0F', border: `1px solid ${EDGE}` }}>
+              <div key={r.tag} className="pol-row" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 10, background: '#0D0D0F', border: `1px solid ${r.state === 'fail' ? 'rgba(239,68,68,0.25)' : r.state === 'ok' ? 'rgba(34,197,94,0.18)' : EDGE}` }}>
                 <span style={{ flex: 'none', width: 9, height: 9, borderRadius: 99, background: r.state === 'ok' ? '#22C55E' : r.state === 'fail' ? '#EF4444' : r.state === 'skip' ? '#7C7C86' : GOLD, animation: r.state === 'run' && running ? 'aPulse 1.4s ease-in-out infinite' : 'none' }} />
                 <span data-no-tr style={{ flex: 'none', minWidth: 130, fontSize: 13, fontWeight: 600, color: INK }}>{r.tag}</span>
                 <span data-no-tr style={{ flex: 1, minWidth: 0, fontSize: 12.5, color: MUTED, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.last}</span>
@@ -1785,7 +1786,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   ]
 
   return (
-    <div style={{ animation: 'aIn .3s cubic-bezier(0.16,1,0.3,1) both' }}>
+    <div className="sf-pol" style={{ animation: 'aIn .3s cubic-bezier(0.16,1,0.3,1) both', ['--pol' as string]: GOLD, ['--pol-soft' as string]: 'rgba(233,196,106,0.16)', ['--pol-glow' as string]: 'rgba(233,196,106,0.55)' } as CSSProperties}>
+      <style>{POLISH_CSS}</style>
       <H title={TAB_TITLE[curTab].title} sub={TAB_TITLE[curTab].sub} image={TAB_IMAGE[curTab === 'posting' && storySub ? 'story' : curTab]}
         right={<span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <span style={pill}><span style={{ width: 7, height: 7, borderRadius: 99, background: onlineN ? '#22C55E' : '#EF4444' }} />{onlineN}/{devices.length} iPhone{devices.length > 1 ? 's' : ''} en ligne</span>
@@ -2624,12 +2626,12 @@ function OptionsCard({ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, paral
 // Étape finale : résumé + options + gros bouton.
 function LaunchBar({ n, summary, options, label, disabled, running, onClick }: { n: number; summary: string; options?: ReactNode; label: string; disabled: boolean; running: boolean; onClick: () => void }) {
   return (
-    <div style={{ ...card, border: '1px solid rgba(233,196,106,0.25)', background: '#121214' }}>
+    <div style={{ ...card, border: '1px solid rgba(233,196,106,0.28)', background: 'linear-gradient(180deg, rgba(233,196,106,0.06) 0%, #111113 55%)' }}>
       <StepHead n={n} title="Lancer" sub={summary} />
       {options}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
-        <button style={{ ...gold, height: 40, padding: '0 22px', fontSize: 14, fontWeight: 600, background: disabled ? '#2A2A2E' : GOLD, borderColor: disabled ? '#2A2A2E' : GOLD, color: disabled ? MUTED : '#0A0A0B' }} disabled={disabled} onClick={onClick}>
-          {running ? 'En cours…' : `▶ ${label}`}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+        <button className="pol-cta" style={{ ...gold, height: 44, padding: '0 26px', borderRadius: 11, fontSize: 14.5, fontWeight: 700, letterSpacing: '-0.01em', background: disabled ? '#2A2A2E' : 'linear-gradient(180deg, #F3D48A 0%, #E2B855 100%)', borderColor: disabled ? '#2A2A2E' : '#E9C46A', color: disabled ? MUTED : '#0A0A0B' }} disabled={disabled} onClick={onClick}>
+          {running ? <span className="pol-live">En cours…</span> : `▶ ${label}`}
         </button>
       </div>
     </div>
@@ -2639,9 +2641,9 @@ function LaunchBar({ n, summary, options, label, disabled, running, onClick }: {
 function StepHead({ n, title, sub, right }: { n: number; title: string; sub?: string; right?: ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-      <span style={{ flex: 'none', display: 'grid', placeItems: 'center', width: 26, height: 26, borderRadius: 99, background: 'rgba(233,196,106,0.14)', color: GOLD, fontSize: 13, fontWeight: 700, border: '1px solid rgba(233,196,106,0.35)' }}>{n}</span>
+      <span style={{ flex: 'none', display: 'grid', placeItems: 'center', width: 28, height: 28, borderRadius: 9, background: 'linear-gradient(180deg, rgba(233,196,106,0.22), rgba(233,196,106,0.08))', color: GOLD, fontSize: 13, fontWeight: 800, border: '1px solid rgba(233,196,106,0.38)', boxShadow: '0 4px 14px -6px rgba(233,196,106,0.5)' }}>{n}</span>
       <div style={{ flex: '1 1 200px', minWidth: 0 }}>
-        <div style={{ fontSize: 15, fontWeight: 700, color: INK, letterSpacing: '-0.01em' }}>{title}</div>
+        <div style={{ fontSize: 16, fontWeight: 700, color: INK, letterSpacing: '-0.02em' }}>{title}</div>
         {sub && <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2, lineHeight: 1.45 }}>{sub}</div>}
       </div>
       {right}
@@ -2649,5 +2651,5 @@ function StepHead({ n, title, sub, right }: { n: number; title: string; sub?: st
   )
 }
 function Step({ n, title, sub, right, children }: { n: number; title: string; sub?: string; right?: ReactNode; children: ReactNode }) {
-  return <div style={card}><StepHead n={n} title={title} sub={sub} right={right} />{children}</div>
+  return <div className="pol-card" style={card}><StepHead n={n} title={title} sub={sub} right={right} />{children}</div>
 }

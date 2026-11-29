@@ -7,6 +7,7 @@
 // passe pour l'utilisateur. Les comptes Higgsfield de l'équipe se connectent depuis la page.
 // Moteur et file : src/lib/genjutsuHF.ts (relais /api/hf, mot de passe remis par sf_genjutsu_access,
 // gardé en mémoire seulement).
+import { POLISH_CSS } from '@/lib/polish'
 import { createPortal } from 'react-dom'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -35,7 +36,7 @@ const EDGE = 'rgba(255,255,255,0.07)', FIELD_EDGE = 'rgba(255,255,255,0.09)', FI
 const OK = '#86EFAC', BAD = '#FCA5A5', WARN = '#FBBF24'
 const CFG_KEY = 'sf-gj-auto3', ACC_KEY = 'sf-gj-account', PICK_KEY = 'sf-gj-picked'
 
-const card: CSSProperties = { background: '#111113', border: `1px solid ${EDGE}`, borderRadius: 12, padding: 16 }
+const card: CSSProperties = { background: 'linear-gradient(180deg, #131316 0%, #101012 100%)', border: `1px solid ${EDGE}`, borderRadius: 14, padding: 18, boxShadow: '0 1px 0 rgba(255,255,255,0.03) inset, 0 12px 32px -22px rgba(0,0,0,0.9)' }
 const field: CSSProperties = { height: 32, padding: '0 10px', borderRadius: 8, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13, outline: 'none', boxSizing: 'border-box' }
 const sel: CSSProperties = { ...field, padding: '0 8px', cursor: 'pointer' }
 const opt: CSSProperties = { background: FIELD_BG }
@@ -732,7 +733,7 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
             </>) : <span style={{ fontSize: 12, color: MUTED }}>→ la vidéo telle quelle, dans le dossier de chaque modèle</span>}
           </Step>
 
-          <button type="button" onClick={launch} disabled={!!blocker}
+          <button type="button" className="pol-cta" onClick={launch} disabled={!!blocker}
             style={{ height: 46, borderRadius: 12, border: 'none', cursor: blocker ? 'not-allowed' : 'pointer', fontSize: 14.5, fontWeight: 700, letterSpacing: '-0.01em',
               background: blocker ? '#1C1C1F' : `linear-gradient(135deg, ${ACCENT}, #7C3AED)`, color: blocker ? DIM : '#fff', boxShadow: blocker ? 'none' : '0 8px 24px -10px rgba(168,85,247,.7)' }}>
             {blocker ?? (est != null ? `Lancer ${total} ${ENGINE_LABEL[engine]}${duo ? ' duo' : ''} · ≈ ${fmtCr(est * total)} crédits` : `Lancer ${total} ${ENGINE_LABEL[engine]}${duo ? ' duo' : ''}`)}
@@ -808,7 +809,7 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
 
 /* ── morceaux d'interface ── */
 function Frame({ children }: { children: ReactNode }) {
-  return <div style={{ display: 'flex', flexDirection: 'column', gap: 14, paddingBottom: 30, animation: 'aIn .3s cubic-bezier(0.16,1,0.3,1) both' }}>{children}</div>
+  return <div className="sf-pol" style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingBottom: 30, animation: 'aIn .3s cubic-bezier(0.16,1,0.3,1) both', ['--pol' as string]: ACCENT, ['--pol-soft' as string]: 'rgba(168,85,247,0.18)', ['--pol-glow' as string]: 'rgba(168,85,247,0.6)' } as CSSProperties}><style>{POLISH_CSS}</style>{children}</div>
 }
 function Header({ right }: { right?: ReactNode }) {
   return (
@@ -824,9 +825,9 @@ function Header({ right }: { right?: ReactNode }) {
 }
 function Step({ n, title, sub, right, children }: { n: number; title: string; sub?: string; right?: ReactNode; children: ReactNode }) {
   return (
-    <section style={{ ...card, display: 'flex', flexDirection: 'column', gap: 11 }}>
+    <section className="pol-card" style={{ ...card, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-        <span style={{ width: 22, height: 22, borderRadius: 99, background: 'rgba(168,85,247,.16)', color: ACCENT_TXT, fontSize: 12, fontWeight: 700, display: 'grid', placeItems: 'center', flexShrink: 0 }}>{n}</span>
+        <span style={{ width: 28, height: 28, borderRadius: 9, background: 'linear-gradient(180deg, rgba(168,85,247,.28), rgba(168,85,247,.1))', border: '1px solid rgba(168,85,247,.4)', boxShadow: '0 4px 14px -6px rgba(168,85,247,.6)', color: ACCENT_TXT, fontSize: 13, fontWeight: 800, display: 'grid', placeItems: 'center', flexShrink: 0 }}>{n}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: INK }}>{title}</div>
           {sub && <div style={{ fontSize: 12, color: MUTED, marginTop: 2 }}>{sub}</div>}

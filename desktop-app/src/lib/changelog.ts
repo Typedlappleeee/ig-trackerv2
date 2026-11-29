@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-29b',
+    date: '2026-11-29',
+    title: { fr: 'iRemoTech et Genjutsu : interface plus soignée', en: 'iRemoTech and Genjutsu: a more polished interface' },
+    items: {
+      fr: ['Première passe de finition : cartes plus douces avec du relief, étapes numérotées mieux mises en avant, gros bouton « Lancer » plus visible, boutons et lignes qui réagissent au survol et au clic, champs qui s’éclairent quand on tape dedans, iPhone coché marqué d’une barre dorée, résultats verts / rouges dans le suivi.'],
+      en: ['First polish pass: softer cards with depth, numbered steps better highlighted, a more visible “Launch” button, buttons and rows that react to hover and click, fields that light up when you type, checked iPhone marked with a gold bar, green / red results in the tracker.'],
+    },
+  },
+  {
     id: '2026-11-29',
     date: '2026-11-29',
     title: { fr: 'Genjutsu : toutes les modèles, pour toute l’agence', en: 'Genjutsu: every model, for the whole agency' },
