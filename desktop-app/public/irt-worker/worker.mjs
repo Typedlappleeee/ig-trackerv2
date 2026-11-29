@@ -7,12 +7,23 @@
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY   (Supabase › Project Settings › API)
 //   SF_ORIGIN   site ScaleFlow (défaut https://scaleflow.company)
 //   MAX_RUNS    sessions en même temps (défaut 4) — jamais deux sessions sur le même iPhone
+// Windows : install.ps1 écrit ces variables dans worker.env (même dossier que ce programme).
 import { chromium } from 'playwright'
 import { createClient } from '@supabase/supabase-js'
 import { hostname, homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+
+// Windows (install.ps1) : pas de systemd → variables lues dans worker.env, à côté du programme (lignes NOM=valeur)
+try {
+  const envFile = process.env.SF_ENV_FILE || join(fileURLToPath(new URL('.', import.meta.url)), 'worker.env')
+  for (const line of readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/)
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2]
+  }
+} catch { /* Linux : variables fournies par le service systemd */ }
 
 const URL_ = process.env.SUPABASE_URL, KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 if (!URL_ || !KEY) { console.error('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY manquants (voir /etc/sf-irt-worker.env)'); process.exit(1) }
@@ -30,7 +41,7 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a)
 let ctx = null
 async function browser() {
   if (ctx) return ctx
-  ctx = await chromium.launchPersistentContext(join(homedir(), '.sf-irt-worker', 'profile'), { headless: true })
+  ctx = await chromium.launchPersistentContext(process.env.SF_PROFILE_DIR || join(homedir(), '.sf-irt-worker', 'profile'), { headless: true })
   ctx.on('close', () => { ctx = null })
   return ctx
 }

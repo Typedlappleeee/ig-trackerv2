@@ -1,0 +1,73 @@
+# ScaleFlow · installation du serveur iRemoTech (PC éteint) sur un serveur WINDOWS (10, 11 ou Server 2019+).
+# Usage : PowerShell en ADMINISTRATEUR (clic droit sur Démarrer › « Terminal (admin) » ou « Windows PowerShell (admin) »), puis :
+#   irm https://scaleflow.company/irt-worker/install.ps1 | iex
+# Le script demande l'adresse Supabase et la clé service_role (Supabase › Project Settings › API), installe Node, le
+# navigateur sans écran et une tâche « ScaleFlow iRemoTech » qui démarre avec Windows, se relance si elle s'arrête et
+# télécharge la dernière version du programme à chaque démarrage.
+$ErrorActionPreference = 'Stop'
+$Origin = if ($env:SF_ORIGIN) { $env:SF_ORIGIN } else { 'https://scaleflow.company' }
+$Dir = 'C:\sf-irt-worker'
+$EnvFile = Join-Path $Dir 'worker.env'
+$Task = 'ScaleFlow iRemoTech'
+$NodeVer = 'v20.18.1'
+
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $admin) { Write-Host 'Lance PowerShell en ADMINISTRATEUR (clic droit › Exécuter en tant qu’administrateur), puis recommence.' -ForegroundColor Red; return }
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+
+if (-not (Test-Path $EnvFile)) {
+  Write-Host '== Configuration (une seule fois) ==' -ForegroundColor Cyan
+  $url = Read-Host 'Adresse Supabase (https://xxxx.supabase.co)'
+  $sec = Read-Host 'Clé service_role Supabase (cachée)' -AsSecureString
+  $key = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+  $max = Read-Host 'Sessions en même temps [2]'
+  if (-not $max) { $max = '2' }
+  @("SUPABASE_URL=$url", "SUPABASE_SERVICE_ROLE_KEY=$key", "SF_ORIGIN=$Origin", "MAX_RUNS=$max", "SF_PROFILE_DIR=$Dir\profile", "PLAYWRIGHT_BROWSERS_PATH=$Dir\browsers") | Set-Content -Path $EnvFile -Encoding ASCII
+  # fichier lisible seulement par les administrateurs et le système (il contient la clé)
+  icacls $EnvFile /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
+}
+
+Write-Host '== Node.js ==' -ForegroundColor Cyan
+$node = 'C:\Program Files\nodejs\node.exe'
+$ok = $false
+if (Test-Path $node) { try { $ok = [int]((& $node -p "process.versions.node.split('.')[0]")) -ge 20 } catch { $ok = $false } }
+if (-not $ok) {
+  $msi = Join-Path $env:TEMP "node-$NodeVer-x64.msi"
+  Invoke-WebRequest "https://nodejs.org/dist/$NodeVer/node-$NodeVer-x64.msi" -OutFile $msi -UseBasicParsing
+  Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
+}
+$env:Path = "C:\Program Files\nodejs;$env:Path"
+$npm = 'C:\Program Files\nodejs\npm.cmd'
+$npx = 'C:\Program Files\nodejs\npx.cmd'
+
+Write-Host '== Programme ScaleFlow ==' -ForegroundColor Cyan
+Set-Location $Dir
+if (-not (Test-Path 'package.json')) { '{ "name": "sf-irt-worker", "private": true, "type": "module" }' | Set-Content package.json -Encoding ASCII }
+& $npm install --no-audit --no-fund playwright@1 '@supabase/supabase-js@2'
+$env:PLAYWRIGHT_BROWSERS_PATH = "$Dir\browsers"
+& $npx playwright install chromium
+Invoke-WebRequest "$Origin/irt-worker/worker.mjs" -OutFile (Join-Path $Dir 'worker.mjs') -UseBasicParsing
+
+# lanceur : met à jour le programme, le lance, et le relance 10 s après chaque arrêt (plantage ou nouvelle version)
+@"
+@echo off
+cd /d $Dir
+set PLAYWRIGHT_BROWSERS_PATH=$Dir\browsers
+:loop
+curl -fsSL "$Origin/irt-worker/worker.mjs" -o worker.mjs.new && move /y worker.mjs.new worker.mjs >nul
+"C:\Program Files\nodejs\node.exe" worker.mjs >> worker.log 2>&1
+ping -n 11 127.0.0.1 >nul
+goto loop
+"@ | Set-Content -Path (Join-Path $Dir 'run.cmd') -Encoding ASCII
+
+Write-Host '== Démarrage automatique ==' -ForegroundColor Cyan
+schtasks /end /tn $Task 2>$null | Out-Null
+schtasks /create /tn $Task /tr "`"$Dir\run.cmd`"" /sc onstart /ru SYSTEM /rl HIGHEST /f | Out-Null
+schtasks /run /tn $Task | Out-Null
+Start-Sleep -Seconds 20
+Write-Host ''
+Write-Host 'Installé. Dernières lignes du journal :' -ForegroundColor Green
+if (Test-Path (Join-Path $Dir 'worker.log')) { Get-Content (Join-Path $Dir 'worker.log') -Tail 8 }
+Write-Host ''
+Write-Host "Journal complet : $Dir\worker.log  ·  Arrêter : schtasks /end /tn `"$Task`"  ·  Relancer : schtasks /run /tn `"$Task`""
