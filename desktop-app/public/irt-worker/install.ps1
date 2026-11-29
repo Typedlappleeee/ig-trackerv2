@@ -1,9 +1,9 @@
-# ScaleFlow · installation du serveur iRemoTech (PC éteint) sur un serveur WINDOWS (10, 11 ou Server 2019+).
-# Usage : PowerShell en ADMINISTRATEUR (clic droit sur Démarrer › « Terminal (admin) » ou « Windows PowerShell (admin) »), puis :
+# ScaleFlow - installation du serveur iRemoTech (PC eteint) sur un serveur WINDOWS (10, 11 ou Server 2019+).
+# Usage : PowerShell en ADMINISTRATEUR (clic droit sur Demarrer > Terminal (admin) ou Windows PowerShell (admin)), puis :
 #   irm https://scaleflow.company/irt-worker/install.ps1 | iex
-# Le script demande l'adresse Supabase et la clé service_role (Supabase › Project Settings › API), installe Node, le
-# navigateur sans écran et une tâche « ScaleFlow iRemoTech » qui démarre avec Windows, se relance si elle s'arrête et
-# télécharge la dernière version du programme à chaque démarrage.
+# Le script demande l'adresse Supabase et la cle service_role (Supabase > Project Settings > API), installe Node, le
+# navigateur sans ecran et une tache ScaleFlow iRemoTech qui demarre avec Windows, se relance si elle s'arrete et
+# telecharge la derniere version du programme a chaque demarrage.
 $ErrorActionPreference = 'Stop'
 $Origin = if ($env:SF_ORIGIN) { $env:SF_ORIGIN } else { 'https://scaleflow.company' }
 $Dir = 'C:\sf-irt-worker'
@@ -12,19 +12,19 @@ $Task = 'ScaleFlow iRemoTech'
 $NodeVer = 'v20.18.1'
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $admin) { Write-Host 'Lance PowerShell en ADMINISTRATEUR (clic droit › Exécuter en tant qu’administrateur), puis recommence.' -ForegroundColor Red; return }
+if (-not $admin) { Write-Host 'Lance PowerShell en ADMINISTRATEUR (clic droit > Executer en tant qu''administrateur), puis recommence.' -ForegroundColor Red; return }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 
 if (-not (Test-Path $EnvFile)) {
   Write-Host '== Configuration (une seule fois) ==' -ForegroundColor Cyan
   $url = Read-Host 'Adresse Supabase (https://xxxx.supabase.co)'
-  $sec = Read-Host 'Clé service_role Supabase (cachée)' -AsSecureString
+  $sec = Read-Host 'Cle service_role Supabase (cachee)' -AsSecureString
   $key = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
-  $max = Read-Host 'Sessions en même temps [2]'
+  $max = Read-Host 'Sessions en meme temps [2]'
   if (-not $max) { $max = '2' }
   @("SUPABASE_URL=$url", "SUPABASE_SERVICE_ROLE_KEY=$key", "SF_ORIGIN=$Origin", "MAX_RUNS=$max", "SF_PROFILE_DIR=$Dir\profile", "PLAYWRIGHT_BROWSERS_PATH=$Dir\browsers") | Set-Content -Path $EnvFile -Encoding ASCII
-  # fichier lisible seulement par les administrateurs et le système (il contient la clé)
+  # fichier lisible seulement par les administrateurs et le systeme (il contient la cle)
   icacls $EnvFile /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
 }
 
@@ -49,7 +49,7 @@ $env:PLAYWRIGHT_BROWSERS_PATH = "$Dir\browsers"
 & $npx playwright install chromium
 Invoke-WebRequest "$Origin/irt-worker/worker.mjs" -OutFile (Join-Path $Dir 'worker.mjs') -UseBasicParsing
 
-# lanceur : met à jour le programme, le lance, et le relance 10 s après chaque arrêt (plantage ou nouvelle version)
+# lanceur : met a jour le programme, le lance, et le relance 10 s apres chaque arret (plantage ou nouvelle version)
 @"
 @echo off
 cd /d $Dir
@@ -61,13 +61,15 @@ ping -n 11 127.0.0.1 >nul
 goto loop
 "@ | Set-Content -Path (Join-Path $Dir 'run.cmd') -Encoding ASCII
 
-Write-Host '== Démarrage automatique ==' -ForegroundColor Cyan
-schtasks /end /tn $Task 2>$null | Out-Null
+Write-Host '== Demarrage automatique ==' -ForegroundColor Cyan
+# (Windows PowerShell 5.1 : un message d'erreur d'un programme externe arreterait le script en mode Stop)
+$ErrorActionPreference = 'Continue'
+cmd /c "schtasks /end /tn `"$Task`" >nul 2>&1"
 schtasks /create /tn $Task /tr "`"$Dir\run.cmd`"" /sc onstart /ru SYSTEM /rl HIGHEST /f | Out-Null
 schtasks /run /tn $Task | Out-Null
 Start-Sleep -Seconds 20
 Write-Host ''
-Write-Host 'Installé. Dernières lignes du journal :' -ForegroundColor Green
+Write-Host 'Installe. Dernieres lignes du journal :' -ForegroundColor Green
 if (Test-Path (Join-Path $Dir 'worker.log')) { Get-Content (Join-Path $Dir 'worker.log') -Tail 8 }
 Write-Host ''
-Write-Host "Journal complet : $Dir\worker.log  ·  Arrêter : schtasks /end /tn `"$Task`"  ·  Relancer : schtasks /run /tn `"$Task`""
+Write-Host "Journal complet : $Dir\worker.log  -  Arreter : schtasks /end /tn `"$Task`"  -  Relancer : schtasks /run /tn `"$Task`""
