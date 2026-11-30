@@ -362,7 +362,9 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
   const setCfg = (p: Partial<AutoCfg>) => setCfgState(c => { const n = { ...c, ...p }; writeJson(CFG_KEY, n); return n })
   // spoof coupé → count 0 : la vidéo est rangée telle quelle dans le dossier de la modèle
   const planFor = (m: { id: string; name: string }, forceSpoof = false): SpoofPlan =>
-    ({ count: cfg.on || forceSpoof ? Math.max(1, cfg.count) : 0, device: cfg.device, gps: cfg.gps, folder: folderOf(m), orgId })
+    // « Fichiers » = total rangé dans la Banque, ORIGINAL COMPRIS (demande du propriétaire, 30/11/2026) : 1 = l'original
+    // seul, 2 = l'original + 1 version spoofée… `count` du plan = nombre de versions spoofées. Bouton « Spoofer » : au moins 1.
+    ({ count: forceSpoof ? Math.max(1, cfg.count - 1) : cfg.on ? Math.max(0, cfg.count - 1) : 0, device: cfg.device, gps: cfg.gps, folder: folderOf(m), orgId })
   const deviceLabel = SPOOF_DEVICES.find(d => d.k === cfg.device)?.label ?? cfg.device
   const gpsLabel = GPS_CITIES.find(c => c.k === cfg.gps)?.label ?? cfg.gps
 
@@ -720,7 +722,7 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
             <div style={{ height: 1, background: EDGE, margin: '2px 0' }} />
             <Row label="Spoof auto"><Toggle on={cfg.on} onChange={v => setCfg({ on: v })} label="Spoof auto" /></Row>
             {cfg.on ? (<>
-              <Row label="Versions">
+              <Row label="Fichiers">
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                   <input type="number" min={1} max={10} value={cfg.count} onChange={e => setCfg({ count: Math.max(1, Math.min(10, Number(e.target.value) || 1)) })} style={{ ...field, width: 56, textAlign: 'center' }} />
                   <select value={cfg.device} onChange={e => setCfg({ device: e.target.value })} style={sel}>{SPOOF_DEVICES.filter(d => d.k !== 'none').map(d => <option key={d.k} value={d.k} style={opt}>{d.label}</option>)}</select>
@@ -728,7 +730,9 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
                 </div>
               </Row>
               <span style={{ fontSize: 12, color: MUTED }} data-no-tr>
-                {`→ ${cfg.count} version${cfg.count > 1 ? 's' : ''} ${deviceLabel} · ${gpsLabel} par résultat, dans le dossier de chaque modèle`}
+                {cfg.count <= 1
+                  ? '→ 1 fichier par résultat : l’original seul, dans le dossier de chaque modèle'
+                  : `→ ${cfg.count} fichiers par résultat : l’original + ${cfg.count - 1} version${cfg.count > 2 ? 's' : ''} ${deviceLabel} · ${gpsLabel}, dans le dossier de chaque modèle`}
               </span>
             </>) : <span style={{ fontSize: 12, color: MUTED }}>→ la vidéo telle quelle, dans le dossier de chaque modèle</span>}
           </Step>

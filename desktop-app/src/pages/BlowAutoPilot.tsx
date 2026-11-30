@@ -1082,7 +1082,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       const tag = `[${p.name}]`
       const hooks = (m: string) => push(`${tag} ${m}`)
       // iPhone hors ligne chez iRemoTech ou resté verrouillé : sauté TOUT DE SUITE (sinon chaque compte perd ~5 minutes)
-      { const ps = await phoneState(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() }); if (ps !== 'ok') { for (const job of p.jobs) { fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, PHONE_DOWN[ps]) } return } }
+      { const ps = await phoneState(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() }); if (ps !== 'ok') { phoneDown(p.name, PHONE_DOWN[ps]); for (const job of p.jobs) { fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, PHONE_DOWN[ps]) } return } }
       await recalibrateTouch(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() })
       // écran mort (touches non reçues) : iPhone sauté tout de suite au lieu de rater chaque compte un par un
       if (await touchBroken(key, p.dev, { log: hooks })) { for (const job of p.jobs) { fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, 'écran de l’iPhone ne répond pas aux touches') } return }
@@ -1121,7 +1121,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           if (!ok) { push(`${tag} ⏭ ${job.container.startsWith('@') ? 'compte' : 'container'} « ${job.container} » non atteint → suivant`); push(`${tag} 🧹 post raté → posting annulé, Instagram fermé (reprise propre)`); await forceCloseForegroundApp(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() }); cleaned = true; unreachable.add(job.container); fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, 'compte non atteint'); stayedIn = null
             // compte non atteint parce que l'iPhone est tombé (hors ligne, redémarré → écran de verrouillage) : on arrête là
             const ps = await phoneState(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() })
-            if (ps !== 'ok') { for (const j of p.jobs.slice(p.jobs.indexOf(job) + 1)) { fail(p.dev, j.container); R.tick(false); L.rec(p.dev, p.name, j.container, false, PHONE_DOWN[ps]) } break }
+            if (ps !== 'ok') { phoneDown(p.name, PHONE_DOWN[ps]); for (const j of p.jobs.slice(p.jobs.indexOf(job) + 1)) { fail(p.dev, j.container); R.tick(false); L.rec(p.dev, p.name, j.container, false, PHONE_DOWN[ps]) } break }
             continue }
           await sleep(1200)
         }
@@ -1855,6 +1855,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   )
 
   // Progression : une ligne par iPhone/container (statut + dernière étape), journal détaillé repliable.
+  // iPhones en panne pendant un lancement sur ce PC (hors ligne, verrouillé) : alerte rouge qui reste affichée
+  const [phoneIssues, setPhoneIssues] = useState<{ name: string; why: string }[]>([])
+  const phoneDown = (name: string, why: string) => { setPhoneIssues(l => l.some(x => x.name === name) ? l : [...l, { name, why }]); toast(`🚨 ${name} : ${why}`, 'bad') }
   const LogPanel = () => {
     if (!logs.length && !running) return runHistory.length ? (
       <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -2117,6 +2120,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       </>)}
 
       {/* ─────────────── ONGLET POSTING ─────────────── */}
+      {phoneIssues.length > 0 && (
+        <div style={{ margin: '0 0 14px', padding: '11px 14px', borderRadius: 12, border: '1px solid rgba(248,113,113,0.5)', background: 'rgba(248,113,113,0.1)', display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+          <span style={{ fontSize: 20, lineHeight: 1.1 }}>🚨</span>
+          <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: '#FCA5A5', lineHeight: 1.6 }}>
+            <div style={{ fontWeight: 700, color: '#FECACA' }}>{phoneIssues.length > 1 ? `Problème sur ${phoneIssues.length} iPhones : leurs comptes n’ont pas été faits` : 'Problème sur un iPhone : ses comptes n’ont pas été faits'}</div>
+            {phoneIssues.map(x => <div key={x.name}><b data-no-tr>{x.name}</b> : {x.why}</div>)}
+          </div>
+          <button onClick={() => setPhoneIssues([])} title="Fermer" style={{ border: 'none', background: 'transparent', color: '#FCA5A5', cursor: 'pointer', fontSize: 18, lineHeight: 1 }}>✕</button>
+        </div>
+      )}
       {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setLaunchMode('repeat'); setStorySub(false); goTab('posting') }} />}
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={loading && !devices.length}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}

@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, relaunchFailed, listWorkers, phoneProgress, failedJobs, runStats,
-  listRoutines, setRoutineEnabled, fireRoutineNow, deleteRoutine, saveRoutine,
+  listRoutines, setRoutineEnabled, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
 import { describeRhythm, ROUTINE_LABEL } from '@/lib/irtRoutine'
@@ -159,6 +159,12 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
           )}
         </div>
         {r.error && <div style={{ padding: '0 14px 10px 33px', fontSize: 12, color: BAD }} data-no-tr>{r.error}</div>}
+        {/* iPhone en panne : alerte rouge visible sans ouvrir la session */}
+        {phoneAlerts(p.results).map(a => (
+          <div key={a.phone} style={{ margin: '0 14px 10px 33px', padding: '8px 11px', borderRadius: 9, border: '1px solid rgba(248,113,113,0.45)', background: 'rgba(248,113,113,0.1)', fontSize: 12.5, fontWeight: 600, color: '#FCA5A5' }}>
+            🚨 <span data-no-tr>{a.phone}</span> : {a.why} <span style={{ fontWeight: 400, color: '#FDA4AF' }}>— ses comptes n’ont pas été faits, vérifie ce téléphone.</span>
+          </div>
+        ))}
         {late && <div style={{ padding: '0 14px 10px 33px', fontSize: 12, color: GOLD }}>L’heure est passée et la session n’a pas démarré : le programme du serveur est trop ancien ou éteint. Redémarre-le, ou clique « Lancer maintenant ».</div>}
         {isOpen && (
           <div style={{ padding: '0 14px 14px' }}>

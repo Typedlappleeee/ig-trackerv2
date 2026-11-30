@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30n',
+    date: '2026-11-30',
+    title: { fr: 'Alerte rouge quand un iPhone a un problème · Genjutsu : 1 fichier = l’original seul', en: 'Red alert when an iPhone has a problem · Genjutsu: 1 file = the original only' },
+    items: {
+      fr: ['iPhone hors ligne ou verrouillé pendant un lancement : une alerte rouge nomme le téléphone et la raison. Sur ton PC, elle reste en haut de la page jusqu’à ce que tu la fermes ; pour une session du serveur, elle s’affiche sur la session dans Serveur.', 'Genjutsu, Spoof auto : le nombre choisi compte maintenant l’original. 1 = l’original seul, 2 = l’original + 1 version spoofée, etc. Le champ s’appelle « Fichiers ».'],
+      en: ['iPhone offline or locked during a run: a red alert names the phone and the reason. On your PC it stays at the top of the page until you close it; for a server session it shows on the session in Server.', 'Genjutsu, auto spoof: the number you pick now counts the original. 1 = the original only, 2 = the original + 1 spoofed version, and so on. The field is called “Files”.'],
+    },
+  },
+  {
     id: '2026-11-30m',
     date: '2026-11-30',
     title: { fr: 'iPhones : hors ligne ou verrouillé = sauté tout de suite, Story CTA plus fiable', en: 'iPhones: offline or locked = skipped at once, more reliable CTA Story' },

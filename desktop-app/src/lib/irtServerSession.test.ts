@@ -64,3 +64,21 @@ describe('page Serveur : charge, relance des ratés, chiffres', async () => {
     expect(runStats([run('done', 2, 10, 9), run('running', 1, 4, 3), run('scheduled', 0, 0, 0), run('done', 40, 50, 50)], now - 864e5)).toEqual({ sessions: 3, done: 14, ok: 12, rate: 12 / 14, running: 1, waiting: 1 })
   })
 })
+
+describe('alerte « iPhone en panne » d’une session', async () => {
+  const { phoneAlerts } = await import('./irtServer')
+  it('un iPhone hors ligne ou verrouillé = une alerte, une seule par iPhone ; un échec ordinaire n’en fait pas', () => {
+    const results = [
+      { d: 'd4', p: 'SEDRA4', n: '@a', ok: false, e: 'iPhone injoignable (hors ligne chez iRemoTech)' },
+      { d: 'd4', p: 'SEDRA4', n: '@b', ok: false, e: 'iPhone injoignable (hors ligne chez iRemoTech)' },
+      { d: 'd7', p: 'SEDRA7', n: '@c', ok: false, e: 'iPhone verrouillé (à déverrouiller à la main)' },
+      { d: 'd1', p: 'SEDRA1', n: '@d', ok: false, e: 'compte non atteint' },
+      { d: 'd2', p: 'SEDRA2', n: '@e', ok: true },
+    ]
+    expect(phoneAlerts(results)).toEqual([
+      { phone: 'SEDRA4', why: 'iPhone injoignable (hors ligne chez iRemoTech)' },
+      { phone: 'SEDRA7', why: 'iPhone verrouillé (à déverrouiller à la main)' },
+    ])
+    expect(phoneAlerts(undefined)).toEqual([])
+  })
+})
