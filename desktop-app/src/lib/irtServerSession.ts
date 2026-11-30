@@ -5,7 +5,9 @@
 // COPIE des enchaînements de la page (BlowAutoPilot.tsx : `run`, `runSetup`, `runWarmup`) : toute évolution de l'un doit
 // être reportée dans l'autre. Ce qui dépend de la session de l'utilisateur (Banque, résultats, réglages d'équipe) passe
 // par les fonctions `ServerHooks`, fournies par le programme serveur.
-import { uploadMedia, lastUploadError } from './iremotech'
+import { uploadMedia, lastUploadError, scanAccountsAndWait, listJobs } from './iremotech'
+import { irtScannedAccounts, reconcileWithIrt } from './irtAccounts'
+import { fetchIgStats, type IgStat } from './irtStats'
 import { isSpoofCopy } from './bankSpaces'
 import {
   recalibrateTouch, disableAutoCorrect, forceCloseForegroundApp, airplaneReset, warmupEditsByVision, openTargetByVision,
@@ -21,20 +23,21 @@ export interface ServerVid { id: string; title: string; filename: string; storag
 /** Une tâche d'un iPhone. Posting : `vids` + `caption` (+ `location`) ; Story CTA : `vids` + `link` + `caption` (texte du
  *  sticker) ; setup : `bio` (déjà générée) ; warm-up : seulement `container`. */
 export interface ServerJob { container: string; vids: ServerVid[]; caption: string; location?: ServerLoc | null; link?: string; bio?: string | null }
-export interface ServerPhone { dev: string; name: string; jobs: ServerJob[] }
-export type ServerKind = 'reel' | 'carousel' | 'story' | 'setup' | 'warmup'
+export interface ServerPhone { dev: string; name: string; jobs: ServerJob[]; known?: string[] }   // known = comptes connus de l'iPhone (scan quotidien)
+export type ServerKind = 'reel' | 'carousel' | 'story' | 'setup' | 'warmup' | 'scan'
 export interface ServerWarmup { minMs: number; maxMs: number; likeRate: number; commentRate: number; comments?: string[] }
 export interface ServerOpts {
   airplaneOn: boolean; gapMin: number; gapScroll: boolean; parallel: boolean
   carMusic?: boolean          // carrousel : musique obligatoire
   storyUnique?: boolean       // Story : métadonnées uniques (photos)
   trash?: boolean             // média publié → retiré de la Banque (corbeille)
+  pool?: number               // iPhones traités en même temps (scan quotidien) ; sinon `parallel` = tous, ou un par un
   trial?: boolean             // Reel : Reel d'essai (« Trial ») — interrupteur vérifié, sinon rien n'est publié
   setupPfp?: boolean          // setup : photo de profil générée
   warmup?: ServerWarmup       // warm-up : durée et rythme
 }
 export interface ServerPlan { kind: ServerKind; phones: ServerPhone[]; opts: ServerOpts }
-export const KIND_LABEL: Record<ServerKind, string> = { reel: 'Reels', carousel: 'Carrousels', story: 'Story CTA', setup: 'Setup', warmup: 'Warm-up' }
+export const KIND_LABEL: Record<ServerKind, string> = { reel: 'Reels', carousel: 'Carrousels', story: 'Story CTA', setup: 'Setup', warmup: 'Warm-up', scan: 'Scan des comptes + stats' }
 
 export const locToServer = (l: LocTarget | undefined | null): ServerLoc | null =>
   l ? { q: l.q, label: l.label, city: l.city.source, region: l.region.source, first: l.first?.source } : null
@@ -44,13 +47,16 @@ export const locFromServer = (l: ServerLoc | undefined | null): LocTarget | unde
 /** Nombre total de tâches d'un plan. Pure. */
 export const planTotal = (p: ServerPlan) => p.phones.reduce((n, ph) => n + ph.jobs.length, 0)
 /** Titre d'une session (« Story CTA · 3 iPhone(s) · 12 compte(s) »). Pure. */
-export const planTitle = (p: ServerPlan) => `${KIND_LABEL[p.kind]} · ${p.phones.length} iPhone(s) · ${planTotal(p)} ${p.kind === 'setup' || p.kind === 'warmup' || p.kind === 'story' ? 'compte(s)' : 'post(s)'}`
+export const planTitle = (p: ServerPlan) => `${KIND_LABEL[p.kind]} · ${p.phones.length} iPhone(s) · ${planTotal(p)} ${p.kind === 'scan' ? 'lecture(s)' : p.kind === 'setup' || p.kind === 'warmup' || p.kind === 'story' ? 'compte(s)' : 'post(s)'}`
 
 export interface ServerHooks {
   log: (m: string) => void
   shouldStop: () => boolean
   /** lien de téléchargement du média (lien signé de la Banque, fourni par le serveur) */
   mediaUrl: (v: ServerVid) => Promise<string | null>
+  /** scan quotidien : nouvelle liste des comptes de l'iPhone, et stats Instagram lues (enregistrées par le serveur) */
+  accounts?: (dev: string, list: string[]) => void
+  stats?: (batch: Record<string, IgStat>) => void
   /** +1 au compteur d'utilisation du média */
   bumpUsed: (id: string) => void
   /** une tâche terminée (réussie ou non) */
@@ -79,6 +85,8 @@ export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOp
   const log = (m: string) => h.log(`${tag} ${m}`)
   const vh = { log, shouldStop: h.shouldStop }
   const rec: Rec = (c, ok, error, job, tapped) => h.rec?.(p.dev, p.name, c, ok, error, job, tapped)
+  // scan quotidien : rien n'est touché à l'écran par ScaleFlow (iRemoTech lit les comptes lui-même)
+  if (kind === 'scan') { await scanPhone(key, p, h, log); log('🏁 iPhone terminé'); return }
   try {
     await recalibrateTouch(key, p.dev, vh)
     // écran qui ne répond plus aux touches : iPhone sauté, avec un message clair (comme dans la page)
@@ -280,4 +288,41 @@ async function warmupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Ser
       h.tick(false); rec(c, false, 'erreur inattendue', ji)
     }
   }
+}
+
+// ── Scan quotidien : comptes connectés de l'iPhone (iRemoTech `list_accounts`) puis stats Instagram de ses comptes ──────
+/** Un iPhone : iRemoTech relit ses comptes (nouveaux ajoutés, déconnectés retirés — `reconcileWithIrt`), la liste est
+ *  enregistrée par le serveur, puis les stats Instagram de ses comptes sont lues. Compte comme réussi si les comptes
+ *  ont été lus. Les stats sont lues même si la lecture des comptes a raté (sur la liste déjà connue). */
+async function scanPhone(key: string, p: ServerPhone, h: ServerHooks, log: (m: string) => void): Promise<void> {
+  const known = p.known ?? []
+  if (h.shouldStop()) { log('⏹ arrêt demandé'); return }
+  let accs: string[] | null = null
+  log('🔍 lecture des comptes connectés (iRemoTech)…')
+  try {
+    const r = await scanAccountsAndWait(key, p.dev, { maxMs: 300_000 })
+    if (r.job?.status === 'completed') accs = irtScannedAccounts([r.job])
+    else if (r.recent) { accs = irtScannedAccounts(await listJobs(key, p.dev, 50)); log('   déjà lu il y a peu → dernière lecture reprise') }
+    else log(`⚠ lecture des comptes impossible : ${r.error ?? r.job?.status ?? 'sans réponse'}`)
+  } catch (e) { log(`⚠ lecture des comptes impossible : ${e instanceof Error ? e.message : String(e)}`) }
+  let list = known
+  if (accs?.length) {
+    const next = reconcileWithIrt(known, accs)
+    if (next) {
+      const has = (l: string[], c: string) => l.some(x => x.toLowerCase() === c.toLowerCase())
+      const added = next.filter(c => !has(known, c)), gone = known.filter(c => c.startsWith('@') && !has(next, c))
+      if (added.length) log(`🆕 ${added.length} nouveau(x) compte(s) : ${added.join(', ')}`)
+      if (gone.length) log(`➖ ${gone.length} compte(s) déconnecté(s) : ${gone.join(', ')}`)
+      list = next
+      h.accounts?.(p.dev, next)
+    } else log(`   ✓ ${accs.length} compte(s) lu(s), rien de nouveau`)
+  } else if (accs) log('⚠ aucun compte lu par iRemoTech → liste gardée telle quelle')
+  const users = [...new Set(list.filter(c => c.startsWith('@')).map(c => c.slice(1).toLowerCase()).filter(Boolean))]
+  if (users.length && !h.shouldStop()) {
+    log(`📊 stats Instagram de ${users.length} compte(s)…`)
+    const st = await fetchIgStats(key, users, b => { h.stats?.(b) }).catch(() => ({} as Record<string, IgStat>))
+    const read = Object.values(st).filter(x => !x.missing).length
+    log(read === users.length ? `   ✓ stats lues : ${read}/${users.length}` : `   ⚠ stats lues : ${read}/${users.length}`)
+  }
+  h.tick(!!accs)
 }

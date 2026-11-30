@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, relaunchFailed, listWorkers, phoneProgress, failedJobs, runStats,
-  listRoutines, setRoutineEnabled, fireRoutineNow, deleteRoutine,
+  listRoutines, setRoutineEnabled, fireRoutineNow, deleteRoutine, saveRoutine,
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
 import { describeRhythm, ROUTINE_LABEL } from '@/lib/irtRoutine'
@@ -18,7 +18,7 @@ const STATUS: Record<ServerRun['status'], { t: string; c: string }> = {
   scheduled: { t: 'Programmée', c: '#C4B5FD' }, queued: { t: 'En attente du serveur', c: '#FCD34D' }, running: { t: 'En cours', c: BLUE },
   done: { t: 'Terminée', c: OK }, failed: { t: 'Interrompue', c: BAD }, cancelled: { t: 'Arrêtée', c: MUTED },
 }
-const KIND_ICON: Record<string, string> = { reel: '🎬', carousel: '🖼', story: '🔗', setup: '🪪', warmup: '🔥' }
+const KIND_ICON: Record<string, string> = { reel: '🎬', carousel: '🖼', story: '🔗', setup: '🪪', warmup: '🔥', scan: '🔍' }
 const ago = (iso: string) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : new Date(iso).toLocaleDateString() }
 const dur = (ms: number) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` }
 const inTime = (iso: string) => { const ms = Date.parse(iso) - Date.now(); return ms <= 0 ? 'maintenant' : `dans ${dur(ms)}` }
@@ -61,6 +61,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
   const [runs, setRuns] = useState<ServerRun[] | null | undefined>(undefined)   // undefined = pas encore chargé (rien n'est affiché : pas de flash)
   const [workers, setWorkers] = useState<WorkerInfo[] | null>(null)
   const [routines, setRoutines] = useState<Routine[]>([])
+  const [scanAt, setScanAt] = useState('06:30')   // heure du scan quotidien des comptes + stats
   const [open, setOpen] = useState<string | null>(null)
   const picked = useRef(false)          // l'utilisateur a choisi lui-même la session ouverte → plus d'ouverture auto
   const [logs, setLogs] = useState<ServerLog[]>([])
@@ -258,14 +259,32 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
           <span style={{ fontSize: 12, color: DIM }}>lancements qui se répètent tout seuls, PC éteint</span>
           {onNewRoutine && <button type="button" style={{ ...btn, marginLeft: 'auto', color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} onClick={onNewRoutine}>＋ Nouvelle routine</button>}
         </div>
-        {!routines.length && (
+        {/* Scan quotidien : comptes de tous les iPhones relus (nouveaux / déconnectés) puis stats Instagram, PC éteint */}
+        {!routines.some(r => r.def.kind === 'scan') && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px', borderTop: `1px solid ${EDGE}` }}>
+            <span style={{ flex: '1 1 320px', minWidth: 0, fontSize: 12.5, color: MUTED, lineHeight: 1.5 }}>
+              <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: INK }}>🔍 Scan quotidien des comptes + stats</span>
+              Chaque matin, le serveur relit les comptes de tous les iPhones (nouveaux comptes ajoutés, déconnectés retirés), puis lit les stats Instagram de tous les comptes. Les jailbreaks sont laissés de côté.
+            </span>
+            <input type="time" value={scanAt} onChange={e => setScanAt(e.target.value || '06:30')} style={{ ...btn, cursor: 'text', colorScheme: 'dark', width: 96 }} />
+            <button type="button" style={{ ...btn, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} disabled={busy === 'scan'}
+              onClick={() => void act('scan', async () => {
+                const out = await saveRoutine(scope, { routine: true, kind: 'scan', phones: [], times: [scanAt], days: [], tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel: false, pool: 4 } }, byName)
+                toast(out.ok ? `Scan quotidien activé : tous les jours à ${scanAt}` : `Scan non activé : ${out.error ?? 'erreur'}`, out.ok ? 'ok' : 'bad')
+              })}>Activer</button>
+          </div>
+        )}
+        {routines.some(r => r.def.kind === 'scan') && (workers ?? []).some(w => w.online && !(Number(w.v) >= 6)) && (
+          <div style={{ padding: '8px 14px', borderTop: `1px solid ${EDGE}`, fontSize: 12, color: '#FBBF24' }}>⚠ Le scan quotidien demande la version 6 du programme serveur : il se met à jour tout seul dans l’heure quand aucune session ne tourne (ou redémarre-le).</div>
+        )}
+        {!routines.some(r => r.def.kind !== 'scan') && (
           <div style={{ padding: '14px', borderTop: `1px solid ${EDGE}`, fontSize: 13, color: MUTED, lineHeight: 1.6 }}>
             Aucune routine. Pour en créer une : ouvre Posting, Story CTA ou Warm-up, choisis tes iPhones et tes réglages comme d’habitude, coche « ☁ Sur le serveur » puis « 🔁 Répéter », choisis les jours et les heures, et clique « Créer la routine ».
           </div>
         )}
         {routines.map(r => {
           const on = r.state.enabled !== false, d = r.def
-          const accounts = d.phones.map(p => `${p.name} (${p.containers ? `${p.containers.length} compte(s)` : 'tous les comptes'})`).join(' · ')
+          const accounts = d.kind === 'scan' ? 'tous les iPhones (hors jailbreak) : comptes relus, puis stats Instagram' : d.phones.map(p => `${p.name} (${p.containers ? `${p.containers.length} compte(s)` : 'tous les comptes'})`).join(' · ')
           return (
             <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px', borderTop: `1px solid ${EDGE}`, opacity: on ? 1 : 0.6 }}>
               <span role="button" title={on ? 'Mettre en pause' : 'Reprendre'} onClick={() => void act(r.id, () => setRoutineEnabled(r, !on))}

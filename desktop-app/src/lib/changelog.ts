@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30k',
+    date: '2026-11-30',
+    title: { fr: 'Serveur : scan quotidien des comptes + stats (6 h 30)', en: 'Server: daily account scan + stats (6:30 am)' },
+    items: {
+      fr: ['iRemoTech › Serveur › Routines : nouveau « 🔍 Scan quotidien des comptes + stats ». Choisis l’heure (6 h 30 par défaut) et clique « Activer ».', 'Chaque matin, PC éteint, le serveur relit les comptes de tous les iPhones (nouveaux comptes ajoutés, déconnectés retirés), puis lit les stats Instagram de tous les comptes. Les jailbreaks sont laissés de côté.', 'Le programme serveur passe en version 6 : il se met à jour tout seul dans l’heure quand aucune session ne tourne.'],
+      en: ['iRemoTech › Server › Routines: new “🔍 Daily account scan + stats”. Pick the time (6:30 am by default) and click “Enable”.', 'Every morning, with your PC off, the server re-reads the accounts of every iPhone (new accounts added, logged-out ones removed), then reads the Instagram stats of every account. Jailbroken phones are left aside.', 'The server program moves to version 6: it updates itself within the hour when no session is running.'],
+    },
+  },
+  {
     id: '2026-11-30j',
     date: '2026-11-30',
     title: { fr: 'iPhones : option « Reel d’essai » (Trial), en bêta', en: 'iPhones: “Trial Reel” option, in beta' },

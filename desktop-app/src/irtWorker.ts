@@ -20,6 +20,8 @@ type Bridge = {
   wtrash?: (runId: string, id: string) => Promise<void>
   wrec?: (runId: string, e: { device: string; phone: string; name: string; ok: boolean; error?: string; job?: number; tapped?: boolean }) => Promise<void>
   wteam?: (runId: string, patch: { story?: string; posted?: { key: string; bases: string[] } }) => Promise<void>
+  waccounts?: (runId: string, dev: string, list: string[]) => Promise<void>
+  wstats?: (runId: string, batch: Record<string, unknown>) => Promise<void>
 }
 const w = window as unknown as Bridge & { irtRunPhone: unknown; irtReady: boolean; irtVersion: string; irtKinds: ServerKind[] }
 
@@ -46,6 +48,8 @@ w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: Ser
       rec: (device, ph, name, ok, error, job, tapped) => { void w.wrec?.(runId, { device, phone: ph, name, ok, ...(error ? { error } : {}), ...(typeof job === 'number' ? { job } : {}), ...(tapped ? { tapped: true } : {}) }) },
       teamStory: (dev, c) => { void w.wteam?.(runId, { story: `${dev}::${c}` }) },
       teamPosted: (dev, c, bases) => { void w.wteam?.(runId, { posted: { key: `${dev}::${c}`, bases } }) },
+      accounts: (dev, list) => { void w.waccounts?.(runId, dev, list) },
+      stats: batch => { void w.wstats?.(runId, batch as unknown as Record<string, unknown>) },
       // photo générée / aux métadonnées uniques : envoyée en base64 au relais iRemoTech du programme serveur
       uploadBytes: async (dev, bytes, filename) => {
         try {
@@ -63,7 +67,8 @@ void claudeStatus().then(st => setVisionBrainClaude(st.enabled))
 type RoutineBridge = {
   wrbank?: (folder: string) => Promise<BankRowLite[]>
   wrconts?: (dev: string) => Promise<string[]>
-  wrteam?: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string> }>
+  wrteam?: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[] }>
+  wrdevices?: () => Promise<{ dev: string; name: string }[]>
   wrbusy?: () => Promise<string[]>
 }
 const rb = window as unknown as RoutineBridge & { irtRoutineNext: unknown; irtBuildRoutine: unknown }
@@ -71,6 +76,7 @@ rb.irtRoutineNext = (def: RoutineDef, from: number) => nextRun(def, from)
 rb.irtBuildRoutine = async (def: RoutineDef) => {
   const plan = await buildRoutinePlan(def, {
     bank: f => rb.wrbank!(f), containers: d => rb.wrconts!(d), team: () => rb.wrteam!(), busy: () => rb.wrbusy!(),
+    ...(typeof rb.wrdevices === 'function' ? { devices: () => rb.wrdevices!() } : {}),
     city: m => locToServer(pickCity(m)),
     // textes générés avec le prompt gardé dans la routine (posé dans le navigateur du serveur le temps de la génération)
     texts: async (kind, market, prompt, n) => {
@@ -82,5 +88,6 @@ rb.irtBuildRoutine = async (def: RoutineDef) => {
   return { plan, title: planTitle(plan) }
 }
 w.irtVersion = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'
-w.irtKinds = ['reel', 'carousel', 'story', 'setup', 'warmup']
+// « scan » seulement si le programme serveur sait enregistrer les comptes et les stats (version 6 et plus)
+w.irtKinds = ['reel', 'carousel', 'story', 'setup', 'warmup', ...(typeof w.waccounts === 'function' && typeof w.wstats === 'function' ? ['scan' as const] : [])]
 w.irtReady = true

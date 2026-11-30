@@ -30,6 +30,28 @@ describe('routines : heures', () => {
   })
 })
 
+describe('routine « scan quotidien »', () => {
+  const def: RoutineDef = { routine: true, kind: 'scan', phones: [], times: ['06:30'], days: [], tz: 'Europe/Paris', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel: false, pool: 4 } }
+  it('tous les jours à 6 h 30, heure de Paris', () => {
+    expect(new Date(nextRun(def, Date.parse('2026-11-30T12:00:00Z'))!).toISOString()).toBe('2026-12-01T05:30:00.000Z')
+    expect(describeRhythm(def)).toBe('Tous les jours à 06:30')
+  })
+  it('tous les iPhones de l’espace au moment du passage, sauf les jailbreaks ; une tâche par iPhone, 4 à la fois', async () => {
+    const conts: Record<string, string[]> = { n1: ['@a', '@b'], jb1: ['Default', '1', '2'], jb2: ['@x'], neuf: [] }
+    const plan = await buildRoutinePlan(def, env([], {
+      devices: async () => [{ dev: 'n1', name: 'STEVIE1' }, { dev: 'jb1', name: 'JB1' }, { dev: 'jb2', name: 'JB2' }, { dev: 'neuf', name: 'NEUF' }],
+      containers: async d => conts[d] ?? [], team: async () => ({ posted: {}, links: {}, jb: ['jb2'] }),
+    }))
+    expect(plan.kind).toBe('scan')
+    expect(plan.phones.map(p => p.name)).toEqual(['STEVIE1', 'NEUF'])          // jailbreak vérifié (« Default ») et marqué à la main : laissés
+    expect(plan.phones[0].known).toEqual(['@a', '@b']); expect(plan.phones[0].jobs).toHaveLength(1)
+    expect(plan.opts).toMatchObject({ parallel: false, pool: 4 })
+  })
+  it('programme serveur trop ancien (pas de liste des iPhones) : erreur claire', async () => {
+    await expect(buildRoutinePlan(def, env([]))).rejects.toThrow(/programme serveur trop ancien/)
+  })
+})
+
 describe('routines : plan d’un passage', () => {
   const def: RoutineDef = { routine: true, kind: 'reel', phones: [{ dev: 'd1', name: 'STEVIE1', containers: null }], times: ['14:00'], days: [], tz: 'Europe/Paris', folder: 'Kenza', perAcct: 1, captions: { mode: 'ai', market: 'fr', location: false }, opts }
   it('Reels : tous les comptes de l’iPhone, vidéos jamais publiées, pas celles déjà prises ni la même vidéo d’origine', async () => {

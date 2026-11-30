@@ -8,7 +8,7 @@ import type { Market } from './captionMarkets'
 import { isSpoofCopy } from './bankSpaces'
 import type { ServerPlan, ServerOpts, ServerJob, ServerVid, ServerLoc } from './irtServerSession'
 
-export type RoutineKind = 'reel' | 'story' | 'warmup'
+export type RoutineKind = 'reel' | 'story' | 'warmup' | 'scan'
 export interface RoutinePhone { dev: string; name: string; containers: string[] | null }   // null = tous les comptes de l'iPhone au moment du lancement
 export interface RoutineText { mode: 'list' | 'ai'; list?: string[]; market?: Market; prompt?: string }
 export interface RoutineDef {
@@ -67,9 +67,10 @@ export function describeRhythm(def: Pick<RoutineDef, 'times' | 'days'>): string 
   const days = !def.days.length || def.days.length === 7 ? 'Tous les jours' : [...def.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAY[d]).join(', ')
   return `${days} à ${times || '—'}`
 }
-export const ROUTINE_LABEL: Record<RoutineKind, string> = { reel: 'Reels', story: 'Story CTA', warmup: 'Warm-up' }
+export const ROUTINE_LABEL: Record<RoutineKind, string> = { reel: 'Reels', story: 'Story CTA', warmup: 'Warm-up', scan: 'Scan des comptes + stats' }
 /** Titre d'une routine. Pure. */
 export function routineTitle(def: RoutineDef): string {
+  if (def.kind === 'scan') return 'Scan des comptes + stats · tous les iPhones'
   const what = def.kind === 'reel' ? `${def.perAcct ?? 1} Reel(s) par compte` : def.kind === 'story' ? 'Story CTA' : 'Warm-up'
   return `${what} · ${def.phones.map(p => p.name).join(', ')}`
 }
@@ -82,7 +83,9 @@ export interface RoutineEnv {
   /** comptes / containers connus de l'iPhone */
   containers: (dev: string) => Promise<string[]>
   /** vidéos d'origine déjà publiées par compte (`dev::compte` → titres de base) et liens CTA de l'équipe */
-  team: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string> }>
+  team: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[] }>
+  /** tous les iPhones de l'espace à cet instant (scan quotidien) — absent sur un programme serveur trop ancien */
+  devices?: () => Promise<{ dev: string; name: string }[]>
   /** médias déjà pris par une session en attente / en cours (jamais donnés deux fois) */
   busy: () => Promise<string[]>
   /** n textes générés (descriptions ou CTA) pour un marché, avec le prompt de la routine */
@@ -102,6 +105,20 @@ const toVid = (r: BankRowLite, fallback: string): ServerVid => ({ id: r.id, titl
 export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promise<ServerPlan> {
   const rnd = env.rnd ?? Math.random
   const shuffle = <T,>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
+  // Scan quotidien : TOUS les iPhones de l'espace à cet instant (les nouveaux compris), sauf les jailbreaks (iRemoTech
+  // n'y voit que le compte du container ouvert) ; une tâche par iPhone, 4 iPhones à la fois.
+  if (def.kind === 'scan') {
+    if (!env.devices) throw new Error('programme serveur trop ancien pour le scan : redémarre-le (il se met à jour tout seul)')
+    const [devs, team] = [await env.devices(), await env.team()]
+    const out: ServerPlan['phones'] = []
+    for (const d of devs) {
+      const known = [...new Set((await env.containers(d.dev)).filter(Boolean))]
+      if ((team.jb ?? []).includes(d.dev) || known.some(c => /^default$/i.test(c.trim()))) continue
+      out.push({ dev: d.dev, name: d.name, known, jobs: [{ container: 'comptes + stats', vids: [], caption: '' }] })
+    }
+    if (!out.length) throw new Error('aucun iPhone à scanner (clé iRemoTech absente, ou seulement des jailbreaks)')
+    return { kind: 'scan', opts: { ...def.opts, parallel: false, pool: 4 }, phones: out }
+  }
   // comptes de chaque iPhone : la sélection gardée, sinon tous ceux connus à cet instant
   const phones: { dev: string; name: string; targets: string[] }[] = []
   for (const p of def.phones) {

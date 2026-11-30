@@ -5,7 +5,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const calls: string[] = []
 const state = { open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true as boolean | null, bio: true as boolean | null }, warm: true }
 vi.stubGlobal('localStorage', { getItem: () => '1', setItem: () => undefined, removeItem: () => undefined })
-vi.mock('./iremotech', () => ({ uploadMedia: vi.fn(async () => { calls.push('upload'); return true }), lastUploadError: () => null }))
+const scan = { status: 'completed', accounts: ['a', 'new1'] as string[], recent: false, statsFor: [] as string[] }
+vi.mock('./supabase', () => ({ supabase: {} }))
+vi.mock('./iremotech', () => ({
+  uploadMedia: vi.fn(async () => { calls.push('upload'); return true }), lastUploadError: () => null,
+  scanAccountsAndWait: async () => { calls.push('scan'); return scan.recent ? { job: null, recent: true } : { job: { job_id: 'j', type: 'list_accounts', status: scan.status, created_at: '2026-11-30T05:30:00Z', finished_at: '2026-11-30T05:31:00Z', result: { accounts: scan.accounts } } } },
+  listJobs: async () => [{ job_id: 'old', type: 'list_accounts', status: 'completed', created_at: '2026-11-30T05:00:00Z', finished_at: '2026-11-30T05:01:00Z', result: { accounts: scan.accounts } }],
+}))
+vi.mock('./irtStats', () => ({ fetchIgStats: async (_k: string, us: string[], onBatch?: (b: Record<string, unknown>) => void) => { scan.statsFor = us; const b = Object.fromEntries(us.map(u => [u, { username: u, at: '2026-11-30T05:32:00Z' }])); onBatch?.(b); return b } }))
 vi.mock('./pfpGenerator', () => ({ generatePfp: async () => ({ bytes: new Uint8Array([1, 2, 3]) }) }))
 vi.mock('./studioTools', () => ({ runImageSpoof: async (b: Uint8Array) => b, SPOOF_DEVICES: [{ k: 'iphone15' }] }))
 vi.mock('./iremotechVision', () => ({
@@ -105,5 +112,43 @@ describe('sessions serveur', () => {
   })
   it('titre de session', () => {
     expect(planTitle({ kind: 'story', opts: base, phones: [{ dev: 'd', name: 'S', jobs: [{ container: '@a', vids: [], caption: '' }] }] })).toBe('Story CTA · 1 iPhone(s) · 1 compte(s)')
+  })
+})
+
+describe('scan quotidien (comptes + stats)', () => {
+  const run = async (known: string[]) => {
+    const { out, h } = hooks()
+    const got = { accounts: [] as string[][], stats: [] as string[], logs: [] as string[] }
+    await runServerPhone('k', { dev: 'd1', name: 'STEVIE1', jobs: [{ container: 'comptes + stats', vids: [], caption: '' }], known }, base,
+      { ...h, log: (m: string) => { got.logs.push(m) }, accounts: (_d: string, l: string[]) => { got.accounts.push(l) }, stats: (b: Record<string, unknown>) => { got.stats.push(...Object.keys(b)) } }, 'scan')
+    return { out, got }
+  }
+  beforeEach(() => { Object.assign(scan, { status: 'completed', accounts: ['a', 'new1'], recent: false, statsFor: [] }) })
+  it('nouveau compte ajouté, déconnecté retiré, liste enregistrée, stats lues sur la nouvelle liste — l’écran n’est pas touché', async () => {
+    const { out, got } = await run(['@a', '@gone'])
+    expect(calls).toEqual(['scan'])                                   // ni recalibrage, ni tap : iRemoTech lit seul
+    expect(got.accounts).toEqual([['@a', '@new1']])
+    expect(got.logs.some(l => l.includes('🆕 1 nouveau(x) compte(s) : @new1'))).toBe(true)
+    expect(got.logs.some(l => l.includes('➖ 1 compte(s) déconnecté(s) : @gone'))).toBe(true)
+    expect(scan.statsFor).toEqual(['a', 'new1']); expect(got.stats).toEqual(['a', 'new1'])
+    expect(out.ticks).toEqual([true])
+  })
+  it('rien de nouveau : liste non réécrite, stats lues quand même', async () => {
+    scan.accounts = ['a', 'b']
+    const { out, got } = await run(['@a', '@b'])
+    expect(got.accounts).toEqual([]); expect(scan.statsFor).toEqual(['a', 'b']); expect(out.ticks).toEqual([true])
+  })
+  it('lecture des comptes ratée : liste gardée, stats lues sur les comptes connus, compté comme raté', async () => {
+    scan.status = 'failed'
+    const { out, got } = await run(['@a', '@b'])
+    expect(got.accounts).toEqual([]); expect(scan.statsFor).toEqual(['a', 'b']); expect(out.ticks).toEqual([false])
+  })
+  it('iPhone lu il y a peu : dernière lecture reprise', async () => {
+    scan.recent = true
+    const { out, got } = await run(['@a'])
+    expect(got.accounts).toEqual([['@a', '@new1']]); expect(out.ticks).toEqual([true])
+  })
+  it('titre de la session', () => {
+    expect(planTitle({ kind: 'scan', opts: base, phones: [{ dev: 'd1', name: 'S', jobs: [{ container: 'comptes + stats', vids: [], caption: '' }] }] })).toBe('Scan des comptes + stats · 1 iPhone(s) · 1 lecture(s)')
   })
 })

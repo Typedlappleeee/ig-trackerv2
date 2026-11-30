@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '5'
+const VERSION = '6'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -86,6 +86,11 @@ async function irtRelay(route) {
         if (!r || !r.ok) r = await fetch(`${IRT}/devices/${dev}/media?filename=${name}`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/octet-stream' }, body: bytes })
         out = { ok: r.ok, status: r.status, data: await r.json().catch(() => null) }
       }
+    }
+    // stats Instagram / auteurs de Reels : relais du site (la clé du fournisseur de stats reste sur le site, jamais ici)
+    else if (q.op === 'stats' || q.op === 'owners') {
+      const r = await fetch(`${ORIGIN}/api/iremotech`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) })
+      out = await r.json().catch(() => ({ ok: false, error: `relais du site ${r.status}` }))
     }
     else out = { ok: false, error: `op ${q.op} non gérée sur le serveur` }
   } catch (e) { out = { ok: false, error: String(e) } }
@@ -142,6 +147,21 @@ async function runSession(run) {
       await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!run.org_id, device_id: '__sf_team__', accounts: t, updated_at: now() }, { onConflict: 'scope_id,device_id' })
     }).catch(() => undefined)
   }
+  // stats Instagram : pour chaque compte la lecture la plus récente gagne (jamais d'écrasement), 600 comptes au plus
+  const statsPatch = batch => {
+    if (!batch || typeof batch !== 'object') return
+    teamChain = teamChain.then(async () => {
+      const scope_id = run.org_id ?? run.user_id
+      const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', scope_id).eq('device_id', '__sf_igstats__').maybeSingle()
+      const st = data?.accounts && typeof data.accounts === 'object' && !Array.isArray(data.accounts) ? { ...data.accounts } : {}
+      for (const [k, v] of Object.entries(batch)) {
+        if (!v || typeof v !== 'object' || !v.at) continue
+        if (!st[k] || !(Date.parse(st[k].at) > Date.parse(v.at))) st[k] = v
+      }
+      const kept = Object.fromEntries(Object.entries(st).sort((a, b) => Date.parse(a[1]?.at ?? 0) - Date.parse(b[1]?.at ?? 0)).slice(-600))
+      await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!run.org_id, device_id: '__sf_igstats__', accounts: kept, updated_at: now() }, { onConflict: 'scope_id,device_id' })
+    }).catch(() => undefined)
+  }
   const flush = async () => {
     if (!buf.length) return
     const rows = buf.splice(0, buf.length).map(line => ({ run_id: run.id, line, at: now() }))
@@ -183,6 +203,14 @@ async function runSession(run) {
     await page.exposeFunction('wtrash', async (_id, mediaId) => { await db.from('content_bank').update({ deleted_at: now() }).eq('id', mediaId) })
     await page.exposeFunction('wrec', (_id, e) => { if (e && e.name) taskResults.push({ d: String(e.device || ''), p: String(e.phone || ''), n: String(e.name), ok: !!e.ok, ...(e.error ? { e: String(e.error).slice(0, 160) } : {}), ...(typeof e.job === 'number' ? { j: e.job } : {}), ...(e.tapped ? { t: true } : {}) }); if (e && e.name) results.push({ name: String(e.name), ok: !!e.ok, ...(e.error ? { error: String(e.error).slice(0, 200) } : {}), device: String(e.device || ''), phone: String(e.phone || ''), at: Date.now(), action: kind }) })
     await page.exposeFunction('wteam', (_id, patch) => { teamPatch(patch) })
+    // scan quotidien : comptes de l'iPhone (colonne containers) et stats Instagram (ligne __sf_igstats__, fusionnées)
+    await page.exposeFunction('waccounts', async (_id, dev, list) => {
+      if (!dev || !Array.isArray(list)) return
+      const clean = [...new Set(list.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()))].slice(0, 60)
+      if (!clean.length) return   // jamais une liste vidée par une lecture ratée
+      await db.from('iremotech_device_meta').upsert({ scope_id: run.org_id ?? run.user_id, is_org: !!run.org_id, device_id: String(dev), containers: clean, updated_at: now() }, { onConflict: 'scope_id,device_id' })
+    })
+    await page.exposeFunction('wstats', (_id, batch) => { statsPatch(batch) })
     await page.goto(`${ORIGIN}/irt-worker.html?v=${Date.now()}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.irtReady === true, null, { timeout: 120000 })
     const engine = await page.evaluate(() => window.irtVersion)
@@ -190,7 +218,13 @@ async function runSession(run) {
     if (!kinds.includes(kind)) throw new Error(`le moteur ScaleFlow publié ne sait pas encore faire « ${kind} » sur le serveur`)
     buf.push(`▶ Session « ${kind} » sur le serveur ${WORKER_ID} · moteur ScaleFlow ${engine} · ${run.plan.phones.length} iPhone(s) · ${total} tâche(s)`)
     const runPhone = p => page.evaluate(([id, k, ph, o, kd]) => window.irtRunPhone(id, k, ph, o, kd), [run.id, key, p, run.plan.opts, kind])
-    if (run.plan.opts?.parallel) await Promise.all(run.plan.phones.map(p => runPhone(p).catch(e => { buf.push(`[${p.name}] ❌ ${String(e).slice(0, 200)}`) })))
+    const pool = Math.min(8, Number(run.plan.opts?.pool) || 0)
+    if (pool > 1) {
+      // quelques iPhones à la fois (scan quotidien) : ni tous ensemble (limite de débit), ni un par un (trop long)
+      const queue = [...run.plan.phones]
+      await Promise.all(Array.from({ length: pool }, async () => { for (;;) { const p = queue.shift(); if (!p || cancel) return; await runPhone(p).catch(e => { buf.push(`[${p.name}] ❌ ${String(e).slice(0, 200)}`) }) } }))
+    }
+    else if (run.plan.opts?.parallel) await Promise.all(run.plan.phones.map(p => runPhone(p).catch(e => { buf.push(`[${p.name}] ❌ ${String(e).slice(0, 200)}`) })))
     else for (const p of run.plan.phones) { if (cancel) break; await runPhone(p).catch(e => { buf.push(`[${p.name}] ❌ ${String(e).slice(0, 200)}`) }) }
     if (cancel) status = 'cancelled'
     buf.push(cancel ? `⏹ Session arrêtée : ${ok}/${total} réussi(s)` : `🏁 Session terminée : ${ok}/${total} réussi(s)`)
@@ -255,7 +289,16 @@ async function routinePage() {
   await page.exposeFunction('wrteam', async () => {
     const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', '__sf_team__').maybeSingle()
     const t = data?.accounts && typeof data.accounts === 'object' ? data.accounts : {}
-    return { posted: t.posted && typeof t.posted === 'object' ? t.posted : {}, links: t.links && typeof t.links === 'object' ? t.links : {} }
+    return { posted: t.posted && typeof t.posted === 'object' ? t.posted : {}, links: t.links && typeof t.links === 'object' ? t.links : {}, jb: Array.isArray(t.jb) ? t.jb.filter(x => typeof x === 'string') : [] }
+  })
+  // tous les iPhones de l'espace (scan quotidien) : lus chez iRemoTech avec la clé de l'espace
+  await page.exposeFunction('wrdevices', async () => {
+    const key = await apiKeyFor(routineRow)
+    if (!key) return []
+    const r = await fetch(`${IRT}/devices`, { headers: { Authorization: `Bearer ${key}` } })
+    const j = r.ok ? await r.json().catch(() => null) : null
+    const list = Array.isArray(j) ? j : Array.isArray(j?.devices) ? j.devices : []
+    return list.filter(d => d && d.public_id).map(d => ({ dev: String(d.public_id), name: String(d.custom_name || d.name || d.public_id) }))
   })
   await page.exposeFunction('wrbusy', async () => {
     // médias déjà dans une session en attente / programmée / en cours de l'espace : jamais donnés deux fois
