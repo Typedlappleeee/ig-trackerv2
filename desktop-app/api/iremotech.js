@@ -153,11 +153,11 @@ export default async (req, res) => {
           const [clips, stories] = await Promise.all([pk ? hget('/v1/user/clips/chunk', { user_id: pk }) : null, pk ? hget('/v1/user/stories', { user_id: pk }) : null])
           const items = Array.isArray(clips) ? (Array.isArray(clips[0]) ? clips[0] : clips.filter(i => i && typeof i === 'object' && !Array.isArray(i))) : Array.isArray(clips?.items) ? clips.items : []
           const reels = items.map(m => ({ code: String(m.code ?? ''), at: ts(m.taken_at ?? m.taken_at_ts), views: num(m.play_count, m.view_count, m.ig_play_count) ?? 0, likes: num(m.like_count), comments: num(m.comment_count), thumb: m.thumbnail_url ?? m?.image_versions2?.candidates?.[0]?.url ?? null })).filter(r => r.code && r.at)
-          // miniatures : tous les winners de la semaine (≥ 10 000 vues) et les Reels des 72 dernières heures à ≥ 1 000 vues,
-          // 10 au plus par compte (la stat reste légère) ; lien raccourci de ses paramètres inutiles (vérifié le 30/11/2026 :
+          // miniatures : TOUS les Reels des 72 dernières heures (demande du propriétaire : la vue « Reels » montrait des cases
+          // grises sous 1 000 vues) et les winners de la semaine (≥ 10 000 vues) ; lien raccourci de ses paramètres inutiles (vérifié le 30/11/2026 :
           // sans `efg` ni `ig_cache_key` l'image se charge toujours, sans les autres elle est refusée)
           const slim = u => String(u).replace(/([?&])(?:efg|ig_cache_key)=[^&]*/g, '$1').replace(/([?&])&+/g, '$1').replace(/[?&]$/, '')
-          const withThumb = new Set(reels.filter(r => r.thumb && now - r.at <= 7 * 864e5 && (r.views >= 10000 || (r.views >= 1000 && now - r.at <= 72 * 3600_000))).sort((a, b) => b.views - a.views).slice(0, 10).map(r => r.code))
+          const withThumb = new Set(reels.filter(r => r.thumb && now - r.at <= 7 * 864e5 && (r.views >= 10000 || now - r.at <= 72 * 3600_000)).map(r => r.code))
           const d24 = reels.filter(r => now - r.at <= 24 * 3600_000), d48 = reels.filter(r => now - r.at <= 48 * 3600_000)
           const st = Array.isArray(stories) ? stories : Array.isArray(stories?.items) ? stories.items : []
           // sticker lien = stickers[].story_link.url (vu en vrai le 27/11/2026 : type « gif », lien dans story_link)

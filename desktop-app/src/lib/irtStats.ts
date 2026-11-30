@@ -156,6 +156,11 @@ export function mergeStats(a: Record<string, IgStat>, b: Record<string, IgStat>)
   for (const [k, v] of Object.entries(b)) if (!out[k] || Date.parse(v.at) >= Date.parse(out[k].at)) out[k] = v
   return out
 }
+/** Stats sans les miniatures des Reels : c'est ce qui est gardé dans le navigateur (liens de ~500 caractères × 12 Reels ×
+ *  des centaines de comptes rempliraient son petit stockage) ; la version partagée, relue à l'ouverture, les garde. Pure. */
+export function withoutThumbs(st: Record<string, IgStat>): Record<string, IgStat> {
+  return Object.fromEntries(Object.entries(st).map(([k, v]) => [k, v.recent?.some(r => r.thumb) ? { ...v, recent: v.recent.map(({ thumb: _t, ...r }) => r) } : v]))
+}
 export function loadStatsCache(s: Scope): Record<string, IgStat> {
   try { return parseStats(JSON.parse(localStorage.getItem(statsCacheKey(s)) ?? '{}')) } catch { return {} }
 }
@@ -163,7 +168,7 @@ export async function pullIgStats(s: Scope): Promise<Record<string, IgStat> | nu
   const { data, error } = await supabase.from('iremotech_device_meta').select('accounts').eq('scope_id', statsRow(s).scope_id).eq('device_id', STATS_ROW).maybeSingle()
   if (error) return null
   const st = mergeStats(loadStatsCache(s), parseStats(data?.accounts))
-  try { localStorage.setItem(statsCacheKey(s), JSON.stringify(st)) } catch { /* plein */ }
+  try { localStorage.setItem(statsCacheKey(s), JSON.stringify(withoutThumbs(st))) } catch { /* plein */ }
   return st
 }
 /** Ajoute des stats : relit la version partagée, fusionne, enregistre (les écritures sont mises en file : pas de course). */
@@ -172,7 +177,7 @@ export function saveIgStats(s: Scope, batch: Record<string, IgStat>): Promise<Re
   const run = saveChain.then(async () => {
     const fresh = (await pullIgStats(s).catch(() => null)) ?? loadStatsCache(s)
     const st = mergeStats(fresh, batch)
-    try { localStorage.setItem(statsCacheKey(s), JSON.stringify(st)) } catch { /* plein */ }
+    try { localStorage.setItem(statsCacheKey(s), JSON.stringify(withoutThumbs(st))) } catch { /* plein */ }
     await supabase.from('iremotech_device_meta').upsert({ ...statsRow(s), device_id: STATS_ROW, accounts: st, updated_at: new Date().toISOString() }, { onConflict: 'scope_id,device_id' })
     return st
   })

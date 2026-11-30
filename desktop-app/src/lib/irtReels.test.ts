@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
 import { tierOf, collectReels, needsReread, marketReport, reportText, type ReelAccount } from './irtReels'
-import { compactStat, type IgStat } from './irtStats'
+import { compactStat, withoutThumbs, mergeStats, type IgStat } from './irtStats'
 
 const now = Date.parse('2026-11-30T16:00:00Z'), H = 3600_000
 const st = (u: string, recent: IgStat['recent'], over: Partial<IgStat> = {}): IgStat => ({ username: u, recent, at: new Date(now).toISOString(), ...over })
@@ -80,5 +80,15 @@ describe('stat compacte : code et miniature des Reels', () => {
       { at: 5, views: 9, code: 'DRxyz_-123', likes: 4, comments: 1, thumb: 'https://scontent-sea5-1.cdninstagram.com/v/t51/x.jpg?oh=1' },
       { at: 6, views: 2, code: 'ABCDE12345' }, { at: 7, views: 1 },
     ])
+  })
+})
+
+describe('miniatures : jamais dans le cache du navigateur', () => {
+  it('le cache est allégé, la version partagée garde les miniatures et gagne à date égale', () => {
+    const full = { lina: st('lina', [{ at: 5, views: 9, code: 'AAAAA1', thumb: 'https://scontent.cdninstagram.com/x.jpg' }, { at: 4, views: 2, code: 'AAAAA2' }]) }
+    const light = withoutThumbs(full)
+    expect(light.lina.recent).toEqual([{ at: 5, views: 9, code: 'AAAAA1' }, { at: 4, views: 2, code: 'AAAAA2' }])
+    expect(full.lina.recent![0].thumb).toBeTruthy()                       // l'original n'est pas modifié
+    expect(mergeStats(light, full).lina.recent![0].thumb).toBeTruthy()    // cache (sans) + version partagée (avec) → avec
   })
 })
