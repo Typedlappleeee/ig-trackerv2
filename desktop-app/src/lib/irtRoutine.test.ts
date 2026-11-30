@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, type RoutineDef, type RoutineEnv, type BankRowLite } from './irtRoutine'
+import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, parisInputToUtc, fmtZoned, sameClockAsParis, PARIS, type RoutineDef, type RoutineEnv, type BankRowLite } from './irtRoutine'
 
 const opts = { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }
 const vid = (id: string, title: string, used = 0): BankRowLite => ({ id, title, storage_path: `v/${id}.mp4`, file_url: null, used_count: used })
@@ -87,5 +87,33 @@ describe('routines : plan d’un passage', () => {
       .rejects.toThrow(/il faut 1 copie\(s\) spoofée\(s\).*il n’en reste que 0/)
     const plan = await buildRoutinePlan({ ...def, kind: 'story', story }, env([img('o1', 'cta 1'), img('c', 'cta 2 · copie 1')], { containers: async () => ['@a'] }))
     expect(plan.phones[0].jobs[0].vids[0].id).toBe('c')
+  })
+})
+
+describe('heure de Paris pour tout ce qui est programmé', () => {
+  it('le champ date-heure est lu comme l’heure de Paris, quel que soit l’ordinateur', () => {
+    // hiver (UTC+1) et été (UTC+2)
+    expect(new Date(parisInputToUtc('2026-12-01T14:00')!).toISOString()).toBe('2026-12-01T13:00:00.000Z')
+    expect(new Date(parisInputToUtc('2026-07-01T14:00')!).toISOString()).toBe('2026-07-01T12:00:00.000Z')
+    // nuit du changement d'heure (29/03/2026 : 02:00 → 03:00)
+    expect(new Date(parisInputToUtc('2026-03-29T03:30')!).toISOString()).toBe('2026-03-29T01:30:00.000Z')
+    expect(parisInputToUtc('')).toBeNull()
+    expect(parisInputToUtc('2026-13-01T10:00')).toBeNull()
+  })
+  it('affichage à l’heure de Paris, ou de l’ordinateur', () => {
+    const at = Date.parse('2026-12-01T13:00:00Z')
+    expect(fmtZoned(at)).toBe('01/12 14:00')
+    expect(fmtZoned(at, 'Indian/Antananarivo')).toBe('01/12 16:00')
+    expect(fmtZoned(at, PARIS, false)).toBe('14:00')
+  })
+  it('ordinateur à la même heure que Paris (France, Belgique) ou non', () => {
+    const at = Date.parse('2026-12-01T13:00:00Z')
+    expect(sameClockAsParis(at, 'Europe/Paris')).toBe(true)
+    expect(sameClockAsParis(at, 'Europe/Brussels')).toBe(true)
+    expect(sameClockAsParis(at, 'Indian/Antananarivo')).toBe(false)
+  })
+  it('rythme : le fuseau n’est écrit que s’il n’est pas celui de Paris', () => {
+    expect(describeRhythm({ times: ['14:00'], days: [], tz: PARIS })).toBe('Tous les jours à 14:00')
+    expect(describeRhythm({ times: ['14:00'], days: [], tz: 'Indian/Antananarivo' })).toBe('Tous les jours à 14:00 (heure de Antananarivo)')
   })
 })

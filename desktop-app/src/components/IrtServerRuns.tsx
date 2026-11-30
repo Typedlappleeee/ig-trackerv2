@@ -9,7 +9,7 @@ import {
   listRoutines, setRoutineEnabled, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
-import { describeRhythm, ROUTINE_LABEL } from '@/lib/irtRoutine'
+import { describeRhythm, ROUTINE_LABEL, fmtZoned, PARIS } from '@/lib/irtRoutine'
 import { ServerTimeline, ServerFailures } from '@/components/IrtServerDay'
 import { confirmDialog, toast } from '@/lib/ui'
 
@@ -23,7 +23,8 @@ const KIND_ICON: Record<string, string> = { reel: '🎬', carousel: '🖼', stor
 const ago = (iso: string) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'à l’instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : new Date(iso).toLocaleDateString() }
 const dur = (ms: number) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` }
 const inTime = (iso: string) => { const ms = Date.parse(iso) - Date.now(); return ms <= 0 ? 'maintenant' : `dans ${dur(ms)}` }
-const clock = (iso: string) => new Date(iso).toLocaleString(undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+// heures programmées affichées à l'heure de PARIS (celle qui a été saisie), quel que soit l'ordinateur
+const clock = (iso: string) => fmtZoned(Date.parse(iso))
 
 function Kpi({ label, value, sub, color = INK, bar }: { label: string; value: React.ReactNode; sub?: React.ReactNode; color?: string; bar?: number }) {
   return (
@@ -298,10 +299,11 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
               <span style={{ fontSize: 12, fontWeight: 400, color: DIM }}>pas encore activé</span>
             </span>
             <input type="time" value={scanAt} onChange={e => setScanAt(e.target.value || '06:30')} style={{ ...btn, cursor: 'text', colorScheme: 'dark', width: 96 }} />
+            <span style={{ fontSize: 12, fontWeight: 600, color: GOLD }}>heure de Paris</span>
             <button type="button" style={{ ...btn, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} disabled={busy === 'scan'}
               onClick={() => void act('scan', async () => {
-                const out = await saveRoutine(scope, { routine: true, kind: 'scan', phones: [], times: [scanAt], days: [], tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel: false, pool: 4 } }, byName)
-                toast(out.ok ? `Scan quotidien activé : tous les jours à ${scanAt}` : `Scan non activé : ${out.error ?? 'erreur'}`, out.ok ? 'ok' : 'bad')
+                const out = await saveRoutine(scope, { routine: true, kind: 'scan', phones: [], times: [scanAt], days: [], tz: PARIS, opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel: false, pool: 4 } }, byName)
+                toast(out.ok ? `Scan quotidien activé : tous les jours à ${scanAt} (heure de Paris)` : `Scan non activé : ${out.error ?? 'erreur'}`, out.ok ? 'ok' : 'bad')
               })}>Activer</button>
           </div>
         )}

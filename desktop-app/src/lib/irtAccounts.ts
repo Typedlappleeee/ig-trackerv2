@@ -56,15 +56,17 @@ export interface AccountView {
 export interface DeviceAccounts { accounts: AccountView[]; scannedAt: string | null; scanning: boolean }
 
 /** Comptes d'un iPhone : dernier scan terminé (list_accounts), sinon les comptes déjà connus (`known`, cibles « @nom »). Statut et warm-up = derniers jobs terminés de chaque compte. */
-export function deviceAccounts(jobs: IrtJob[], known: string[] = [], live?: { at: number; accounts: string[] } | null): DeviceAccounts {
+export function deviceAccounts(jobs: IrtJob[], known: string[] = [], live?: { at: number; accounts: string[] } | null, o: { shared?: boolean } = {}): DeviceAccounts {
   const js = [...jobs].sort(newest)
   const lastScan = js.find(j => j.type === 'list_accounts' && j.status === 'completed')
+  // `shared` : la liste PARTAGÉE de l'iPhone (celle de toutes les autres pages) fait foi dès qu'elle a des comptes — avant,
+  // cette page recalculait sa propre liste à partir des lectures de CE navigateur, et montrait d'autres comptes
   // La lecture la plus RÉCENTE fait foi : iRemoTech (list_accounts) ou lecture à l'écran de l'iPhone par ScaleFlow (`live`,
   // quand iRemoTech refuse un nouveau scan trop tôt) ; un compte déconnecté de l'iPhone disparaît. Sans lecture : les
   // cibles connues. 5 comptes max par iPhone.
   const scanAt = lastScan ? Date.parse(lastScan.finished_at ?? lastScan.created_at) : 0
   const useLive = !!live && live.accounts.length > 0 && live.at > scanAt
-  const src = useLive ? live!.accounts : lastScan ? ((lastScan.result?.accounts as string[] | undefined) ?? []) : known
+  const src = o.shared && known.length ? known : useLive ? live!.accounts : lastScan ? ((lastScan.result?.accounts as string[] | undefined) ?? []) : known
   const names = [...new Set(src.map(u => String(u).replace(/^@/, '').toLowerCase()).filter(u => u && !isJunkUsername(u)))].slice(0, MAX_ACCOUNTS_PER_PHONE)
   const accounts: AccountView[] = names.sort().map(u => {
     const mine = js.filter(j => (j.account ?? '').toLowerCase() === u)
@@ -109,13 +111,27 @@ export function acceptSeenRead(current: string[], seen: string[], pending: strin
   return { apply: null, pending: now }
 }
 
-/** Comptes de la lecture la PLUS RÉCENTE d'un iPhone (iRemoTech ou écran), en minuscules sans « @ » ; null sans lecture. Pure. */
-export function latestAccounts(jobs: IrtJob[], live?: LiveRead | null): string[] | null {
+/** Lecture la PLUS RÉCENTE d'un iPhone (iRemoTech ou écran) avec son heure : comptes en minuscules sans « @ » ; null
+ *  sans lecture. Pure. */
+export function latestRead(jobs: IrtJob[], live?: LiveRead | null): { at: number; accounts: string[] } | null {
   const scans = jobs.filter(j => j.type === 'list_accounts' && j.status === 'completed').sort(newest)
   const last = scans[0], scanAt = last ? Date.parse(last.finished_at ?? last.created_at) : 0
-  const src = live && live.accounts.length && live.at > scanAt ? live.accounts : last ? ((last.result?.accounts as string[] | undefined) ?? []) : null
+  const useLive = !!live && live.accounts.length > 0 && live.at > scanAt
+  const src = useLive ? live!.accounts : last ? ((last.result?.accounts as string[] | undefined) ?? []) : null
   if (!src) return null
-  return [...new Set(src.map(u => String(u).replace(/^@/, '').toLowerCase()).filter(u => u && !isJunkUsername(u)))].slice(0, MAX_ACCOUNTS_PER_PHONE)
+  return { at: useLive ? live!.at : scanAt, accounts: [...new Set(src.map(u => String(u).replace(/^@/, '').toLowerCase()).filter(u => u && !isJunkUsername(u)))].slice(0, MAX_ACCOUNTS_PER_PHONE) }
+}
+/** Comptes de la lecture la PLUS RÉCENTE d'un iPhone, en minuscules sans « @ » ; null sans lecture. Pure. */
+export function latestAccounts(jobs: IrtJob[], live?: LiveRead | null): string[] | null { return latestRead(jobs, live)?.accounts ?? null }
+/** Liste partagée d'un iPhone à remplacer par une lecture ? Seulement si la lecture est PLUS RÉCENTE que la dernière
+ *  écriture de la liste (lecture plus récente d'un autre PC, « Détecter », modification à la main) et si elle change
+ *  vraiment quelque chose. Sans cette règle, chaque PC réécrivait SA lecture toutes les 2 minutes : des comptes
+ *  apparaissaient et disparaissaient sur toutes les pages (30/11/2026). Renvoie la nouvelle liste, ou null. Pure. */
+export function readToApply(cur: string[], read: { at: number; accounts: string[] } | null, writtenAt: number): string[] | null {
+  if (!read || !read.accounts.length || read.at <= writtenAt) return null
+  const next = [...cur.filter(c => !c.startsWith('@')), ...read.accounts.map(u => '@' + u)]
+  const same = next.length === cur.length && next.every(c => cur.includes(c))
+  return same ? null : next
 }
 
 /** Comptes de la dernière lecture iRemoTech réussie (`list_accounts`), en minuscules, sans les lectures parasites. */

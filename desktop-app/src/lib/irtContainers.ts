@@ -14,14 +14,24 @@ export function loadDevContainers(deviceId: string): string[] {
   try { const raw = localStorage.getItem(`sf-irt-containers:${deviceId}`); const a = raw ? JSON.parse(raw) : []; return Array.isArray(a) ? a : [] }
   catch { return [] }
 }
+// Heure (ms) de la dernière écriture de la liste PARTAGÉE de chaque iPhone (colonne updated_at de sa ligne) : une lecture
+// des comptes plus ANCIENNE que cette écriture ne doit jamais l'écraser (sinon deux PC se renvoyaient leur version
+// toutes les 2 minutes et des comptes apparaissaient / disparaissaient sur toutes les pages — 30/11/2026).
+const WRITTEN_AT = new Map<string, number>()
+export const containersWrittenAt = (deviceId: string): number => WRITTEN_AT.get(deviceId) ?? 0
+const noteWrite = (deviceId: string, at: unknown) => { const t = typeof at === 'number' ? at : Date.parse(String(at ?? '')); if (Number.isFinite(t) && t > (WRITTEN_AT.get(deviceId) ?? 0)) WRITTEN_AT.set(deviceId, t) }
+/** Lignes techniques de la table (réglages d'équipe, stats, notes : « __sf_… ») : jamais des iPhones. Pure. */
+export const isMetaRow = (deviceId: string) => deviceId.startsWith('__sf_')
 function cache(deviceId: string, list: string[]): void {
   try { localStorage.setItem(`sf-irt-containers:${deviceId}`, JSON.stringify(list)) } catch { /* noop */ }
 }
 // Envoi à Supabase (en arrière-plan) : les autres pages et PC le reçoivent en direct.
 function push(deviceId: string, list: string[]): void {
   if (!scope) return
+  const now = Date.now()
+  noteWrite(deviceId, now)
   void supabase.from('iremotech_device_meta').upsert(
-    { ...scopeRow(scope), device_id: deviceId, containers: list, updated_at: new Date().toISOString() },
+    { ...scopeRow(scope), device_id: deviceId, containers: list, updated_at: new Date(now).toISOString() },
     { onConflict: 'scope_id,device_id' },
   ).then(() => undefined, () => undefined)
 }
@@ -49,10 +59,14 @@ export function removeDevContainer(deviceId: string, name: string): string[] {
 export async function pullContainers(deviceIds: string[]): Promise<Record<string, string[]> | null> {
   if (!scope) return null
   const { scope_id } = scopeRow(scope)
-  const { data, error } = await supabase.from('iremotech_device_meta').select('device_id, containers').eq('scope_id', scope_id)
+  const { data, error } = await supabase.from('iremotech_device_meta').select('device_id, containers, updated_at').eq('scope_id', scope_id)
   if (error) return null
   const remote = new Map<string, string[]>()
-  for (const r of (data ?? []) as { device_id: string; containers: unknown }[]) if (Array.isArray(r.containers)) remote.set(r.device_id, r.containers.filter((x): x is string => typeof x === 'string'))
+  for (const r of (data ?? []) as { device_id: string; containers: unknown; updated_at?: string }[]) {
+    if (isMetaRow(r.device_id) || !Array.isArray(r.containers)) continue
+    remote.set(r.device_id, r.containers.filter((x): x is string => typeof x === 'string'))
+    noteWrite(r.device_id, r.updated_at)
+  }
   const flag = `sf-irt-containers-synced:${scope_id}`
   let first = false
   try { first = !localStorage.getItem(flag) } catch { /* ignore */ }
@@ -77,8 +91,10 @@ export function subscribeContainers(onChange: (deviceId: string, list: string[])
   // (Studio + Phone Farm ouverts → l'un fermerait le canal de l'autre).
   const ch = supabase.channel(`irt-containers-${scope_id}-${Math.random().toString(36).slice(2)}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'iremotech_device_meta', filter: `scope_id=eq.${scope_id}` }, payload => {
-      const row = (payload.new ?? {}) as { device_id?: string; containers?: unknown }
-      if (!row.device_id || !Array.isArray(row.containers)) return
+      const row = (payload.new ?? {}) as { device_id?: string; containers?: unknown; updated_at?: string }
+      // (les lignes techniques — stats, réglages, notes — changent souvent : jamais prises pour un iPhone)
+      if (!row.device_id || isMetaRow(row.device_id) || !Array.isArray(row.containers)) return
+      noteWrite(row.device_id, row.updated_at)
       const list = row.containers.filter((x): x is string => typeof x === 'string')
       cache(row.device_id, list)
       onChange(row.device_id, list)

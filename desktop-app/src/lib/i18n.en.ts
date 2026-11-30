@@ -4577,6 +4577,7 @@ export const EN: Dict = {
     "raison inconnue": "unknown reason",
     "liste des comptes pas ouverte → appui long sur l’onglet Profil": "account list not open → long press on the Profile tab",
     "chargement…": "loading…",
+    "heure de Paris": "Paris time",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6071,5 +6072,9 @@ export const EN: Dict = {
     ["(haut de l’écran lu : {0})", "(top of the screen read: {0})"],
     ["🚨 {0} → posts suivants de cet iPhone arrêtés", "🚨 {0} → next posts of this iPhone stopped"],
     ["{0} 🚨 {1} → posts suivants de cet iPhone arrêtés", "{0} 🚨 {1} → next posts of this iPhone stopped"],
+    ["Scan quotidien activé : tous les jours à {0} (heure de Paris)", "Daily scan on: every day at {0} (Paris time)"],
+    ["(heure de {0})", "({0} time)"],
+    ["Le serveur lancera la session le {0} (heure de Paris).", "The server will launch the session on {0} (Paris time)."],
+    ["Ton ordinateur n’est pas à l’heure de Paris : chez toi, il sera {0}.", "Your computer is not on Paris time: it will be {0} where you are."],
   ],
 }

@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30r',
+    date: '2026-11-30',
+    title: { fr: 'Les comptes ne clignotent plus · tout ce qui est programmé est à l’heure de Paris', en: 'Accounts no longer flicker · everything scheduled uses Paris time' },
+    items: {
+      fr: [
+        'Comptes qui apparaissaient puis disparaissaient sur plusieurs pages : chaque PC ouvert réécrivait toutes les 2 minutes la liste des comptes de chaque iPhone avec ses propres lectures, et deux PC se contredisaient. Maintenant, une lecture ne remplace la liste que si elle est plus récente que la dernière mise à jour. Un « Détecter » ou un compte retiré à la main n’est plus annulé 2 minutes après.',
+        'La page Comptes Instagram montre la même liste que les autres pages.',
+        'Sessions programmées, routines et scan quotidien : l’heure choisie est l’heure de Paris, quel que soit le réglage de l’ordinateur (c’est écrit à côté du champ). Si ton ordinateur n’est pas à l’heure de Paris, ScaleFlow affiche aussi l’heure chez toi.',
+      ],
+      en: [
+        'Accounts that appeared then disappeared on several pages: every open PC rewrote each iPhone’s account list every 2 minutes with its own reads, and two PCs contradicted each other. Now a read only replaces the list if it is newer than the last update. A “Detect” or an account removed by hand is no longer undone 2 minutes later.',
+        'The Instagram accounts page shows the same list as the other pages.',
+        'Scheduled sessions, routines and the daily scan: the chosen time is Paris time, whatever the computer’s setting (it is written next to the field). If your computer is not on Paris time, ScaleFlow also shows the time where you are.',
+      ],
+    },
+  },
+  {
     id: '2026-11-30q',
     date: '2026-11-30',
     title: { fr: 'iPhones neufs : l’accès aux photos est accordé tout seul · stats qui ne changent plus après l’affichage', en: 'New iPhones: photo access is granted automatically · stats no longer change after they show' },

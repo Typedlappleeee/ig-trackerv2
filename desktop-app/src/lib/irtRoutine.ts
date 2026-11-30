@@ -40,6 +40,29 @@ function zonedToUtc(y: number, m: number, d: number, hh: number, mm: number, tz:
   const a = guess - tzOffset(guess, tz)
   return guess - tzOffset(a, tz)   // 2e passe : changement d'heure
 }
+// ── Heure de PARIS pour tout ce qui est programmé (demande du propriétaire, 30/11/2026) ─────────────────────────
+// Avant, l'heure saisie était celle de l'ordinateur qui programmait : un VA à l'étranger lançait à SON heure.
+export const PARIS = 'Europe/Paris'
+/** Valeur d'un champ date-heure du navigateur (« AAAA-MM-JJTHH:MM ») lue comme l'heure de PARIS → instant (ms).
+ *  null si la valeur n'est pas une date valide. Pure. */
+export function parisInputToUtc(v: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || '')
+  if (!m) return null
+  const [y, mo, d, hh, mi] = m.slice(1).map(Number)
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || hh > 23 || mi > 59) return null
+  return zonedToUtc(y, mo - 1, d, hh, mi, PARIS)
+}
+const parts = (at: number, tz: string) => Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: tz, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  .formatToParts(new Date(at)).map(x => [x.type, x.value])) as Record<string, string>
+/** « 01/12 14:00 » à l'heure de Paris (ou d'un autre fuseau). Pure. */
+export function fmtZoned(at: number, tz = PARIS, withDay = true): string {
+  try { const p = parts(at, tz); return withDay ? `${p.day}/${p.month} ${p.hour}:${p.minute}` : `${p.hour}:${p.minute}` } catch { return '' }
+}
+/** Le fuseau `tz` est à la même heure que Paris à cet instant (ordinateur réglé sur la France, la Belgique…). Pure. */
+export function sameClockAsParis(at: number, tz: string): boolean { return tzOffset(at, tz) === tzOffset(at, PARIS) }
+/** Fuseau de l'ordinateur (navigateur). */
+export const browserTz = (): string => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || PARIS } catch { return PARIS } }
+
 /** Heures valides, triées, sans doublon (« 14:00 »). Pure. */
 export function cleanTimes(times: string[]): string[] {
   return [...new Set(times.map(t => { const m = /^\s*(\d{1,2})[:h](\d{2})\s*$/.exec(t); if (!m) return ''; const h = Number(m[1]), mi = Number(m[2]); return h < 24 && mi < 60 ? `${pad(h)}:${pad(mi)}` : '' }).filter(Boolean))].sort()
@@ -62,10 +85,12 @@ export function nextRun(def: Pick<RoutineDef, 'times' | 'days' | 'tz'>, from: nu
 }
 const DAY = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.']
 /** « Tous les jours à 14:00 et 19:30 » / « lun., mer. à 09:00 ». Pure. */
-export function describeRhythm(def: Pick<RoutineDef, 'times' | 'days'>): string {
+export function describeRhythm(def: Pick<RoutineDef, 'times' | 'days'> & { tz?: string }): string {
   const times = cleanTimes(def.times).join(' et ')
   const days = !def.days.length || def.days.length === 7 ? 'Tous les jours' : [...def.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAY[d]).join(', ')
-  return `${days} à ${times || '—'}`
+  // routine créée depuis un ordinateur réglé sur un autre fuseau (avant l'heure de Paris pour tous) : on le dit
+  const zone = def.tz && def.tz !== PARIS && !sameClockAsParis(Date.now(), def.tz) ? ` (heure de ${def.tz.split('/').pop()?.replace(/_/g, ' ')})` : ''
+  return `${days} à ${times || '—'}${zone}`
 }
 export const ROUTINE_LABEL: Record<RoutineKind, string> = { reel: 'Reels', story: 'Story CTA', warmup: 'Warm-up', scan: 'Scan des comptes + stats' }
 /** Titre d'une routine. Pure. */

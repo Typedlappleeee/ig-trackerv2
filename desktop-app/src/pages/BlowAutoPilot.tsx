@@ -28,9 +28,9 @@ import { buildRows, inSegment, SEGMENTS, type SegKey } from '@/lib/irtCrm'
 import IrtResults from '@/components/IrtResults'
 import IrtServerRuns from '@/components/IrtServerRuns'
 import { enqueueServerRun, serversOnline, saveRoutine } from '@/lib/irtServer'
-import { cleanTimes, describeRhythm, type RoutineDef } from '@/lib/irtRoutine'
+import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fmtZoned, sameClockAsParis, browserTz } from '@/lib/irtRoutine'
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
-import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier } from '@/lib/irtAccounts'
+import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
 import { setVisionBrain, setVisionBrainClaude } from '@/lib/visionBrain'
 import { runImageSpoof, runVideoMetaSpoof, SPOOF_DEVICES } from '@/lib/studioTools'
@@ -45,7 +45,7 @@ import { isSpoofCopy } from '@/lib/bankSpaces'
 import { fetchIgStats, staleAccounts, recentlyTried, mergeStats, loadStatsCache, pullIgStats, saveIgStats, liveViral, type IgStat } from '@/lib/irtStats'
 import { listJobs, scanAccountsAndWait, queueAccountScan, stopDevices, releaseDevices, type IrtJob } from '@/lib/iremotech'
 import { claudeStatus } from '@/lib/claude'
-import { loadDevContainers, saveDevContainers, addDevContainer, removeDevContainer, loadStoryLink, saveStoryLink, setContainerScope, pullContainers, subscribeContainers } from '@/lib/irtContainers'
+import { loadDevContainers, saveDevContainers, addDevContainer, removeDevContainer, loadStoryLink, saveStoryLink, setContainerScope, pullContainers, subscribeContainers, containersWrittenAt } from '@/lib/irtContainers'
 import { startRun, cancelRun } from '@/lib/runStore'
 import { folderMedia, isStoryOnlyFolder, loadBankSummary, type BankSummary } from '@/lib/flowEngine'
 import BankPicker, { type PickerResult } from '@/components/BankPicker'
@@ -358,7 +358,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   /** Envoie un plan au serveur (file irt_server_runs) et l'écrit au journal. */
   // ⏰ Programmer : date et heure (locales) du lancement sur le serveur ; vide = tout de suite
   const [serverAt, setServerAt] = useState('')
-  const serverAtDate = serverAt && Number.isFinite(Date.parse(serverAt)) && Date.parse(serverAt) > Date.now() + 30_000 ? new Date(serverAt) : null
+  // heure saisie = heure de PARIS, quel que soit le réglage de l'ordinateur (un VA à l'étranger programmait à son heure)
+  const serverAtMs = parisInputToUtc(serverAt)
+  const serverAtDate = serverAtMs != null && serverAtMs > Date.now() + 30_000 ? new Date(serverAtMs) : null
+  const myTz = browserTz()
   const myName = (user.user_metadata?.full_name as string | undefined) ?? user.email?.split('@')[0] ?? null
   // 🔁 Répéter : la session devient une ROUTINE du serveur (mêmes réglages, relancée toute seule aux heures choisies)
   const [repeatOn, setRepeatOn] = useState(false)
@@ -367,7 +370,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const repeatClean = cleanTimes(repeatTimes.split(/[,;\s]+/))
   /** Enregistre la routine (au lieu de lancer). Renvoie false si elle n'a pas pu être créée. */
   const saveAsRoutine = async (def: Omit<RoutineDef, 'routine' | 'times' | 'days' | 'tz'>, push: (m: string) => void): Promise<boolean> => {
-    const full: RoutineDef = { routine: true, times: repeatClean, days: repeatDays, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris', ...def }
+    const full: RoutineDef = { routine: true, times: repeatClean, days: repeatDays, tz: PARIS, ...def }   // heures = heure de Paris pour tous
     const r = await saveRoutine({ orgId: currentOrg?.id ?? null, userId: user.id }, full, myName)
     push(r.ok ? `🔁 Routine créée : ${describeRhythm(full)}. Prochain passage le ${new Date(r.next!).toLocaleString()} — gère-la dans l’onglet Serveur.` : `⚠ Routine non créée : ${r.error}`)
     if (r.ok) { try { localStorage.setItem('sf-irt-repeat-times', repeatTimes) } catch { /* noop */ } setRepeatOn(false); setSrvRefresh(n => n + 1) }
@@ -408,7 +411,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8, padding: '10px 13px', borderRadius: 10, border: `1px solid ${serverAtDate ? 'rgba(196,181,253,0.4)' : EDGE}`, background: 'rgba(255,255,255,0.015)' }}>
             <span style={{ fontSize: 13, fontWeight: 500, color: INK }}>Le</span>
             <input type="datetime-local" value={serverAt} onChange={e => setServerAt(e.target.value)} style={{ ...inp, colorScheme: 'dark' }} />
-            <span style={{ fontSize: 12, color: serverAt && !serverAtDate ? '#F87171' : MUTED }}>{serverAtDate ? `Le serveur lancera la session le ${serverAtDate.toLocaleString()}.` : serverAt ? 'Cette date est déjà passée : la session partira tout de suite.' : 'Choisis la date et l’heure du lancement.'}</span>
+            <span style={{ fontSize: 12, fontWeight: 600, color: GOLD }}>heure de Paris</span>
+            <span style={{ fontSize: 12, color: serverAt && !serverAtDate ? '#F87171' : MUTED }}>{serverAtDate ? `Le serveur lancera la session le ${fmtZoned(serverAtDate.getTime())} (heure de Paris).` : serverAt ? 'Cette date est déjà passée : la session partira tout de suite.' : 'Choisis la date et l’heure du lancement.'}</span>
+            {serverAtDate && !sameClockAsParis(serverAtDate.getTime(), myTz) && <span style={{ fontSize: 12, color: '#FBBF24' }}>{`Ton ordinateur n’est pas à l’heure de Paris : chez toi, il sera ${fmtZoned(serverAtDate.getTime(), myTz)}.`}</span>}
           </div>
         )}
         {launchMode === 'repeat' && (
@@ -420,6 +425,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             </span>
             <span style={{ fontSize: 12.5, color: MUTED }}>à</span>
             <input value={repeatTimes} onChange={e => setRepeatTimes(e.target.value)} placeholder="14:00, 19:30" style={{ ...inp, width: 150 }} />
+            <span style={{ fontSize: 12, fontWeight: 600, color: GOLD }}>heure de Paris</span>
             <span style={{ fontSize: 12, color: repeatClean.length ? MUTED : '#F87171' }}>{repeatClean.length ? `${describeRhythm({ times: repeatClean, days: repeatDays })} · vidéos jamais publiées du dossier à chaque passage.` : 'Écris au moins une heure, ex. 14:00 (plusieurs : 14:00, 19:30).'}</span>
           </div>
         )}
@@ -710,12 +716,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const live = loadLiveReads()
     for (const dev of new Set([...Object.keys(irtJobs), ...Object.keys(live)])) {
       if (kindOf(dev) === 'jb') continue
-      const read = latestAccounts(irtJobs[dev] ?? [], live[dev])
-      if (!read || !read.length) continue
-      const cur = conts[dev] ?? []
-      const next = [...cur.filter(c => !c.startsWith('@')), ...read.map(u => '@' + u)]
-      const same = next.length === cur.length && next.every(c => cur.includes(c))
-      if (same) continue
+      // seulement une lecture PLUS RÉCENTE que la dernière écriture de la liste partagée (sinon deux PC se renvoyaient leur
+      // version toutes les 2 minutes, et un « Détecter » ou un compte retiré à la main était annulé)
+      const next = readToApply(contsRef2.current[dev] ?? [], latestRead(irtJobs[dev] ?? [], live[dev]), containersWrittenAt(dev))
+      if (!next) continue
       saveDevContainers(dev, next); setConts(c => ({ ...c, [dev]: next }))
       setSelConts(sc => sc[dev] ? { ...sc, [dev]: new Set([...sc[dev]].filter(c => next.includes(c))) } : sc)
     }
@@ -2090,7 +2094,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
 
       {/* ─────────────── ONGLET TÉLÉPHONES (gestion complète) ─────────────── */}
       {curTab === 'home' && (() => {
-        const accs = devices.flatMap(d => deviceAccounts(irtJobs[d.public_id] ?? [], (conts[d.public_id] ?? []).filter(c => c.startsWith('@'))).accounts)
+        const accs = devices.flatMap(d => deviceAccounts(irtJobs[d.public_id] ?? [], (conts[d.public_id] ?? []).filter(c => c.startsWith('@')), null, { shared: true }).accounts)
         const grid: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 12, marginBottom: 18 }
         // tuiles « Que veux-tu faire ? » : une action = une grosse carte cliquable avec sa phrase d'explication
         const tile = (go: IrtTab, icon: string, title: string, sub: string, story = false) => (
@@ -2270,9 +2274,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       )}
       {curTab === 'igaccounts' && irt.key && (
         <IrtAccounts apiKey={irt.key} devices={devices} known={conts} team={team} onLink={(dev, u, url) => setLink(dev, '@' + u, url)}
-          onScanned={(dev, accs) => {
+          onScanned={(dev, accs, at) => {
             // iPhone normal (ou pas encore détecté) : les comptes trouvés par iRemoTech deviennent ses cibles « @nom »
             if (kindOf(dev) === 'jb') return
+            // scan plus ANCIEN que la dernière écriture de la liste partagée (lecture plus récente ailleurs) : on n'y touche pas
+            if (at && Number.isFinite(at) && at <= containersWrittenAt(dev)) return
             // la lecture fait foi : EXACTEMENT les comptes détectés (un compte non détecté est retiré de la liste et de la
             // sélection), les containers éventuels gardés
             const read = [...new Set(accs.filter(u => !isJunkUsername(u)).map(u => '@' + u.replace(/^@/, '').toLowerCase()))]

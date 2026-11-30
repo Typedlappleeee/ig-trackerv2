@@ -29,7 +29,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
   /** cibles déjà connues par iPhone (« @nom » détectés par ScaleFlow) */
   known: Record<string, string[]>
   /** scan iRemoTech terminé → comptes trouvés (pour les ajouter comme cibles de posting) */
-  onScanned?: (dev: string, accounts: string[]) => void
+  onScanned?: (dev: string, accounts: string[], at?: number) => void   // at = heure du scan (absent : lecture faite à l'instant)
 }) {
   const [jobs, setJobs] = useState<Record<string, IrtJob[]>>({})
   const [loaded, setLoaded] = useState(false)
@@ -71,7 +71,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
     return () => { alive = false }
   }, [apiKey, devices.map(d => d.public_id).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const view = useMemo(() => Object.fromEntries(devices.map(d => [d.public_id, deviceAccounts(jobs[d.public_id] ?? [], (known[d.public_id] ?? []).filter(c => c.startsWith('@')), live[d.public_id])])), [devices, jobs, known, live])
+  const view = useMemo(() => Object.fromEntries(devices.map(d => [d.public_id, deviceAccounts(jobs[d.public_id] ?? [], (known[d.public_id] ?? []).filter(c => c.startsWith('@')), live[d.public_id], { shared: true })])), [devices, jobs, known, live])
 
   // 2. Suivi des jobs en cours (toutes les 20 s)
   useEffect(() => {
@@ -91,7 +91,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
       const prev = scannedRef.current[d.public_id]
       if (prev !== undefined && v.scannedAt && v.scannedAt !== prev) {
         const accs = (jobs[d.public_id] ?? []).find(j => j.type === 'list_accounts' && j.status === 'completed' && j.finished_at === v.scannedAt)?.result?.accounts as string[] | undefined
-        if (accs?.length) { onScanned?.(d.public_id, accs); toast(`${deviceLabel(d)} : ${accs.length} compte(s) trouvé(s)`, 'ok') }
+        if (accs?.length) { onScanned?.(d.public_id, accs, Date.parse(v.scannedAt)); toast(`${deviceLabel(d)} : ${accs.length} compte(s) trouvé(s)`, 'ok') }
       }
       scannedRef.current[d.public_id] = v.scannedAt
     }
