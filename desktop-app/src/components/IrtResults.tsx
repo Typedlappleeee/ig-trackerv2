@@ -174,10 +174,10 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
 }
 
 /** Stats Instagram du jour (HikerAPI) de tous les comptes iRemoTech : Reels > 5 000 vues en 48 h EN HAUT et surlignés. */
-type StatFilter = 'nocta' | 'cta' | 'nolink' | 'noreel' | 'reel' | 'viral' | 'stale' | 'flag' | 'new' | 'idle'
+type StatFilter = 'nocta' | 'cta' | 'nolink' | 'noreel' | 'reel' | 'viral' | 'stale' | 'flag' | 'new' | 'new1' | 'idle'
 type StatSort = 'viral' | 'views24' | 'followers' | 'reels24' | 'phone' | 'name' | 'last'
 const FILTERS: { k: StatFilter; l: string }[] = [
-  { k: 'nocta', l: 'Story CTA pas faite' }, { k: 'cta', l: 'Story CTA faite' }, { k: 'nolink', l: 'Story sans lien' }, { k: 'new', l: 'Nouveaux comptes (< 3 j)' },
+  { k: 'nocta', l: 'Story CTA pas faite' }, { k: 'cta', l: 'Story CTA faite' }, { k: 'nolink', l: 'Story sans lien' }, { k: 'new1', l: 'Nouveaux (< 1 j)' }, { k: 'new', l: 'Nouveaux (< 3 j)' },
   { k: 'noreel', l: '0 Reel aujourd’hui' }, { k: 'idle', l: 'Pas de post depuis 48 h' }, { k: 'reel', l: 'Reels postés aujourd’hui' },
   { k: 'viral', l: '≥ 5 000 vues (48 h)' }, { k: 'flag', l: 'À surveiller (flag possible)' }, { k: 'stale', l: 'Pas relus / introuvables' },
 ]
@@ -207,7 +207,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
     return { ...a, s, cta, reels, health, last }
   })
   const pass = (r: typeof all[number], k: StatFilter) =>
-    k === 'nocta' ? !r.cta : k === 'cta' ? r.cta : k === 'nolink' ? !!r.s?.story && !r.s.storyLink : k === 'new' ? !!r.isNew : k === 'idle' ? !!r.s && !r.s.missing && (!r.last || Date.now() - r.last > 48 * 3600_000) : k === 'noreel' ? !r.s?.missing && !r.reels : k === 'reel' ? r.reels > 0
+    k === 'nocta' ? !r.cta : k === 'cta' ? r.cta : k === 'nolink' ? !!r.s?.story && !r.s.storyLink : k === 'new1' ? !!r.fresh : k === 'new' ? !!r.isNew : k === 'idle' ? !!r.s && !r.s.missing && (!r.last || Date.now() - r.last > 48 * 3600_000) : k === 'noreel' ? !r.s?.missing && !r.reels : k === 'reel' ? r.reels > 0
       : k === 'viral' ? !!r.s?.viral48?.length : k === 'flag' ? ['banned', 'private', 'drop', 'low'].includes(r.health) : !r.s || !!r.s.missing
   const cmp = (x: typeof all[number], y: typeof all[number]) =>
     sort === 'views24' ? (y.s?.views24 ?? -1) - (x.s?.views24 ?? -1)
@@ -279,7 +279,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
                 const s = r.s, v = s?.viral48?.[0]
                 const lastCol = !r.last ? DIM : Date.now() - r.last > 48 * 3600_000 ? BAD : Date.now() - r.last > 24 * 3600_000 ? GOLD : OK
                 return (
-                  <tr key={r.device + r.name} className="pol-row" style={{ borderTop: `1px solid ${EDGE}`, background: v ? 'rgba(244,114,182,0.06)' : r.isNew ? 'rgba(96,165,250,0.05)' : undefined, boxShadow: v ? 'inset 3px 0 0 #F472B6' : r.isNew ? 'inset 3px 0 0 #60A5FA' : undefined }}>
+                  <tr key={r.device + r.name} className="pol-row" style={{ borderTop: `1px solid ${EDGE}`, background: v ? 'rgba(244,114,182,0.06)' : r.fresh ? 'rgba(74,222,128,0.05)' : r.isNew ? 'rgba(96,165,250,0.05)' : undefined, boxShadow: v ? 'inset 3px 0 0 #F472B6' : r.fresh ? 'inset 3px 0 0 #4ADE80' : r.isNew ? 'inset 3px 0 0 #60A5FA' : undefined }}>
                     <td style={TD}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <Avatar name={r.name} />
@@ -292,7 +292,8 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
                         </span>
                       </span>
                     </td>
-                    <td style={TD}>{r.health === 'unknown' ? <span style={{ color: DIM }}>—</span> : <Pill color={r.isNew && r.health === 'ok' && s && !s.missing ? '#60A5FA' : HCOL[r.health]} title={HEALTH_LABEL[r.health]}><Dot color={r.isNew && r.health === 'ok' && s && !s.missing ? '#60A5FA' : HCOL[r.health]} />{r.isNew && r.health === 'ok' && s && !s.missing ? 'Nouveau' : SHORT[r.health]}</Pill>}</td>
+                    <td style={TD}>{r.health === 'unknown' ? <span style={{ color: DIM }}>—</span> : (() => { const fresh = r.isNew && r.health === 'ok' && !!s && !s.missing, c = fresh ? (r.fresh ? '#4ADE80' : '#60A5FA') : HCOL[r.health]
+                      return <Pill color={c} title={fresh ? (r.fresh ? 'Compte ajouté il y a moins de 24 h : portée faible normale' : 'Compte de moins de 3 jours : portée faible normale') : HEALTH_LABEL[r.health]}><Dot color={c} />{fresh ? (r.fresh ? 'Nouveau < 1 j' : 'Nouveau < 3 j') : SHORT[r.health]}</Pill> })()}</td>
                     <td style={{ ...TD, ...NUM, fontWeight: 600 }}>{fmt(s?.followers)}</td>
                     <td style={{ ...TD, ...NUM, color: MUTED }}>{fmt(s?.following)}</td>
                     <td style={{ ...TD, ...NUM }}><b style={{ color: r.reels ? OK : DIM }}>{r.reels}</b></td>

@@ -16,8 +16,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-30',
     title: { fr: 'Comptes NEW : deux niveaux', en: 'NEW accounts: two levels' },
     items: {
-      fr: ['Les comptes récents ont maintenant deux étiquettes distinctes : « NEW < 1 j » (vert, ajouté il y a moins de 24 h) et « NEW < 3 j » (bleu) — dans le choix des iPhones, la page Comptes et les Résultats.'],
-      en: ['Recent accounts now have two distinct tags: “NEW < 1 d” (green, added less than 24 h ago) and “NEW < 3 d” (blue) — in the iPhone picker, the Accounts page and Results.'],
+      fr: ['Les comptes récents ont maintenant deux étiquettes distinctes : « NEW < 1 j » (vert, ajouté il y a moins de 24 h) et « NEW < 3 j » (bleu) — dans le choix des iPhones, la page Comptes et les Résultats.', 'Résultats : la colonne État suit aussi (« Nouveau < 1 j » en vert, « Nouveau < 3 j » en bleu, liseré de la ligne de la même couleur), avec un filtre pour chaque niveau.'],
+      en: ['Recent accounts now have two distinct tags: “NEW < 1 d” (green, added less than 24 h ago) and “NEW < 3 d” (blue) — in the iPhone picker, the Accounts page and Results.', 'Results: the Status column follows too (“New < 1 d” in green, “New < 3 d” in blue, row accent in the same colour), with a filter for each level.'],
     },
   },
   {
