@@ -29,6 +29,7 @@ export interface ServerOpts {
   carMusic?: boolean          // carrousel : musique obligatoire
   storyUnique?: boolean       // Story : métadonnées uniques (photos)
   trash?: boolean             // média publié → retiré de la Banque (corbeille)
+  trial?: boolean             // Reel : Reel d'essai (« Trial ») — interrupteur vérifié, sinon rien n'est publié
   setupPfp?: boolean          // setup : photo de profil générée
   warmup?: ServerWarmup       // warm-up : durée et rythme
 }
@@ -180,7 +181,7 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
             ? await postStoryByVision(key, p.dev, { link: job.link, caption: job.caption }, vh)
             : kind === 'carousel'
               ? await postCarouselByVision(key, p.dev, { count: job.vids.length, caption: job.caption, music: !!opts.carMusic, location: locFromServer(job.location), stay: nextSame }, vh)
-              : await postReelByVision(key, p.dev, { caption: job.caption, location: locFromServer(job.location), stay: nextSame }, vh)
+              : await postReelByVision(key, p.dev, { caption: job.caption, location: locFromServer(job.location), stay: nextSame, trial: !!opts.trial }, vh)
         } catch (e) { log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)}`); return false }
       }
       let posted = await doPost()

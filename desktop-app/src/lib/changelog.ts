@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30j',
+    date: '2026-11-30',
+    title: { fr: 'iPhones : option « Reel d’essai » (Trial), en bêta', en: 'iPhones: “Trial Reel” option, in beta' },
+    items: {
+      fr: ['Posting Reels sur iPhone (PC et serveur) : nouvelle case « 🧪 Reel d’essai (Trial) ». Le Reel est montré d’abord aux non-abonnés.', 'Sécurité : l’interrupteur « Trial » est allumé puis vérifié à l’écran avant Share. S’il est absent (compte non professionnel) ou non vérifié, rien n’est publié — jamais un Reel normal à la place.', 'Bêta : pas encore essayé sur un vrai iPhone. Lance-le d’abord sur un seul compte.'],
+      en: ['Reels posting on iPhone (PC and server): new “🧪 Trial Reel” checkbox. The Reel is shown to non-followers first.', 'Safety: the “Trial” switch is turned on then checked on screen before Share. If it is missing (non-professional account) or not verified, nothing is posted — never a normal Reel instead.', 'Beta: not yet tried on a real iPhone. Run it on a single account first.'],
+    },
+  },
+  {
     id: '2026-11-30i',
     date: '2026-11-30',
     title: { fr: 'Story CTA : liens sans « https:// »', en: 'CTA Story: links without “https://”' },

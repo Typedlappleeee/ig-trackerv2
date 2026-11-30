@@ -198,6 +198,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Story CTA : chaque photo du dossier sert UNE fois (supprimée de la Banque après publication) + métadonnées uniques
   // Reels / carrousels : média supprimé de la Banque une fois publié (décoché par défaut)
   // publié = retiré de la Banque (corbeille, 7 j) — ACTIVÉ par défaut (demande de l'équipe, 25/11/2026)
+  // Reel d'essai (« Trial ») : montré d'abord aux non-abonnés — compte professionnel requis, sinon rien n'est publié
+  const [reelTrial, setReelTrial] = useState(() => { try { return localStorage.getItem('sf-irt-reel-trial') === '1' } catch { return false } })
   const [reelOnce, setReelOnce] = useState(() => { try { return localStorage.getItem('sf-irt-reel-once2') !== '0' } catch { return true } })
   const [storyUnique, setStoryUnique] = useState(() => { try { return localStorage.getItem('sf-irt-story-unique') !== '0' } catch { return true } })
   // Setup compte : photo de profil générée + bio selon le marché du compte
@@ -909,7 +911,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       if (kind === 'story') for (const dev of sel) for (const c of selConts[dev] ?? []) { const l = linkOf(dev, c); if (l) links[`${dev}::${c}`] = l }
       await saveAsRoutine({
         kind, phones: routinePhones(sel, selConts), folder: src.folder, perAcct,
-        opts: { airplaneOn, gapMin, gapScroll, parallel, storyUnique, trash: kind === 'story' ? false : reelOnce },
+        opts: { airplaneOn, gapMin, gapScroll, parallel, storyUnique, trash: kind === 'story' ? false : reelOnce, trial: kind === 'reel' && reelTrial },
         ...(kind === 'story'
           ? { story: { links, defaultLink: storyLink.trim(), texts: ctaMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: ctaPrompt(capMarket) } : { mode: 'list' as const, list: captions } } }
           : { captions: capMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: marketPrompt(capMarket), location: capLocation } : { mode: 'list' as const, list: captions } }),
@@ -1059,7 +1061,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (serverMode) {
       const plan: ServerPlan = {
         kind,
-        opts: { airplaneOn, gapMin, gapScroll, parallel, carMusic, storyUnique, trash: kind === 'story' ? false : reelOnce },
+        opts: { airplaneOn, gapMin, gapScroll, parallel, carMusic, storyUnique, trash: kind === 'story' ? false : reelOnce, trial: kind === 'reel' && reelTrial },
         phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.jobs.map(j => ({
           container: j.container, caption: j.caption, location: locToServer(j.location), ...(kind === 'story' ? { link: j.link } : {}),
           vids: j.vids.map(v => ({ id: v.id, title: v.title, filename: mediaFilename(v, kind), storage_path: v.storage_path, file_url: v.file_url })),
@@ -1182,7 +1184,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
               ? await postStoryByVision(key, p.dev, { link: job.link, caption: job.caption }, vh)
               : kind === 'carousel'
                 ? await postCarouselByVision(key, p.dev, { count: job.vids.length, caption: job.caption, music: carMusic, location: job.location, stay: nextSame }, vh)
-                : await postReelByVision(key, p.dev, { caption: job.caption, location: job.location, stay: nextSame }, vh)
+                : await postReelByVision(key, p.dev, { caption: job.caption, location: job.location, stay: nextSame, trial: reelTrial }, vh)
           } catch (e) { push(`${tag} ❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)}`); return false }
         }
         posted = await doPost()
@@ -2182,6 +2184,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer', margin: '0 0 10px' }}>
               <input type="checkbox" checked={reelOnce} disabled={running} onChange={e => { setReelOnce(e.target.checked); try { localStorage.setItem('sf-irt-reel-once2', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
               🗑 Retirer de la Banque une fois publiée <span style={{ color: DIM, fontSize: 11.5 }}>(corbeille, récupérable 7 jours)</span>
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer', margin: '0 0 10px' }}>
+              <input type="checkbox" checked={reelTrial} disabled={running} onChange={e => { setReelTrial(e.target.checked); try { localStorage.setItem('sf-irt-reel-trial', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
+              🧪 Reel d’essai (Trial) <span style={{ color: DIM, fontSize: 11.5 }}>(bêta · montré d’abord aux non-abonnés · compte professionnel requis, sinon rien n’est publié)</span>
             </label>
             {reelSrc.mode === 'folder' && <p style={{ margin: '0 0 12px', fontSize: 12, color: MUTED }}>Au lancement, seules les vidéos du dossier JAMAIS publiées sont prises (y compris les nouvelles), chacune une seule fois, et jamais deux versions d’une même vidéo sur un compte.</p>}
             {reelSrc.mode === 'pick' && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>

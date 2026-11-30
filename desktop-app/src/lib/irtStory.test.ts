@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
 vi.mock('./iremotech', () => ({ snapshot: vi.fn(), sendAction: vi.fn(), deviceIp: vi.fn() }))
-import { storyGalleryPick, addLinkScreen, linkStickerPoint, okAboveSettingsLink, iosToggleOn, findStickerBox, stickerInCorner, stickerDrag, stickerDomain, bareLink, createSheetShown } from './iremotechVision'
+import { storyGalleryPick, addLinkScreen, linkStickerPoint, okAboveSettingsLink, iosToggleOn, findStickerBox, stickerInCorner, stickerDrag, stickerDomain, bareLink, createSheetShown, trialRow, toggleLit } from './iremotechVision'
 
 // Relevés réels (iPhone 406×720, 21/11/2026, TEST QUENTIN NOJB)
 const W = 406, H = 720
@@ -285,4 +285,24 @@ describe('bio relue à l’écran (bioSeen)', () => {
   })
   it('âge seul + drapeau en 1re ligne : les mots des lignes suivantes comptent', () => { expect(bioSeen(w('schüchtern', 'aber', 'lieb'), '18 🇩🇪\nschüchtern aber lieb')).toBe(true) })
   it('autre bio à l’écran → non relue', () => { expect(bioSeen(w('iced', 'coffee', 'addict'), 'Studentin\nbrav')).toBe(false) })
+})
+
+describe('Reel d’essai (Trial)', () => {
+  const W = 406, H = 720
+  it('ligne « Trial » : libellé à gauche → point de l’interrupteur à droite', () => {
+    const words = [{ text: 'Tag', cx: 60, cy: 300 }, { text: 'people', cx: 110, cy: 300 }, { text: 'Trial', cx: 70, cy: 480 }, { text: 'Share', cx: 330, cy: 690 }]
+    expect(trialRow(words, W, H)).toEqual({ x: Math.round(0.885 * W), y: Math.round(480 + 0.006 * H) })
+    // « trial » dans la légende (haut de page) ou à droite : ignoré
+    expect(trialRow([{ text: 'trial', cx: 80, cy: 120 }, { text: 'Trial', cx: 320, cy: 400 }], W, H)).toBeNull()
+    expect(trialRow([{ text: 'Share', cx: 330, cy: 690 }], W, H)).toBeNull()
+  })
+  it('interrupteur allumé = couleur vive à 2 endroits ; gris, blanc ou noir = éteint', () => {
+    const blue: [number, number, number] = [0, 149, 246], green: [number, number, number] = [52, 199, 89]
+    const grey: [number, number, number] = [58, 58, 60], white: [number, number, number] = [255, 255, 255], black: [number, number, number] = [0, 0, 0]
+    expect(toggleLit([grey, blue, blue, white, white])).toBe(true)
+    expect(toggleLit([green, green, white])).toBe(true)
+    expect(toggleLit([grey, grey, white, white, black])).toBe(false)
+    expect(toggleLit([grey, blue, white])).toBe(false)                      // un seul point coloré : pas une preuve
+    expect(toggleLit([[230, 60, 60], [230, 60, 60]])).toBe(false)           // rouge : ce n’est pas un interrupteur allumé
+  })
 })

@@ -1382,7 +1382,7 @@ async function storyDryRunStop(key: string, deviceId: string, placed: boolean, h
   return true
 }
 
-export async function postReelByVision(key: string, deviceId: string, opts: { caption?: string; location?: LocTarget; stay?: boolean; anchors?: typeof REEL_ANCHORS }, hooks?: VisionHooks): Promise<boolean> {
+export async function postReelByVision(key: string, deviceId: string, opts: { caption?: string; location?: LocTarget; stay?: boolean; trial?: boolean; anchors?: typeof REEL_ANCHORS }, hooks?: VisionHooks): Promise<boolean> {
   const A = opts.anchors ?? REEL_ANCHORS
   // capture ratée (limite de débit d'iRemoTech avec 5 iPhones) : 2e série d'essais avant d'abandonner le post
   const shot0 = await snapRetry(key, deviceId) ?? (await sleep(6000), await snapRetry(key, deviceId))
@@ -1395,7 +1395,7 @@ export async function postReelByVision(key: string, deviceId: string, opts: { ca
   await dismissIgInfoSheet(key, deviceId, hooks)
   await clearAssistiveTouch(key, deviceId, hooks)
   // 1. Galerie « New reel » ouverte directement par iRemoTech (sans le +) ; sinon le créateur par le + (haut-gauche)
-  const direct = await postViaReelGallery(key, deviceId, A, opts.caption, hooks, opts.location, opts.stay)
+  const direct = await postViaReelGallery(key, deviceId, A, opts.caption, hooks, opts.location, opts.stay, opts.trial)
   if (direct !== null) return direct
   hooks?.log?.('➕ Ouverture du créateur (+)…')
   let landing = await tapCreatePlus(key, deviceId, W, H, A.createPlus, hooks)
@@ -1421,7 +1421,7 @@ export async function postReelByVision(key: string, deviceId: string, opts: { ca
   //    Une vidéo publiée en POST devient un Reel. Si POST est introuvable → caméra REEL.
   // « POST » souvent coupé au bord gauche de la barre (« OST STORY REEL TEMPLATES », vu en vrai sur STEVIE1 le 25/11/2026)
   if (landing === 'post-gallery' || await selectMode(key, deviceId, [/^post$/i, /^publication$/i, /^publier$/i, /^[|l1i]?ost$/i], 'POST', hooks)) {
-    return postViaPostMode(key, deviceId, W, H, A, opts.caption, hooks, opts.location, opts.stay)
+    return postViaPostMode(key, deviceId, W, H, A, opts.caption, hooks, opts.location, opts.stay, opts.trial)
   }
   hooks?.log?.('   POST introuvable → passage par la caméra REEL')
   // 2bis. Passer en mode REEL (bandeau du bas POST STORY INSTANTS REEL LIVE) — scroll si besoin.
@@ -1474,6 +1474,7 @@ export async function postReelByVision(key: string, deviceId: string, opts: { ca
   }
   // 7. Publier : « Share » direct, sinon un « Next » intermédiaire puis « Share ».
   //    Si Share n'est jamais détecté → on abandonne (container suivant).
+  if (opts.trial && !await enableTrialByVision(key, deviceId, hooks)) return false
   if (DRY_RUN.has(deviceId)) return dryRunStop(key, deviceId, hooks)
   PUBLISH_TAPPED.add(deviceId)
   if (await findTapText(key, deviceId, [/share|partager/i], hooks, { label: 'Share', tries: 3, cropY: [0.85, 1], minX: 0.5 })) {
@@ -1512,7 +1513,7 @@ const CAPTION_MARK = [/^caption[.…]*$/i, /^l[ée]gende[.…]*$/i]
  *  sous « Recents », appareil photo en 1re case ; pastille blanche « Cancel » = sélection multiple active → un tap la
  *  coupe (sinon le tap sur la vidéo la cocherait au lieu de l'ouvrir). Tap sur la vidéo la plus récente = éditeur.
  *  Renvoie null si la galerie n'est pas reconnue (l'appelant passe alors par le +). */
-async function postViaReelGallery(key: string, deviceId: string, A: typeof REEL_ANCHORS, caption: string | undefined, hooks?: VisionHooks, location?: LocTarget, stay?: boolean): Promise<boolean | null> {
+async function postViaReelGallery(key: string, deviceId: string, A: typeof REEL_ANCHORS, caption: string | undefined, hooks?: VisionHooks, location?: LocTarget, stay?: boolean, trial?: boolean): Promise<boolean | null> {
   if (!await openAppChecked(key, deviceId, 'instagram_reel', hooks)) return null
   await sleep(1500)
   let scr = await readScreenWords(key, deviceId)
@@ -1536,14 +1537,14 @@ async function postViaReelGallery(key: string, deviceId: string, A: typeof REEL_
   hooks?.log?.(`🎞️ Vidéo la plus récente (${camera ? 'case après l’appareil photo' : '1re case'}) → tap (${pt.x}, ${pt.y})`)
   await sendAction(key, deviceId, { type: 'tap', x: pt.x, y: pt.y })
   await sleep(3500)
-  return finishPostFromGallery(key, deviceId, W, H, A, caption, hooks, 'Vidéo publiée (REEL)', false, location, stay)
+  return finishPostFromGallery(key, deviceId, W, H, A, caption, hooks, 'Vidéo publiée (REEL)', false, location, stay, trial)
 }
 /** Galerie « New reel » (titre en haut + « Recents »). Pure. */
 export function newReelGallery(words: { text: string; cy: number }[], H: number): boolean {
   return words.some(o => /^new$/i.test(o.text) && o.cy < H * 0.12) && words.some(o => /^reels?$/i.test(o.text) && o.cy < H * 0.12) && words.some(o => /^recents?$/i.test(o.text) && o.cy < H * 0.4)
 }
 
-async function postViaPostMode(key: string, deviceId: string, W: number, H: number, A: typeof REEL_ANCHORS, caption: string | undefined, hooks?: VisionHooks, location?: LocTarget, stay?: boolean): Promise<boolean> {
+async function postViaPostMode(key: string, deviceId: string, W: number, H: number, A: typeof REEL_ANCHORS, caption: string | undefined, hooks?: VisionHooks, location?: LocTarget, stay?: boolean, trial?: boolean): Promise<boolean> {
   await sleep(1800) // la galerie se charge
   // a. Vidéo la plus récente : 1re case de la grille, juste sous « Récents » (x = 1/8 de la largeur :
   //    dans la 1re case en 3 comme en 4 colonnes). Sans repère, on garde la pré-sélection d'Instagram.
@@ -1562,7 +1563,7 @@ async function postViaPostMode(key: string, deviceId: string, W: number, H: numb
   hooks?.log?.(`🎞️ Vidéo la plus récente (${camera ? 'case après l’appareil photo' : '1re case'}) → tap (${pt.x}, ${pt.y})`)
   await sendAction(key, deviceId, { type: 'tap', x: pt.x, y: pt.y })
   await sleep(1800)
-  return finishPostFromGallery(key, deviceId, W, H, A, caption, hooks, 'Vidéo publiée (POST)', false, location, stay)
+  return finishPostFromGallery(key, deviceId, W, H, A, caption, hooks, 'Vidéo publiée (POST)', false, location, stay, trial)
 }
 
 /** Éditeur photo : musique présente ? Le bouton « Audio » (1er de la barre d'outils) affiche la POCHETTE du morceau
@@ -1620,7 +1621,7 @@ async function addSuggestedMusic(key: string, deviceId: string, hooks?: VisionHo
 }
 
 // Fin commune Vidéo / Carrousel : galerie « New post » (médias choisis) → Next → éditeur → Next → légende → Share.
-async function finishPostFromGallery(key: string, deviceId: string, W: number, H: number, A: typeof REEL_ANCHORS, caption: string | undefined, hooks: VisionHooks | undefined, doneLabel: string, music = false, location?: LocTarget, stay = false): Promise<boolean> {
+async function finishPostFromGallery(key: string, deviceId: string, W: number, H: number, A: typeof REEL_ANCHORS, caption: string | undefined, hooks: VisionHooks | undefined, doneLabel: string, music = false, location?: LocTarget, stay = false, trial = false): Promise<boolean> {
   // b. Avancer jusqu'à l'écran de légende : Next en haut-droite (texte) ou en bas-droite (bouton bleu).
   let atCaption = false
   let regalleried = 0
@@ -1802,6 +1803,8 @@ async function finishPostFromGallery(key: string, deviceId: string, W: number, H
     return null
   }
   await closeCaptionEditor()
+  // c ter. Reel d'essai : interrupteur « Trial » allumé ET vérifié, sinon RIEN n'est publié (jamais un Reel normal à la place)
+  if (trial && !await enableTrialByVision(key, deviceId, hooks)) return false
   if (DRY_RUN.has(deviceId)) return dryRunStop(key, deviceId, hooks)
   PUBLISH_TAPPED.add(deviceId)
   let shared = false
@@ -3411,6 +3414,95 @@ export function linkStickerPoint(words: { text: string; cx: number; cy: number }
   if (w) return { x: w.cx, y: w.cy }
   if (st) return { x: Math.round(W * 0.52), y: Math.round(st.cy + 0.058 * H) }
   return null
+}
+
+// ── Reel d'ESSAI (« Trial ») ─────────────────────────────────────────────────────────────────────────────────────────
+/** Ligne « Trial » de la page de partage d'un Reel : libellé à gauche, interrupteur à droite. Renvoie le point de
+ *  l'interrupteur. Pure. */
+export function trialRow(words: { text: string; cx: number; cy: number }[], W: number, H: number): { x: number; y: number } | null {
+  const w = words.filter(o => /^trial$/i.test(o.text) && o.cx < W * 0.5 && o.cy > H * 0.22 && o.cy < H * 0.9).sort((a, b) => a.cy - b.cy)[0]
+  return w ? { x: Math.round(0.885 * W), y: Math.round(w.cy + 0.006 * H) } : null
+}
+/** Interrupteur ALLUMÉ = une couleur vive (bleu Instagram ou vert iOS) lue à au moins 2 endroits de sa piste.
+ *  Gris, blanc ou noir = éteint (ou illisible : dans le doute, éteint). Pure. */
+export function toggleLit(samples: [number, number, number][]): boolean {
+  return samples.filter(([r, g, b]) => { const mx = Math.max(r, g, b), mn = Math.min(r, g, b); return mx - mn > 80 && mx > 140 && (b === mx || g === mx) }).length >= 2
+}
+async function trialToggleLit(shot: string, W: number, H: number, y: number): Promise<boolean> {
+  const pts: [number, number, number][] = []
+  for (const fx of [0.81, 0.84, 0.87, 0.9, 0.93]) for (const dy of [0, 0.012]) pts.push(await pixelRgb(shot, Math.round(fx * W), Math.round(y + dy * H), 2))
+  return toggleLit(pts)
+}
+/** Page de partage d'un Reel : allume l'interrupteur « Trial » (Reel d'essai, montré d'abord aux non-abonnés) et le
+ *  VÉRIFIE. true = allumé et prouvé à l'écran ; false = interrupteur absent (compte non professionnel / non éligible)
+ *  ou non prouvé → l'appelant NE PUBLIE PAS (jamais un Reel normal à la place d'un essai). Ne touche jamais Share.
+ *  Écrit d'après l'écran Android connu (ligne « Trial » → fenêtre d'info « Close ») : pas encore testé en vrai sur iPhone. */
+export async function enableTrialByVision(key: string, deviceId: string, hooks?: VisionHooks): Promise<boolean> {
+  hooks?.log?.('🧪 Reel d’essai : interrupteur « Trial »…')
+  const tap = (x: number, y: number) => sendAction(key, deviceId, { type: 'tap', x: Math.round(x), y: Math.round(y) })
+  type Scr = NonNullable<Awaited<ReturnType<typeof readScreenWords>>>
+  // feuille d'info ouverte par l'interrupteur (« Close » / « Got it » / « OK ») : fermée, jamais « Share »
+  const closeInfo = async (scr: Scr): Promise<boolean> => {
+    const c = scr.words.find(o => /^(close|ok|done)[.!]?$/i.test(o.text) && o.cy > scr.H * 0.45)
+      ?? scr.words.find(o => /^got$/i.test(o.text) && o.cy > scr.H * 0.45 && scr.words.some(i => /^it[.!]?$/i.test(i.text) && Math.abs(i.cy - o.cy) < 14))
+    if (!c || trialRow(scr.words, scr.W, scr.H)) return false
+    hooks?.log?.(`   fenêtre d’info du Reel d’essai → « ${c.text} »`)
+    await tap(c.cx, c.cy); await sleep(1600)
+    return true
+  }
+  // 1. trouver la ligne (page de partage défilée vers le bas, puis vers le haut)
+  const find = async (): Promise<{ scr: Scr; row: { x: number; y: number } } | null> => {
+    let closes = 0
+    for (let k = 0; k < 6; k++) {
+      if (hooks?.shouldStop?.()) return null
+      const scr = await readScreenWords(key, deviceId)
+      if (!scr) { await sleep(1000); continue }
+      const row = trialRow(scr.words, scr.W, scr.H)
+      if (row) return { scr, row }
+      const pv = mediaPreviewDone(scr.words, scr.W, scr.H)
+      if (pv && closes < 3) { closes++; await tap(pv.x, pv.y); await sleep(1500); k--; continue }
+      if (await captionEditorShown(scr) && closes < 3) { closes++; await tapCaptionCheck(key, deviceId, scr.W, scr.H, scr.shot); await sleep(1600); k--; continue }
+      if (await closeInfo(scr) && closes < 3) { closes++; k--; continue }
+      const down = k < 3
+      await sendAction(key, deviceId, { type: 'swipe', x1: Math.round(scr.W / 2), y1: Math.round((down ? 0.74 : 0.42) * scr.H), x2: Math.round(scr.W / 2), y2: Math.round((down ? 0.42 : 0.74) * scr.H), duration_ms: 500 })
+      await sleep(1200)
+    }
+    return null
+  }
+  let cur = await find()
+  if (!cur) { hooks?.log?.('⛔ Reel d’essai indisponible sur ce compte (interrupteur « Trial » introuvable : compte professionnel requis) → rien n’est publié'); return false }
+  // 2. allumer, en PROUVANT que c'est bien l'interrupteur : on doit le voir passer d'éteint à allumé (3 taps au plus)
+  const litNow = (c: { scr: Scr; row: { x: number; y: number } }) => trialToggleLit(c.scr.shot, c.scr.W, c.scr.H, c.row.y)
+  // couleur non lue (interrupteur d'un autre style) : l'IA regarde la capture et tranche — « done » = allumé
+  const judge = async (c: { scr: Scr }): Promise<boolean> => {
+    if (!hasVisionBrain()) return false
+    const act = await askBrain(c.scr.shot, c.scr.words, c.scr.W, c.scr.H, 'Do NOT tap anything. Look at the switch on the right of the "Trial" row of this Instagram share page. Answer done ONLY if that switch is clearly ON (knob on the right side, coloured track). If it is OFF, missing or you are not sure, answer stop.').catch(() => null)
+    if (act?.kind === 'done') { hooks?.log?.(`   ✓ « Trial » allumé (confirmé par ${visionBrainName()})`); return true }
+    return false
+  }
+  const press = async (why: string): Promise<boolean> => {
+    hooks?.log?.(why)
+    await tap(cur!.row.x, cur!.row.y); await sleep(1800)
+    const next = await find()
+    if (next) cur = next
+    return !!next
+  }
+  let colourOk = true
+  if (await litNow(cur)) {
+    // déjà allumé à l'arrivée : on l'éteint d'abord (une décoration colorée ne s'éteint pas), puis on le rallume
+    if (!await press('   « Trial » semble déjà allumé → éteint puis rallumé pour le prouver')) return false
+    if (await litNow(cur)) colourOk = false   // la couleur ne suit pas l'interrupteur : seule l'IA peut trancher
+  }
+  if (colourOk) {
+    if (!await press('   tap sur l’interrupteur « Trial »')) return false
+    if (await litNow(cur)) { hooks?.log?.('   ✓ « Trial » allumé (vérifié à l’écran)'); return true }
+    if (await judge(cur)) return true
+  } else {
+    if (await judge(cur)) return true
+    if (await press('   tap sur l’interrupteur « Trial »') && await judge(cur)) return true
+  }
+  hooks?.log?.('⛔ interrupteur « Trial » non confirmé allumé → rien n’est publié (jamais un Reel normal à la place d’un essai)')
+  return false
 }
 
 /** Lien CTA SANS « https:// » : c'est ce qui est enregistré, affiché et tapé dans le sticker (demande du propriétaire,
