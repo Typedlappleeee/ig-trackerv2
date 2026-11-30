@@ -5,6 +5,8 @@ import { supabase } from './supabase'
 
 const FN_URL = 'https://fvmkmkspfksscgqyvysl.supabase.co/functions/v1/run-scheduled-posts'
 
+/** Un des derniers Reels du compte. `thumb` (lien Instagram, valable quelques jours) seulement pour les plus vus. */
+export interface RecentReel { at: number; views: number; code?: string; likes?: number; comments?: number; thumb?: string }
 export interface IgStat {
   username: string
   missing?: boolean                 // compte introuvable (supprimé / suspendu / renommé)
@@ -18,7 +20,7 @@ export interface IgStat {
   story?: boolean                   // Story en ligne
   storyLink?: boolean               // … avec un sticker lien (CTA)
   private?: boolean                 // compte passé en privé
-  recent?: { at: number; views: number }[]   // 12 derniers Reels (date, vues) → santé du compte
+  recent?: RecentReel[]             // 12 derniers Reels (date, vues, code ; miniature des plus vus) → santé du compte, vue « Reels »
   at: string                        // date de la lecture
 }
 
@@ -47,7 +49,14 @@ export const STATS_TTL = 24 * 3600_000
 /** Raison du dernier échec de lecture (affichée sous le bouton « Relire les stats »), null si tout va bien. */
 export let lastStatsError: string | null = null
 
-/** Réponse brute du relais → stat compacte (sans miniatures, pour rester légère dans les réglages d'équipe). Pure. */
+/** Un Reel récent, nettoyé : code Instagram, compteurs, et miniature seulement si c'est un lien https d'Instagram. Pure. */
+function compactReel(v: Record<string, unknown>): RecentReel {
+  const code = typeof v.code === 'string' && /^[\w-]{5,40}$/.test(v.code) ? v.code : undefined
+  const th = typeof v.thumb === 'string' && v.thumb.length < 1200 && /^https:\/\/[a-z0-9.-]+\.(cdninstagram\.com|fbcdn\.net)\//i.test(v.thumb) ? v.thumb : undefined
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : undefined)
+  return { at: Number(v.at) || 0, views: Number(v.views) || 0, ...(code ? { code } : {}), ...(n(v.likes) != null ? { likes: n(v.likes) } : {}), ...(n(v.comments) != null ? { comments: n(v.comments) } : {}), ...(code && th ? { thumb: th } : {}) }
+}
+/** Réponse brute du relais → stat compacte (miniatures des seuls Reels les plus vus, pour rester légère). Pure. */
 export function compactStat(raw: unknown): IgStat | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
@@ -62,7 +71,7 @@ export function compactStat(raw: unknown): IgStat | null {
     username: u, followers: n(r.followers), following: n(r.following), media: n(r.media),
     reels24: Number(r.reels24) || 0, views24: Number(r.views24) || 0, viral48: viral.slice(0, 3), top: top?.code ? top : null,
     story: !!r.story, storyLink: !!r.storyLink, private: !!r.private,
-    recent: Array.isArray(r.recent) ? (r.recent as Record<string, unknown>[]).map(v => ({ at: Number(v.at) || 0, views: Number(v.views) || 0 })).filter(v => v.at).slice(0, 12) : undefined,
+    recent: Array.isArray(r.recent) ? (r.recent as Record<string, unknown>[]).map(compactReel).filter(v => v.at).slice(0, 12) : undefined,
     at: String(r.at ?? new Date().toISOString()),
   }
 }

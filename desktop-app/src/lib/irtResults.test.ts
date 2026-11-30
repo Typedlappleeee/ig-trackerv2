@@ -32,6 +32,7 @@ describe('compteurs du jour et grands nombres', () => {
     expect(shortNum(999_700)).toBe('1M')
     expect(shortNum(137_400)).toBe('137k')
     expect(shortNum(12_340)).toBe('12.3k')
+    expect(shortNum(84_000)).toBe('84k')
     expect(shortNum(null)).toBe('—')
   })
 })

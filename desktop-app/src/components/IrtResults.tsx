@@ -5,6 +5,7 @@ import { aggregateResults, loadIrtResults, startOfToday, shortNum, IRT_ACTIONS, 
 import { ago } from '@/lib/irtAccounts'
 import { lastStatsError, accountHealth, HEALTH_LABEL, liveViral, type IgStat } from '@/lib/irtStats'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
+import IrtReelsBoard from '@/components/IrtReelsBoard'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
 const EDGE = 'rgba(255,255,255,0.07)', FIELD_BG = '#161618', FIELD_EDGE = 'rgba(255,255,255,0.09)'
@@ -56,7 +57,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
 }) {
   const [statsBusy, setStatsBusy] = useState(false)
   const [statsErr, setStatsErr] = useState<string | null>(null)
-  const [view, setView] = useState<'stats' | 'auto'>(() => lsGet('sf-irt-res-view', 'stats'))
+  const [view, setView] = useState<'stats' | 'reels' | 'auto'>(() => lsGet('sf-irt-res-view', 'stats'))
   const [period, setPeriod] = useState(() => { try { return localStorage.getItem('sf-irt-res-period') ?? '7' } catch { return '7' } })
   const [phone, setPhone] = useState('')
   const [mkt, setMkt] = useState<Market | ''>(() => lsGet<Market | ''>('sf-irt-res-mkt', ''))
@@ -80,7 +81,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   const tot = (k: IrtAction) => rows.reduce((n, a) => n + a.by[k].ok, 0)
   const totErr = (k: IrtAction) => rows.reduce((n, a) => n + a.by[k].err, 0)
   const setP = (k: string) => { setPeriod(k); try { localStorage.setItem('sf-irt-res-period', k) } catch { /* noop */ } }
-  const setV = (v: 'stats' | 'auto') => { setView(v); lsSet('sf-irt-res-view', v) }
+  const setV = (v: 'stats' | 'reels' | 'auto') => { setView(v); lsSet('sf-irt-res-view', v) }
 
   const cell = (s: ActionStat) => {
     if (!s.ok && !s.err) return <span style={{ color: DIM }}>—</span>
@@ -99,6 +100,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
           <button onClick={() => setV('stats')} style={seg(view === 'stats')}>Stats Instagram</button>
+          <button onClick={() => setV('reels')} style={seg(view === 'reels')}>🏆 Reels</button>
           <button onClick={() => setV('auto')} style={seg(view === 'auto')}>Automatisations</button>
         </div>
         <select value={phone} onChange={e => setPhone(e.target.value)} style={{ ...FIELD, cursor: 'pointer' }}>
@@ -118,6 +120,10 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
         {view === 'auto' && <button onClick={() => setTick(n => n + 1)} style={{ ...FIELD, cursor: 'pointer' }}>↻ Actualiser</button>}
       </div>
 
+      {view === 'reels' && (
+        <IrtReelsBoard loading={loading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} busy={statsBusy} error={statsErr}
+          onRefresh={onRefreshStats ? async () => { setStatsBusy(true); setStatsErr(null); try { await onRefreshStats(); setStatsErr(lastStatsError) } finally { setStatsBusy(false) } } : undefined} />
+      )}
       {view === 'stats' && (
         <IgStatsTable loading={loading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))}
           ctaDone={new Set(aggregateResults(entries ?? [], startOfToday()).filter(a => a.by.story.ok > 0).map(a => `${a.device}::${a.name.toLowerCase()}`))}

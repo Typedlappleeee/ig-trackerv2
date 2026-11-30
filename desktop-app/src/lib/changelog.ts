@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30l',
+    date: '2026-11-30',
+    title: { fr: 'Résultats : vue « 🏆 Reels » avec miniatures, winners et rapport par marché', en: 'Results: “🏆 Reels” view with thumbnails, winners and report by market' },
+    items: {
+      fr: ['iRemoTech › Résultats › « 🏆 Reels » : tous les Reels publiés ces 24 h, 48 h, 72 h ou 7 jours, avec leur miniature, classés par vues. Un clic ouvre le Reel sur Instagram.', 'Paliers winner en couleur : 10k+ (bleu), 50k+ (rose), 🏆 100k+ (or). Clique un palier pour ne voir que ses Reels.', 'Rapport par marché : chiffres, winners, bonnes nouvelles (compte avec un Reel à plus de 10 000 vues) et mauvaises nouvelles (compte introuvable, passé en privé, sans Reel publié, portée faible). Bouton « Copier le rapport » pour l’envoyer aux VA.', 'Clique « ↻ Relire les stats » une fois pour faire apparaître les Reels et leurs miniatures (ou attends le scan de demain matin).'],
+      en: ['iRemoTech › Results › “🏆 Reels”: every Reel posted in the last 24 h, 48 h, 72 h or 7 days, with its thumbnail, sorted by views. One click opens the Reel on Instagram.', 'Winner tiers in colour: 10k+ (blue), 50k+ (pink), 🏆 100k+ (gold). Click a tier to see only its Reels.', 'Report by market: numbers, winners, good news (account with a Reel above 10,000 views) and bad news (account not found, switched to private, no Reel posted, low reach). “Copy the report” button to send it to the VAs.', 'Click “↻ Re-read stats” once to bring up the Reels and their thumbnails (or wait for tomorrow morning’s scan).'],
+    },
+  },
+  {
     id: '2026-11-30k',
     date: '2026-11-30',
     title: { fr: 'Serveur : scan quotidien des comptes + stats (6 h 30)', en: 'Server: daily account scan + stats (6:30 am)' },

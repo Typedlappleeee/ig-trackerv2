@@ -152,7 +152,9 @@ export default async (req, res) => {
           const pk = String(x.pk ?? x.id ?? '')
           const [clips, stories] = await Promise.all([pk ? hget('/v1/user/clips/chunk', { user_id: pk }) : null, pk ? hget('/v1/user/stories', { user_id: pk }) : null])
           const items = Array.isArray(clips) ? (Array.isArray(clips[0]) ? clips[0] : clips.filter(i => i && typeof i === 'object' && !Array.isArray(i))) : Array.isArray(clips?.items) ? clips.items : []
-          const reels = items.map(m => ({ code: String(m.code ?? ''), at: ts(m.taken_at ?? m.taken_at_ts), views: num(m.play_count, m.view_count, m.ig_play_count) ?? 0, thumb: m.thumbnail_url ?? m?.image_versions2?.candidates?.[0]?.url ?? null })).filter(r => r.code && r.at)
+          const reels = items.map(m => ({ code: String(m.code ?? ''), at: ts(m.taken_at ?? m.taken_at_ts), views: num(m.play_count, m.view_count, m.ig_play_count) ?? 0, likes: num(m.like_count), comments: num(m.comment_count), thumb: m.thumbnail_url ?? m?.image_versions2?.candidates?.[0]?.url ?? null })).filter(r => r.code && r.at)
+          // miniatures gardées seulement pour les 6 Reels les plus vus de la semaine (≥ 1 000 vues) : la stat reste légère
+          const withThumb = new Set(reels.filter(r => r.thumb && r.views >= 1000 && now - r.at <= 7 * 864e5).sort((a, b) => b.views - a.views).slice(0, 6).map(r => r.code))
           const d24 = reels.filter(r => now - r.at <= 24 * 3600_000), d48 = reels.filter(r => now - r.at <= 48 * 3600_000)
           const st = Array.isArray(stories) ? stories : Array.isArray(stories?.items) ? stories.items : []
           // sticker lien = stickers[].story_link.url (vu en vrai le 27/11/2026 : type « gif », lien dans story_link)
@@ -163,7 +165,7 @@ export default async (req, res) => {
             viral48: d48.filter(r => r.views >= 5000).sort((a, b) => b.views - a.views).slice(0, 3),
             topReel: reels.slice().sort((a, b) => b.views - a.views)[0] ?? null,
             story: st.length > 0, storyLink: hasLink, storyAt: st.length ? Math.max(...st.map(s => ts(s.taken_at))) : null,
-            private: !!x.is_private, recent: reels.slice().sort((p, q) => q.at - p.at).slice(0, 12).map(r => ({ at: r.at, views: r.views })),
+            private: !!x.is_private, recent: reels.slice().sort((p, q) => q.at - p.at).slice(0, 12).map(r => ({ at: r.at, views: r.views, code: r.code, ...(r.likes != null ? { likes: r.likes } : {}), ...(r.comments != null ? { comments: r.comments } : {}), ...(withThumb.has(r.code) ? { thumb: String(r.thumb) } : {}) })),
             at: new Date().toISOString(),
           }
         } catch { stats[u] = null }
