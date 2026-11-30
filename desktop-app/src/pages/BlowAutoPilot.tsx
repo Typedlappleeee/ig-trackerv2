@@ -7,6 +7,7 @@
 //   • Compte     : création de compte IG (pays UK/USA + numéro/SMS 5sim)
 // La sélection téléphones/containers est PARTAGÉE entre les onglets.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { CSSProperties, ReactNode } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
@@ -70,6 +71,10 @@ const btn: CSSProperties = { height: 32, padding: '0 12px', borderRadius: 8, cur
 const gold: CSSProperties = { ...btn, background: '#EDEDEF', color: '#0A0A0B', border: '1px solid #EDEDEF' }
 const inp: CSSProperties = { height: 32, padding: '0 10px', borderRadius: 8, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13, outline: 'none', boxSizing: 'border-box' }
 // mini-étiquette d'état dans une pastille de compte (NEW, SETUP, CTA, REEL ×2…)
+// NEW « moins de 24 h » = vert PLEIN avec un point (vraiment tout récent) ; NEW « moins de 3 jours » = bleu en simple
+// contour : les deux niveaux se distinguent d'un coup d'œil (demande du propriétaire, 30/11/2026)
+const NEW_1D: CSSProperties = { color: '#04220F', background: '#4ADE80', boxShadow: '0 0 0 2px rgba(74,222,128,0.25)' }
+const NEW_3D: CSSProperties = { color: '#93C5FD', background: 'transparent', boxShadow: 'inset 0 0 0 1px rgba(96,165,250,0.7)' }
 const TAG: CSSProperties = { display: 'inline-flex', alignItems: 'center', height: 16, padding: '0 5px', borderRadius: 4, fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', whiteSpace: 'nowrap' }
 const lbl: CSSProperties = { fontSize: 12, fontWeight: 500, color: MUTED }
 const seg: CSSProperties = { display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10, background: '#111113', border: `1px solid ${EDGE}` }
@@ -364,21 +369,15 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const setLaunchMode = (m: typeof launchMode) => { setServerMode(m !== 'pc'); setRepeatOn(m === 'repeat'); setLaterOn(m === 'later') }
   const serverToggle = SERVER_MODE_VISIBLE && serverN !== null
     ? <div style={{ marginBottom: 12 }}>
-        <div style={{ fontSize: 12, fontWeight: 600, color: MUTED, margin: '0 0 7px' }}>Quand et où ?</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
-          {([['pc', '💻', 'Maintenant, sur ce PC', 'ScaleFlow doit rester ouvert'], ['now', '☁', 'Maintenant, sur le serveur', 'Tu peux fermer ScaleFlow'], ['later', '⏰', 'Plus tard', 'À la date et l’heure de ton choix'], ['repeat', '🔁', 'Tous les jours', 'Une routine qui se répète toute seule']] as [typeof launchMode, string, string, string][]).map(([k, icon, title, sub]) => {
-            const on = launchMode === k
-            return (
-              <div key={k} role="button" className="pol-row" onClick={() => setLaunchMode(k)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 11, cursor: 'pointer', border: `1px solid ${on ? 'rgba(233,196,106,0.55)' : EDGE}`, background: on ? 'rgba(233,196,106,0.08)' : 'rgba(255,255,255,0.015)' }}>
-                <span aria-hidden="true" style={{ flex: 'none', width: 16, height: 16, borderRadius: 99, border: `2px solid ${on ? GOLD : 'rgba(255,255,255,0.25)'}`, display: 'grid', placeItems: 'center' }}>{on && <span style={{ width: 7, height: 7, borderRadius: 99, background: GOLD }} />}</span>
-                <span style={{ minWidth: 0 }}>
-                  <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: on ? INK : '#D4D4D8' }}>{icon} {title}</span>
-                  <span style={{ display: 'block', fontSize: 11.5, color: MUTED, marginTop: 1 }}>{sub}</span>
-                </span>
-              </div>
-            )
-          })}
-        </div>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12.5, fontWeight: 600, color: MUTED }}>Quand et où ?
+          <select value={launchMode} onChange={e => setLaunchMode(e.target.value as typeof launchMode)} style={{ ...inp, height: 34, minWidth: 260, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: launchMode === 'pc' ? INK : GOLD, borderColor: launchMode === 'pc' ? FIELD_EDGE : 'rgba(233,196,106,0.5)' }}>
+            <option value="pc" style={{ background: FIELD_BG, color: INK }}>💻 Maintenant, sur ce PC</option>
+            <option value="now" style={{ background: FIELD_BG, color: INK }}>☁ Maintenant, sur le serveur</option>
+            <option value="later" style={{ background: FIELD_BG, color: INK }}>⏰ Plus tard, sur le serveur</option>
+            <option value="repeat" style={{ background: FIELD_BG, color: INK }}>🔁 Tous les jours (routine)</option>
+          </select>
+          <span style={{ fontWeight: 400, color: DIM }}>{launchMode === 'pc' ? 'ScaleFlow doit rester ouvert' : launchMode === 'now' ? 'tu peux fermer ScaleFlow' : launchMode === 'later' ? 'à la date et l’heure de ton choix' : 'se répète toute seule'}</span>
+        </label>
         {launchMode !== 'pc' && !serverN && <div style={{ marginTop: 8, fontSize: 12, color: '#FCD34D' }}>Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.</div>}
         {launchMode === 'later' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8, padding: '10px 13px', borderRadius: 10, border: `1px solid ${serverAtDate ? 'rgba(196,181,253,0.4)' : EDGE}`, background: 'rgba(255,255,255,0.015)' }}>
@@ -430,7 +429,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [acctCountry, setAcctCountry] = useState<'uk' | 'usa'>('usa')
   // création « tout auto » : détecter les containers des iPhones choisis puis remplir ceux sans compte
   const [autoDetect, setAutoDetect] = useState(() => { try { return localStorage.getItem('sf-irt-auto-detect') !== '0' } catch { return true } })
-  const [detecting, setDetecting] = useState<string | null>(null)
+  // iPhones en cours de détection : PLUSIEURS à la fois (demande du propriétaire, 30/11/2026 — avant, un seul iPhone à la
+  // fois et tous les autres boutons « Détecter » étaient grisés)
+  const [detecting, setDetecting] = useState<Set<string>>(new Set())
+  const detectN = useRef(0)
   // essais max par container avant de passer au suivant (le numéro d'un essai raté est annulé → remboursé)
   const [acctTries, setAcctTries] = useState(() => { try { return Math.max(1, Math.min(10, Number(localStorage.getItem('sf-irt-acct-tries')) || 3)) } catch { return 3 } })
   // Boucle (iPhones JB) : dans un container, compte créé → déconnexion → nouveau compte, avec garde-fous
@@ -505,7 +507,6 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     return () => clearTimeout(t)
   }, [capMode, conns.groq, claudeOn])
   const [showEmptyPhones, setShowEmptyPhones] = useState(false)
-  const [showFilters, setShowFilters] = useState(() => { try { return localStorage.getItem('sf-irt-show-filters') === '1' } catch { return false } })
   const [importText, setImportText] = useState('')
   const [showLog, setShowLog] = useState(false)   // journal détaillé déplié
   const [keyOpen, setKeyOpen] = useState(false)   // formulaire de la clé iRemoTech
@@ -763,14 +764,22 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     return list
   }
   const detectOne = async (dev: string) => {
-    if (running || detecting) return
+    if (running || detecting.has(dev)) return
     const name = (() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })()
-    setDetecting(dev); setLogs([])
+    if (detectN.current++ === 0) setLogs([])   // journal remis à zéro seulement quand aucune autre détection ne tourne
+    setDetecting(s => new Set(s).add(dev))
+    try {
     const list = await detectConts(dev, m => push(`[${name}] ${m}`)).catch(e => { push(`[${name}] ⚠ ${e instanceof Error ? e.message : String(e)}`); return null })
     if (!list) push(`[${name}] ✗ ni containers ni comptes détectés`)
     // iPhone normal : iRemoTech relit aussi les comptes, pour que sa liste (qui fait foi) soit à jour tout de suite
     else if (irt.key && phoneKind(list) === 'normal' && !team.jb.includes(dev)) { const key = irt.key; void queueAccountScan(() => scanAccountsAndWait(key, dev), dev).then(r => { if (r.job) { const job = r.job; setIrtJobs(m => ({ ...m, [dev]: [job, ...(m[dev] ?? []).filter(x => x.job_id !== job.job_id)] })) } }).catch(() => null) }
-    setDetecting(null)
+    else push(`[${name}] ✓ ${list.length} ${phoneKind(list) === 'normal' ? 'compte(s)' : 'container(s)'} détecté(s)`)
+    } finally { detectN.current--; setDetecting(s => { const n = new Set(s); n.delete(dev); return n }) }
+  }
+  // Plusieurs iPhones d'un coup : 4 en même temps (chaque détection lit l'écran de son iPhone ; plus, la lecture ralentit)
+  const detectMany = async (ids: string[]) => {
+    const queue = ids.filter(id => !detecting.has(id))
+    await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => { for (;;) { const id = queue.shift(); if (!id) return; await detectOne(id) } }))
   }
   // Ouvre chaque container et lit ce qu'il contient VRAIMENT (vide / @compte / bloqué) : la liste « Comptes créés »
   // ne dit que ce que ScaleFlow a créé (un compte peut avoir été déconnecté ou ajouté à la main).
@@ -790,7 +799,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     return out
   }
   const checkPhones = async () => {
-    if (running || detecting || checking) return
+    if (running || detecting.size || checking) return
     const devs = [...sel].filter(d => kindOf(d) !== 'normal' && (conts[d] ?? []).length)
     if (!devs.length) { setLogs(['⚠ Choisis au moins un iPhone jailbreaké dont les containers sont détectés.']); return }
     setChecking(true); setLogs([])
@@ -1647,18 +1656,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         <button style={{ ...btn, height: 28, fontSize: 12 }} disabled={!devices.length} onClick={() => { const on = devices.filter(isDeviceOn).map(d => d.public_id); setSel(new Set(on)); setSelConts(sc => { const n = { ...sc }; for (const id of on) n[id] = new Set(conts[id] ?? []); return n }) }}>Tous les iPhones en ligne</button>
         {sel.size > 0 && <button style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => { setSel(new Set()); setSelConts({}) }}>Effacer</button>}
       </span>}>
-      {keyOpen && <div style={{ marginBottom: 12, padding: 12, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}><IrtKeyForm orgId={currentOrg?.id ?? null} userId={user.id} current={irt.key} onSaved={() => { setKeyOpen(false); irt.reload() }} onCancel={() => setKeyOpen(false)} /></div>}
+      {keyOpen && <div style={{ marginBottom: 12, padding: 12, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
+        <div style={{ fontSize: 12, color: MUTED, lineHeight: 1.5, marginBottom: 10 }}>{devices.length} iPhone(s) sur la clé <span data-no-tr style={{ fontFamily: MONO }}>…{(irt.key ?? '').slice(-4)}</span>. La liste est actualisée toutes les 15 s. Si un iPhone manque, vérifie qu’il est rattaché à cette clé dans le tableau de bord iRemoTech (API Access), ou mets une clé plus récente.</div>
+        <IrtKeyForm orgId={currentOrg?.id ?? null} userId={user.id} current={irt.key} onSaved={() => { setKeyOpen(false); irt.reload() }} onCancel={() => setKeyOpen(false)} /></div>}
       {devices.length === 0 && !loading && <div style={{ fontSize: 13, color: MUTED }}>Aucun iPhone trouvé sur ta clé iRemoTech.</div>}
-      <details style={{ marginBottom: 10, fontSize: 12, color: DIM }}>
-        <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span>{devices.length} iPhone{devices.length > 1 ? 's' : ''} · clé <span data-no-tr style={{ fontFamily: MONO }}>…{(irt.key ?? '').slice(-4)}</span></span>
-          <span style={{ color: MUTED, textDecoration: 'underline dotted' }}>ⓘ un iPhone manque ?</span>
-        </summary>
-        <div style={{ marginTop: 6, padding: '9px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.025)', border: `1px solid ${EDGE}`, lineHeight: 1.5 }}>
-          La liste est actualisée toutes les 15 s. Si un iPhone manque, vérifie qu’il est rattaché à cette clé dans le tableau de bord iRemoTech (API Access), ou mets une clé plus récente.
-          <div style={{ marginTop: 8 }}><button style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => setKeyOpen(o => !o)}>⚙ Changer la clé iRemoTech</button></div>
-        </div>
-      </details>
       {syncOff && devices.length > 0 && (
         <div style={{ marginBottom: 10, fontSize: 12, color: '#FBBF24', lineHeight: 1.5 }}>
           ⚠ Containers enregistrés sur ce navigateur seulement : colle le SQL <code>20261028_irt_containers.sql</code> dans Supabase pour les partager en temps réel.
@@ -1676,7 +1677,6 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         const filled = base.filter(d => (conts[d.public_id] ?? []).length > 0 && hit(d))
         const emptyN = base.filter(d => !(conts[d.public_id] ?? []).length).length
         const list = [...filled, ...(showEmptyPhones || opts?.manage ? base.filter(d => !(conts[d.public_id] ?? []).length && hit(d)) : [])].sort(byGroup)
-        const chip = (on: boolean): CSSProperties => ({ ...btn, height: 28, fontSize: 12, padding: '0 10px', background: on ? 'rgba(233,196,106,0.14)' : FIELD_BG, color: on ? GOLD : '#A1A1AA', border: `1px solid ${on ? 'rgba(233,196,106,0.45)' : FIELD_EDGE}` })
         const pickAll = (ids: string[]) => { setSel(new Set(ids)); setSelConts(sc => { const n = { ...sc }; for (const id of ids) n[id] = new Set(conts[id] ?? []); return n }) }
         // « Cocher d'un clic » : les comptes d'un segment du suivi (sans Reel aujourd'hui, sans Story CTA, inactifs, winners),
         // parmi les iPhones affichés — même calcul que Résultats › Comptes (lib/irtCrm.ts)
@@ -1690,81 +1690,96 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           for (const r of quickRows) if (inSegment(r, k)) (by[r.device] ??= new Set()).add(r.name)
           setSel(new Set(Object.keys(by))); setSelConts(by)
         }
+        // Âge des comptes : ajoutés il y a < 1 j / < 3 j / < 7 j, ou plus anciens (les plus sûrs pour poster)
+        const ageAccs = opts?.manage ? [] : filled.flatMap(d => (conts[d.public_id] ?? []).map(c => ({ id: d.public_id, c, t: ageOf(d.public_id, c) })))
+        const AGES: { k: string; label: string; f: (t: AgeTier | null) => boolean }[] = [
+          { k: 'old', label: 'Comptes de plus de 7 jours', f: t => !t }, { k: '7d', label: 'Comptes de moins de 7 jours', f: t => !!t },
+          { k: '3d', label: 'Nouveaux, moins de 3 jours', f: t => t === '1d' || t === '3d' }, { k: '1d', label: 'Nouveaux, moins de 24 h', f: t => t === '1d' },
+        ]
+        const onlineIds = list.filter(isDeviceOn).map(d => d.public_id)
+        const doCheck = (v: string) => {
+          if (v === 'all') pickAll(onlineIds)
+          else if (v === 'none') { setSel(new Set()); setSelConts({}) }
+          else if (v.startsWith('seg:')) pickSeg(v.slice(4) as SegKey)
+          else if (v.startsWith('age:')) {
+            const g = AGES.find(x => x.k === v.slice(4)); if (!g) return
+            const by: Record<string, Set<string>> = {}
+            for (const x of ageAccs) if (g.f(x.t)) (by[x.id] ??= new Set()).add(x.c)
+            setSel(new Set(Object.keys(by))); setSelConts(by)
+          }
+        }
+        // comptes cochés : badge NEW retiré (« déjà là avant », réglage partagé de l'équipe) ou remis
+        const checkedKeys = [...sel].flatMap(d => [...(selConts[d] ?? [])].filter(c => c.startsWith('@')).map(c => `${d}::${c.toLowerCase()}`))
+        const toOld = checkedKeys.filter(k => !team.oldAccs.includes(k)), toNew = checkedKeys.filter(k => team.oldAccs.includes(k))
+        const detIds = (opts?.manage ? list : list.filter(d => sel.has(d.public_id))).filter(isDeviceOn).map(d => d.public_id)
+        const detBusy = detIds.filter(id => detecting.has(id)).length
+        const doMore = (v: string) => {
+          if (v === 'key') setKeyOpen(o => !o)
+          else if (v === 'dense') setChipDense(x => { try { localStorage.setItem('sf-irt-chip-dense', x ? '0' : '1') } catch { /* noop */ } return !x })
+          else if (v === 'empty') setShowEmptyPhones(x => !x)
+          else if (v === 'detect') void detectMany(detIds)
+          else if (v === 'old') editTeam(t => { t.oldAccs = [...new Set([...t.oldAccs, ...toOld])] })
+          else if (v === 'new') editTeam(t => { t.oldAccs = t.oldAccs.filter(k => !toNew.includes(k)) })
+          else if (v === 'delgroup') void confirmDialog({ title: `Supprimer le groupe « ${grpFilter} » ?`, text: 'Les iPhones du groupe passent « Sans groupe » (rien d’autre n’est touché).', confirmLabel: 'Supprimer', danger: true }).then(ok => { if (ok) { deleteGroup(grpFilter); setGrpFilter('') } })
+          else if (v.startsWith('grp:')) { const g = v.slice(4), ids = [...sel]; editTeam(t => { for (const d of ids) { if (g === '∅') delete t.groups[d]; else t.groups[d] = g } }); toast(`${ids.length} iPhone(s) → ${g === '∅' ? 'sans groupe' : g}`, 'ok') }
+        }
+        const MENU: CSSProperties = { ...inp, height: 32, fontSize: 12.5, cursor: 'pointer', maxWidth: 210, flex: '0 1 auto' }
+        const MENU_ON: CSSProperties = { color: GOLD, borderColor: 'rgba(233,196,106,0.45)', background: 'rgba(233,196,106,0.1)' }
+        const OPT: CSSProperties = { background: FIELD_BG, color: INK }
         return (<>
+          {/* UNE ligne : recherche + menus déroulants (demande du propriétaire, 30/11/2026 : « trop de détails » — avant, quatre
+              rangées de boutons : filtres, âge des comptes, groupes, marchés) */}
           <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input value={pickQ} onChange={e => setPickQ(e.target.value)} placeholder="Rechercher un iPhone ou un compte…" style={{ ...inp, flex: '1 1 220px', minWidth: 0 }} />
-            {!opts?.manage && <button style={{ ...btn, height: 32, fontSize: 12, ...(showFilters || grpFilter || mktFilter ? { color: GOLD, borderColor: 'rgba(233,196,106,0.45)', background: 'rgba(233,196,106,0.1)' } : {}) }} onClick={() => setShowFilters(v => { try { localStorage.setItem('sf-irt-show-filters', v ? '0' : '1') } catch { /* noop */ } return !v })}>{`Filtres${grpFilter || mktFilter ? ' (actifs)' : ''} ${showFilters ? '▴' : '▾'}`}</button>}
-            {!opts?.manage && <button style={{ ...btn, height: 32, fontSize: 12, ...(chipDense ? {} : { color: GOLD, borderColor: 'rgba(233,196,106,0.45)', background: 'rgba(233,196,106,0.1)' }) }} title="Affiche sur chaque compte son âge et ce qui a été publié aujourd’hui, en toutes lettres" onClick={() => setChipDense(v => { try { localStorage.setItem('sf-irt-chip-dense', v ? '0' : '1') } catch { /* noop */ } return !v })}>{chipDense ? 'Détails' : 'Détails ✓'}</button>}
-            {!opts?.manage && emptyN > 0 && <button style={{ ...btn, height: 32, fontSize: 12 }} onClick={() => setShowEmptyPhones(v => !v)}>{showEmptyPhones ? 'Masquer' : 'Afficher'} les iPhones pas encore détectés ({emptyN})</button>}
-          </div>
-          {quickRows.length > 0 && (
-            <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: DIM, marginRight: 2 }} title="Coche exactement les comptes de ce cas, parmi les iPhones affichés">Cocher d’un clic</span>
-              {(['noreel', 'nocta', 'idle', 'winner'] as SegKey[]).map(k => { const sg = SEGMENTS.find(x => x.k === k)!, n = quickRows.filter(r => inSegment(r, k)).length
-                return <button key={k} style={{ ...chip(false), display: 'inline-flex', alignItems: 'center', gap: 5, opacity: n ? 1 : 0.5 }} disabled={!n || running} title={sg.hint} onClick={() => pickSeg(k)}><span>{sg.icon}</span><span>{sg.label}</span><span style={{ color: DIM }}>· {n}</span></button> })}
-            </div>
-          )}
-          {!opts?.manage && showFilters && (() => {
-            // Âge des comptes : combien ont été ajoutés il y a < 1 j / < 3 j / < 7 j ; un clic coche exactement ceux-là
-            // (« + de 7 j » = comptes plus anciens, les plus sûrs pour poster)
-            const accs = filled.flatMap(d => (conts[d.public_id] ?? []).map(c => ({ id: d.public_id, c, t: ageOf(d.public_id, c) })))
-            if (!accs.length) return null
-            const groupsAge: { k: string; label: string; f: (t: AgeTier | null) => boolean }[] = [
-              { k: '1d', label: '< 1 j', f: t => t === '1d' }, { k: '3d', label: '🆕 NEW (< 3 j)', f: t => t === '1d' || t === '3d' },
-              { k: '7d', label: '< 7 j', f: t => !!t }, { k: 'old', label: '+ de 7 j', f: t => !t },
-            ]
-            const pick = (f: (t: AgeTier | null) => boolean) => {
-              const by: Record<string, Set<string>> = {}
-              for (const a of accs) if (f(a.t)) (by[a.id] ??= new Set()).add(a.c)
-              setSel(new Set(Object.keys(by))); setSelConts(sc => { const n = { ...sc }; for (const id of Object.keys(n)) n[id] = new Set(); return { ...n, ...by } })
-            }
-            return (
-              <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, color: DIM, marginRight: 2 }} title="Date de création du compte par ScaleFlow, ou de son apparition sur l’iPhone (lectures iRemoTech / ScaleFlow)">Âge des comptes</span>
-                {groupsAge.map(g => { const n = accs.filter(a => g.f(a.t)).length
-                  return <button key={g.k} style={chip(false)} disabled={!n || running} title="Cocher exactement ces comptes" onClick={() => pick(g.f)}>{`${g.label} · ${n}`}</button> })}
-                {(() => {
-                  // comptes cochés marqués « déjà là avant » → plus jamais « NEW » (réglage partagé de l'équipe)
-                  const ks = [...sel].flatMap(d => [...(selConts[d] ?? [])].filter(c => c.startsWith('@')).map(c => `${d}::${c.toLowerCase()}`)).filter(k => !team.oldAccs.includes(k))
-                  return <button style={{ ...chip(false), marginLeft: 6 }} disabled={!ks.length || running} title="Les comptes cochés étaient déjà sur l’iPhone : retirer leur badge NEW"
-                    onClick={() => editTeam(t => { t.oldAccs = [...new Set([...t.oldAccs, ...ks])] })}>{`Pas nouveaux (cochés) · ${ks.length}`}</button>
-                })()}
-                {(() => {
-                  // annuler : les comptes cochés marqués « ancien » retrouvent leur badge NEW
-                  const back = [...sel].flatMap(d => [...(selConts[d] ?? [])].filter(c => c.startsWith('@')).map(c => `${d}::${c.toLowerCase()}`)).filter(k => team.oldAccs.includes(k))
-                  return back.length > 0 && <button style={chip(false)} disabled={running} title="Les comptes cochés marqués « ancien » retrouvent leur badge NEW"
-                    onClick={() => editTeam(t => { t.oldAccs = t.oldAccs.filter(k => !back.includes(k)) })}>{`Remettre NEW (cochés) · ${back.length}`}</button>
-                })()}
-              </div>
-            )
-          })()}
-          {(opts?.manage || showFilters || !!grpFilter || !!mktFilter) && (
-          <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: 12, color: DIM, marginRight: 2 }}>Groupe</span>
-            <button style={chip(!grpFilter)} onClick={() => setGrpFilter('')}>Tous</button>
-            {groups.map(g => <button key={g} style={chip(grpFilter === g)} onClick={() => setGrpFilter(grpFilter === g ? '' : g)} data-no-tr>📁 {g} · {devices.filter(d => team.groups[d.public_id] === g).length}</button>)}
-            {groups.length > 0 && <button style={chip(grpFilter === '∅')} onClick={() => setGrpFilter(grpFilter === '∅' ? '' : '∅')}>Sans groupe</button>}
-            {newGroup === null
-              ? <button style={{ ...btn, height: 28, fontSize: 12, borderStyle: 'dashed' }} onClick={() => setNewGroup('')}>＋ Créer un groupe</button>
-              : <span style={{ display: 'inline-flex', gap: 4 }}>
-                  <input autoFocus value={newGroup} onChange={e => setNewGroup(e.target.value)} placeholder="Nom du groupe" onKeyDown={e => { if (e.key === 'Enter') submitNewGroup(newGroup); if (e.key === 'Escape') { pendingGroupPhone.current = null; setNewGroup(null) } }} style={{ ...inp, width: 150, height: 28, fontSize: 12 }} />
-                  <button style={{ ...btn, height: 28, fontSize: 12 }} disabled={!newGroup.trim()} onClick={() => submitNewGroup(newGroup)}>Créer</button>
-                  <button style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => { pendingGroupPhone.current = null; setNewGroup(null) }}>×</button>
-                </span>}
-            {opts?.manage && grpFilter && grpFilter !== '∅' && <button style={{ ...btn, height: 28, fontSize: 12, color: '#F87171' }} onClick={() => void confirmDialog({ title: `Supprimer le groupe « ${grpFilter} » ?`, text: 'Les iPhones du groupe passent « Sans groupe » (rien d’autre n’est touché).', confirmLabel: 'Supprimer', danger: true }).then(ok => { if (ok) { deleteGroup(grpFilter); setGrpFilter('') } })}>Supprimer ce groupe</button>}
-            <span style={{ fontSize: 12, color: DIM, margin: '0 2px 0 10px' }}>Marché</span>
-            <button style={chip(!mktFilter)} onClick={() => setMktFilter('')}>Tous</button>
-            {MARKETS.map(m => <button key={m.k} style={chip(mktFilter === m.k)} onClick={() => setMktFilter(mktFilter === m.k ? '' : m.k)}>{m.label}</button>)}
-            {sel.size > 0 && groups.length > 0 && (
-              <select value="" onChange={e => { const g = e.target.value; if (!g) return; const ids = [...sel]; editTeam(t => { for (const d of ids) { if (g === '∅') delete t.groups[d]; else t.groups[d] = g } }); toast(`${ids.length} iPhone(s) → ${g === '∅' ? 'sans groupe' : g}`, 'ok') }} style={{ ...inp, height: 28, fontSize: 12, cursor: 'pointer', marginLeft: 'auto' }}>
-                <option value="" style={{ background: FIELD_BG }}>{`Mettre les ${sel.size} iPhone(s) cochés dans…`}</option>
-                {groups.map(g => <option key={g} value={g} style={{ background: FIELD_BG }}>📁 {g}</option>)}
-                <option value="∅" style={{ background: FIELD_BG }}>Sans groupe</option>
+            <input value={pickQ} onChange={e => setPickQ(e.target.value)} placeholder="Rechercher un iPhone ou un compte…" style={{ ...inp, flex: '1 1 200px', minWidth: 0 }} />
+            <select value={grpFilter} title="Groupe d’iPhones" onChange={e => { if (e.target.value === '＋') setNewGroup(''); else setGrpFilter(e.target.value) }} style={{ ...MENU, ...(grpFilter ? MENU_ON : {}) }}>
+              <option value="" style={OPT}>Tous les groupes</option>
+              {groups.map(g => <option key={g} value={g} style={OPT} data-no-tr>{`📁 ${g} · ${devices.filter(d => team.groups[d.public_id] === g).length}`}</option>)}
+              {groups.length > 0 && <option value="∅" style={OPT}>Sans groupe</option>}
+              <option value="＋" style={OPT}>＋ Créer un groupe…</option>
+            </select>
+            <select value={mktFilter} title="Marché de l’iPhone" onChange={e => setMktFilter(e.target.value as Market | '')} style={{ ...MENU, ...(mktFilter ? MENU_ON : {}) }}>
+              <option value="" style={OPT}>Tous les marchés</option>
+              {MARKETS.map(m => <option key={m.k} value={m.k} style={OPT}>{m.label}</option>)}
+            </select>
+            {!opts?.manage && (
+              <select value="" disabled={running} title="Coche exactement les comptes de ce cas, parmi les iPhones affichés" onChange={e => { doCheck(e.target.value); e.target.value = '' }} style={{ ...MENU, color: GOLD, borderColor: 'rgba(233,196,106,0.4)' }}>
+                <option value="" style={OPT}>☑ Cocher…</option>
+                <option value="all" style={OPT}>{`Tous les iPhones en ligne affichés (${onlineIds.length})`}</option>
+                {quickRows.length > 0 && <optgroup label="Selon le suivi des comptes" style={OPT}>
+                  {(['noreel', 'nocta', 'idle', 'winner'] as SegKey[]).map(k => { const sg = SEGMENTS.find(x => x.k === k)!, n = quickRows.filter(r => inSegment(r, k)).length
+                    return <option key={k} value={`seg:${k}`} disabled={!n} style={OPT}>{sg.icon} {sg.label} ({n})</option> })}
+                </optgroup>}
+                {ageAccs.length > 0 && <optgroup label="Selon l’âge du compte" style={OPT}>
+                  {AGES.map(g => { const n = ageAccs.filter(x => g.f(x.t)).length; return <option key={g.k} value={`age:${g.k}`} disabled={!n} style={OPT}>{g.label} ({n})</option> })}
+                </optgroup>}
+                <option value="none" style={OPT}>Tout décocher</option>
               </select>
             )}
-            {!opts?.manage && (grpFilter || mktFilter) && list.length > 0 && <button style={{ ...btn, height: 28, fontSize: 12, marginLeft: 'auto' }} onClick={() => pickAll(list.filter(isDeviceOn).map(d => d.public_id))}>Cocher ces iPhones ({list.filter(isDeviceOn).length})</button>}
+            {opts?.manage && <button style={{ ...btn, height: 32, fontSize: 12, color: GOLD, borderColor: 'rgba(233,196,106,0.45)', background: 'rgba(233,196,106,0.1)' }} disabled={running || !detIds.length || detBusy === detIds.length}
+              title="Relit les comptes ou containers de ces iPhones, 4 iPhones en même temps" onClick={() => void detectMany(detIds)}>{detBusy ? `Détection… ${detIds.length - detBusy}/${detIds.length}` : `🔍 Tout détecter (${detIds.length})`}</button>}
+            <select value="" title="Autres actions" onChange={e => { doMore(e.target.value); e.target.value = '' }} style={{ ...MENU, maxWidth: 110 }}>
+              <option value="" style={OPT}>⋯ Plus</option>
+              {!opts?.manage && <option value="dense" style={OPT}>{chipDense ? 'Afficher les détails sur les comptes' : 'Revenir à l’affichage compact'}</option>}
+              {!opts?.manage && emptyN > 0 && <option value="empty" style={OPT}>{showEmptyPhones ? `Masquer les iPhones pas encore détectés (${emptyN})` : `Afficher les iPhones pas encore détectés (${emptyN})`}</option>}
+              {!opts?.manage && detIds.length > 0 && <option value="detect" style={OPT} disabled={running || detBusy === detIds.length}>{`🔍 Relire les iPhones cochés (${detIds.length})`}</option>}
+              {toOld.length > 0 && <option value="old" style={OPT}>{`Retirer le badge NEW des comptes cochés (${toOld.length})`}</option>}
+              {toNew.length > 0 && <option value="new" style={OPT}>{`Remettre le badge NEW aux comptes cochés (${toNew.length})`}</option>}
+              {sel.size > 0 && groups.length > 0 && <optgroup label={`Ranger les ${sel.size} iPhone(s) cochés dans…`} style={OPT}>
+                {groups.map(g => <option key={g} value={`grp:${g}`} style={OPT} data-no-tr>{`📁 ${g}`}</option>)}
+                <option value="grp:∅" style={OPT}>Sans groupe</option>
+              </optgroup>}
+              {opts?.manage && grpFilter && grpFilter !== '∅' && <option value="delgroup" style={OPT}>Supprimer le groupe affiché</option>}
+              <option value="key" style={OPT}>⚙ Clé iRemoTech · un iPhone manque ?</option>
+            </select>
+            {detecting.size > 0 && !opts?.manage && <span className="pol-live" style={{ fontSize: 12, color: GOLD }}>{`Détection… ${detecting.size} iPhone(s)`}</span>}
+            {newGroup !== null && (
+              <span style={{ display: 'inline-flex', gap: 4 }}>
+                <input autoFocus value={newGroup} onChange={e => setNewGroup(e.target.value)} placeholder="Nom du groupe" onKeyDown={e => { if (e.key === 'Enter') submitNewGroup(newGroup); if (e.key === 'Escape') { pendingGroupPhone.current = null; setNewGroup(null) } }} style={{ ...inp, width: 150, height: 32, fontSize: 12 }} />
+                <button style={{ ...btn, height: 32, fontSize: 12 }} disabled={!newGroup.trim()} onClick={() => submitNewGroup(newGroup)}>Créer</button>
+                <button style={{ ...btn, height: 32, fontSize: 12 }} onClick={() => { pendingGroupPhone.current = null; setNewGroup(null) }}>×</button>
+              </span>
+            )}
           </div>
-          )}
           {opts?.manage && <div style={{ fontSize: 12, color: DIM, marginBottom: 12 }}>Groupe et marché de chaque iPhone : partagés avec toute l’équipe. Le marché de l’iPhone sert aux descriptions, à la localisation et aux bios de ses comptes (sauf marché propre à un compte).</div>}
           {!list.length && <div style={{ fontSize: 13, color: MUTED, padding: '6px 2px' }}>{base.length ? 'Aucun iPhone ne correspond. Détecte les comptes / containers dans « Téléphones » ou « Comptes Instagram ».' : 'Aucun iPhone.'}</div>}
       <div style={opts?.manage ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 460px), 1fr))', gap: 12, alignItems: 'start' } : { display: 'flex', flexDirection: 'column', borderRadius: 10, border: list.length ? `1px solid ${EDGE}` : 'none', overflow: 'hidden' }}>
@@ -1832,7 +1847,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                             const txt = `${cf.exact ? '' : '≥ '}${cf.days} j`
                             const isNewB = t === '1d' || t === '3d'
                             return <span title={cf.exact ? `Connecté sur l’iPhone depuis ${cf.days} jour(s)` : `Connecté sur l’iPhone depuis au moins ${cf.days} jour(s) (date exacte inconnue)`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                              {isNewB && <span title={t === '1d' ? 'Ajouté il y a moins de 24 h' : 'Ajouté il y a moins de 3 jours'} style={{ ...TAG, ...(t === '1d' ? { color: '#4ADE80', background: 'rgba(74,222,128,0.16)' } : { color: '#93C5FD', background: 'rgba(96,165,250,0.16)' }) }}>{dense ? 'NEW' : t === '1d' ? 'NEW < 1 j' : 'NEW < 3 j'}</span>}
+                              {isNewB && <span title={t === '1d' ? 'Ajouté il y a moins de 24 h' : 'Ajouté il y a moins de 3 jours'} style={{ ...TAG, ...(t === '1d' ? NEW_1D : NEW_3D) }}>{dense ? (t === '1d' ? '● NEW 24 h' : 'NEW 3 j') : t === '1d' ? '● NEW < 1 j' : 'NEW < 3 j'}</span>}
                               {!dense && <span style={{ fontSize: 10.5, fontWeight: 600, color: isNewB ? DIM : col }}>{txt}</span>}</span> })()}
                           {(() => { if (opts?.manage) return null
                             const { all, day } = resOf(id, c)
@@ -1865,10 +1880,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                 </div>
               ) : <div style={{ fontSize: 12.5, color: MUTED, flex: '1 1 320px', ...(opts?.manage ? { gridArea: 'chips', padding: '10px 12px', borderRadius: 10, border: `1px dashed ${FIELD_EDGE}` } : {}) }}>Pas encore détecté : « 🔍 Détecter » lit les containers (jailbreak) ou les comptes Instagram (iPhone normal).</div>}
               {!opts?.manage && list.length > 0 && (
-                <button style={{ ...btn, height: 28, fontSize: 13, padding: '0 9px', marginLeft: 'auto' }} disabled={running || !!detecting || !live} title="Relire les comptes / containers de cet iPhone (un compte ajouté ? clique ici)" onClick={() => void detectOne(id)}>{detecting === id ? '…' : '↻'}</button>
+                <button style={{ ...btn, height: 28, fontSize: 13, padding: '0 9px', marginLeft: 'auto' }} disabled={running || detecting.has(id) || !live} title="Relire les comptes / containers de cet iPhone (un compte ajouté ? clique ici)" onClick={() => void detectOne(id)}>{detecting.has(id) ? '…' : '↻'}</button>
               )}
               {(opts?.manage || !list.length) && (
-                <button style={{ ...btn, height: 30, fontSize: 12, padding: '0 12px', marginLeft: 'auto', ...(opts?.manage ? { gridArea: 'detect', marginLeft: 0, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' } : {}) }} disabled={running || !!detecting || !live} title={kind === 'normal' ? 'Ouvre Instagram → Profil → liste des comptes, et lit les comptes connectés' : 'Lit les containers Crane (ou, sur un iPhone normal, les comptes Instagram connectés)'} onClick={() => void detectOne(id)}>{detecting === id ? 'Détection…' : '🔍 Détecter'}</button>
+                <button style={{ ...btn, height: 30, fontSize: 12, padding: '0 12px', marginLeft: 'auto', ...(opts?.manage ? { gridArea: 'detect', marginLeft: 0, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' } : {}) }} disabled={running || detecting.has(id) || !live} title={kind === 'normal' ? 'Ouvre Instagram → Profil → liste des comptes, et lit les comptes connectés' : 'Lit les containers Crane (ou, sur un iPhone normal, les comptes Instagram connectés)'} onClick={() => void detectOne(id)}>{detecting.has(id) ? 'Détection…' : '🔍 Détecter'}</button>
               )}
               {opts?.manage && (
                 <div style={{ gridArea: 'add', display: 'flex', gap: 6 }}>
@@ -1891,6 +1906,35 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const cf = connOf(d.public_id, c), t = ageOf(d.public_id, c)
     return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c) }
   }))
+  // « Avant de lancer » : ce qui ferait rater ou gêner le lancement, vu AVANT de cliquer (comptes tout neufs, déjà
+  // publiés aujourd'hui, sans lien CTA, iPhone hors ligne, pas assez de médias). `bad` = le lancement en sera amputé.
+  const preflight = (kind: 'reel' | 'carousel' | 'story' | 'warmup'): { tone: 'warn' | 'bad'; text: string }[] => {
+    const out: { tone: 'warn' | 'bad'; text: string }[] = []
+    const picked = [...sel].flatMap(d => [...(selConts[d] ?? [])].map(c => ({ d, c })))
+    if (!picked.length) return out
+    const off = [...sel].filter(d => (selConts[d]?.size ?? 0) > 0 && !devices.some(x => x.public_id === d && isDeviceOn(x))).length
+    if (off) out.push({ tone: 'bad', text: `${off} iPhone(s) hors ligne : leurs comptes ne seront pas faits` })
+    if (kind !== 'warmup') {
+      const fresh = picked.filter(x => ageOf(x.d, x.c) === '1d').length, young = picked.filter(x => ageOf(x.d, x.c) === '3d').length
+      if (fresh) out.push({ tone: 'warn', text: `${fresh} compte(s) de moins de 24 h coché(s) : mieux vaut attendre avant d’y publier` })
+      else if (young) out.push({ tone: 'warn', text: `${young} compte(s) de moins de 3 jours coché(s)` })
+    }
+    if (kind === 'reel' || kind === 'carousel') {
+      const done = picked.filter(x => (resOf(x.d, x.c).day?.by[kind].ok ?? 0) > 0).length
+      if (done) out.push({ tone: 'warn', text: kind === 'reel' ? `${done} compte(s) ont déjà publié un Reel aujourd’hui` : `${done} compte(s) ont déjà publié un carrousel aujourd’hui` })
+      const need = picked.length * sessMax * (kind === 'carousel' ? carCount : 1)
+      const src = kind === 'carousel' ? photoSrc : reelSrc, pool = kind === 'carousel' ? photoPool : reelPool
+      const have = src.mode === 'pick' ? (pool.length || null) : src.folder ? (() => { const f = bankSum?.folders.find(x => x.name === src.folder); return f ? (kind === 'carousel' ? f.image : f.video) : null })() : null
+      if (have != null && have < need) out.push({ tone: 'bad', text: kind === 'carousel' ? `Il faut ${need} photo(s) différentes, il n’y en a que ${have}` : `Il faut ${need} vidéo(s) différentes, il n’y en a que ${have}` })
+    }
+    if (kind === 'story') {
+      const noLink = picked.filter(x => !(linkOf(x.d, x.c) || storyLink.trim())).length
+      if (noLink) out.push({ tone: 'bad', text: `${noLink} compte(s) sans lien CTA` })
+      const done = picked.filter(x => (resOf(x.d, x.c).day?.by.story.ok ?? 0) > 0 || (team.lastStory[`${x.d}::${x.c}`] ?? 0) >= startOfToday()).length
+      if (done) out.push({ tone: 'warn', text: `${done} compte(s) ont déjà une Story CTA aujourd’hui` })
+    }
+    return out
+  }
   // Depuis le suivi des comptes : les comptes choisis sont cochés dans l'écran de lancement, prêt à lancer
   const launchOn = (kind: 'reel' | 'story' | 'warmup', accs: { device: string; name: string }[]) => {
     const by: Record<string, Set<string>> = {}
@@ -2244,15 +2288,17 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             )}
           </>) : (<>
             {sourceRow('reel')}
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer', margin: '0 0 10px' }}>
-              <input type="checkbox" checked={reelOnce} disabled={running} onChange={e => { setReelOnce(e.target.checked); try { localStorage.setItem('sf-irt-reel-once2', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
-              🗑 Retirer de la Banque une fois publiée <span style={{ color: DIM, fontSize: 11.5 }}>(corbeille, récupérable 7 jours)</span>
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer', margin: '0 0 10px' }}>
-              <input type="checkbox" checked={reelTrial} disabled={running} onChange={e => { setReelTrial(e.target.checked); try { localStorage.setItem('sf-irt-reel-trial', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
-              🧪 Reel d’essai (Trial) <span style={{ color: DIM, fontSize: 11.5 }}>(bêta · montré d’abord aux non-abonnés · compte professionnel requis, sinon rien n’est publié)</span>
-            </label>
-            {reelSrc.mode === 'folder' && <p style={{ margin: '0 0 12px', fontSize: 12, color: MUTED }}>Au lancement, seules les vidéos du dossier JAMAIS publiées sont prises (y compris les nouvelles), chacune une seule fois, et jamais deux versions d’une même vidéo sur un compte.</p>}
+            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 12px' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer' }}>
+                <input type="checkbox" checked={reelOnce} disabled={running} onChange={e => { setReelOnce(e.target.checked); try { localStorage.setItem('sf-irt-reel-once2', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
+                🗑 Retirer de la Banque après publication <Hint t="La vidéo publiée part à la corbeille de la Banque, récupérable 7 jours." />
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer' }}>
+                <input type="checkbox" checked={reelTrial} disabled={running} onChange={e => { setReelTrial(e.target.checked); try { localStorage.setItem('sf-irt-reel-trial', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
+                🧪 Reel d’essai (Trial) <Hint t="Bêta. Le Reel est montré d’abord aux non-abonnés. Compte professionnel requis : sans l’interrupteur « Trial », rien n’est publié." />
+              </label>
+              {reelSrc.mode === 'folder' && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: MUTED }}>Vidéos jamais publiées du dossier <Hint t="Au lancement, seules les vidéos du dossier JAMAIS publiées sont prises (y compris les nouvelles), chacune une seule fois, et jamais deux versions d’une même vidéo sur un compte." /></span>}
+            </div>
             {reelSrc.mode === 'pick' && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
               <button style={gold} onClick={() => setPicker('reel')}>+ Ajouter des vidéos</button>
               <span style={{ fontSize: 12, color: MUTED }}>{reelPool.length} vidéo(s) dans le pool</span>
@@ -2282,11 +2328,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             <textarea value={captionPool} onChange={e => setCaptionPool(e.target.value)} rows={3} placeholder={'Ma légende 1\nMa légende 2\n…'} style={{ ...inp, width: '100%', height: 'auto', minHeight: 60, padding: 10, resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.6 }} />
           </>) : (<>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: MUTED }}>Marché par défaut</span>
-              {MARKETS.map(m => (
-                <button key={m.k} disabled={running} onClick={() => { setCapMarket(m.k); setCapPreview([]); setPromptOpen(false); try { localStorage.setItem('sf-irt-cap-market', m.k) } catch { /* noop */ } }}
-                  style={{ ...btn, height: 32, background: capMarket === m.k ? 'rgba(233,196,106,0.14)' : FIELD_BG, color: capMarket === m.k ? GOLD : INK, borderColor: capMarket === m.k ? 'rgba(233,196,106,0.45)' : FIELD_EDGE }}>{m.label}</button>
-              ))}
+              <span style={{ fontSize: 12, color: MUTED }}>Marché</span>
+              <select value={capMarket} disabled={running} onChange={e => { const m = e.target.value as Market; setCapMarket(m); setCapPreview([]); setPromptOpen(false); try { localStorage.setItem('sf-irt-cap-market', m) } catch { /* noop */ } }} style={{ ...inp, height: 32, cursor: 'pointer', color: GOLD, borderColor: 'rgba(233,196,106,0.45)' }}>
+                {MARKETS.map(m => <option key={m.k} value={m.k} style={{ background: FIELD_BG, color: INK }}>{m.label}</option>)}
+              </select>
+              {aiOn && <Hint t="Au lancement, chaque compte reçoit une description de Reel différente, toutes dans la langue du marché choisi ici (même marché pour tous les comptes du posting)." />}
               <button style={{ ...btn, height: 32, marginLeft: 'auto' }} disabled={capBusy || !aiOn} onClick={async () => {
                 setCapBusy(true)
                 try { setCapPreview(await generateMarketCaptions(conns.groq, capMarket, 5, undefined, { useCache: false })) } catch (e) { toast(`Descriptions : ${e instanceof Error ? e.message : String(e)}`, 'bad') }
@@ -2295,11 +2341,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
               <button style={{ ...btn, height: 32 }} onClick={() => { setPromptDraft(marketPrompt(capMarket)); setPromptOpen(o => !o) }}>✏️ Prompt</button>
             </div>
             <div style={{ fontSize: 11.5, color: aiOn ? DIM : '#FCD34D', margin: '8px 0 0' }}>
-              {aiBadge} {aiOn ? 'Au lancement, chaque compte reçoit une description de Reel différente, toutes dans la langue du marché choisi ici (même marché pour tous les comptes du posting).' : 'Il faut une clé Groq (Réglages › Intégrations) pour générer les descriptions.'}
+              {aiBadge} {aiOn ? 'Une description différente par compte.' : 'Il faut une clé Groq (Réglages › Intégrations) pour générer les descriptions.'}
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 12.5, color: INK, cursor: 'pointer' }}>
               <input type="checkbox" checked={capLocation} disabled={running} onChange={e => { setCapLocation(e.target.checked); try { localStorage.setItem('sf-irt-cap-location', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
-              📍 Localisation selon le marché <span style={{ color: DIM, fontSize: 11.5 }}>(une grande ville du pays du marché, au hasard : Paris, Lyon… · Miami, Los Angeles… · Berlin, Munich…)</span>
+              📍 Localisation selon le marché <Hint t="Une grande ville du pays du marché, au hasard : Paris, Lyon… · Miami, Los Angeles… · Berlin, Munich…" />
             </label>
             {promptOpen && (
               <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -2322,15 +2368,15 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: MUTED }}>Posts par compte
             <input type="number" min={1} max={50} value={sessMax} disabled={running} onChange={e => { const v = Math.max(1, Math.min(50, Number(e.target.value) || 1)); setSessMax(v); try { localStorage.setItem('sf-irt-sess-max', String(v)) } catch { /* noop */ } }} style={{ width: 56, height: 30, borderRadius: 6, border: '1px solid rgba(255,255,255,0.1)', background: '#0D0D0F', color: INK, textAlign: 'center' }} />
           </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: MUTED }}>Scroll entre 2 posts (min, durée aléatoire)
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: MUTED }} title="Entre deux posts du même compte : pause de cette durée environ (aléatoire)">Pause entre 2 posts (min)
             <input type="number" min={1} max={30} value={gapMin} disabled={running} onChange={e => { const v = Math.max(1, Math.min(30, Number(e.target.value) || 1)); setGapMin(v); try { localStorage.setItem('sf-irt-gap-min', String(v)) } catch { /* noop */ } }} style={{ width: 56, height: 30, borderRadius: 6, border: '1px solid rgba(255,255,255,0.1)', background: '#0D0D0F', color: INK, textAlign: 'center' }} />
           </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer' }}>
             <input type="checkbox" checked={gapScroll} disabled={running} onChange={e => { setGapScroll(e.target.checked); try { localStorage.setItem('sf-irt-gap-scroll', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
-            📱 Scroller pendant la pause <span style={{ color: DIM, fontSize: 11.5 }}>(activité naturelle sur le compte avant son post, évite le flag robot)</span>
+            📱 Scroller pendant la pause <Hint t="Activité naturelle sur le compte avant son post : évite le flag robot." />
           </label>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} ${postType === 'carousel' ? `carrousel${totalJobs > 1 ? 's' : ''} de ${carCount} photos` : `Reel${totalJobs > 1 ? 's' : ''}`} (${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))}) sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={postType === 'carousel' ? (onServer ? `Envoyer ${totalJobs * sessMax} carrousel(s) au serveur` : `Lancer ${totalJobs * sessMax} carrousel(s)`) : onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer ${totalJobs * sessMax} Reel(s) au serveur` : `Lancer ${totalJobs * sessMax} Reel(s)`} disabled={!totalJobs || (postType === 'carousel' ? (photoSrc.mode === 'folder' ? !photoSrc.folder : photoPool.length < carCount) : (reelSrc.mode === 'folder' ? !reelSrc.folder : !reelPool.length)) || running} running={running} onClick={() => run(postType === 'carousel' ? 'carousel' : 'reel')} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} ${postType === 'carousel' ? `carrousel${totalJobs > 1 ? 's' : ''} de ${carCount} photos` : `Reel${totalJobs > 1 ? 's' : ''}`} (${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))}) sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={postType === 'carousel' ? (onServer ? `Envoyer ${totalJobs * sessMax} carrousel(s) au serveur` : `Lancer ${totalJobs * sessMax} carrousel(s)`) : onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer ${totalJobs * sessMax} Reel(s) au serveur` : `Lancer ${totalJobs * sessMax} Reel(s)`} disabled={!totalJobs || (postType === 'carousel' ? (photoSrc.mode === 'folder' ? !photoSrc.folder : photoPool.length < carCount) : (reelSrc.mode === 'folder' ? !reelSrc.folder : !reelPool.length)) || running} running={running} onClick={() => run(postType === 'carousel' ? 'carousel' : 'reel')} checks={preflight(postType === 'carousel' ? 'carousel' : 'reel')} />
         {LogPanel()}
         {serverRuns}
       </>)}
@@ -2454,7 +2500,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           })()}
           </>}
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} Stor${totalJobs > 1 ? 'ies' : 'y'} sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} storyAirplane /></>} label={onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer ${totalJobs} Story(s) au serveur` : `Lancer ${totalJobs} Story(s)`} disabled={!totalJobs || (storySrc.mode === 'folder' ? !storySrc.folder : !storyPool.length) || running} running={running} onClick={() => run('story')} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} Stor${totalJobs > 1 ? 'ies' : 'y'} sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} storyAirplane /></>} label={onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer ${totalJobs} Story(s) au serveur` : `Lancer ${totalJobs} Story(s)`} disabled={!totalJobs || (storySrc.mode === 'folder' ? !storySrc.folder : !storyPool.length) || running} running={running} onClick={() => run('story')} checks={preflight('story')} />
         {serverRuns}
         {LogPanel()}
       </>)}
@@ -2495,7 +2541,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           )}
           <p style={{ margin: '8px 0 0', fontSize: 11, color: DIM }}>Chaque session est aléatoire (durée, temps de visionnage, reels likés) pour rester crédible.</p>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à chauffer sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} accountMode /></>} label={onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer le warm-up au serveur (${totalJobs})` : `Lancer le warm-up (${totalJobs})`} disabled={!totalJobs || running} running={running} onClick={runWarmup} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à chauffer sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} accountMode /></>} label={onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer le warm-up au serveur (${totalJobs})` : `Lancer le warm-up (${totalJobs})`} disabled={!totalJobs || running} running={running} onClick={runWarmup} checks={preflight('warmup')} />
         {serverRuns}
         {LogPanel()}
       </>)}
@@ -2616,7 +2662,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             {!autoDetect && <button style={{ ...btn, height: 30, padding: '0 12px' }} disabled={running || !sel.size} onClick={() => {
               setSelConts(sc => { const n = { ...sc }; for (const d of sel) n[d] = new Set(containersToFill((conts[d] ?? []).filter(c => !c.startsWith('@')), contStates[d], false)); return n })
             }} title="D’après la dernière vérification à l’écran (🔎 Vérifier)">Cocher les containers vides</button>}
-            <button style={{ ...btn, height: 30, padding: '0 12px' }} disabled={running || checking || !!detecting || !sel.size} onClick={() => void checkPhones()}
+            <button style={{ ...btn, height: 30, padding: '0 12px' }} disabled={running || checking || detecting.size > 0 || !sel.size} onClick={() => void checkPhones()}
               title="Ouvre chaque container des iPhones choisis et lit ce qu’il contient vraiment (vide / @compte), sans rien acheter">{checking ? 'Vérification…' : '🔎 Vérifier les containers'}</button>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: MUTED }}>
               Essais max par container
@@ -2871,21 +2917,58 @@ function OptionsCard({ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, paral
   )
 }
 
-// Étape finale : résumé + options + gros bouton.
-function LaunchBar({ n, summary, options, label, disabled, running, onClick }: { n: number; summary: string; options?: ReactNode; label: string; disabled: boolean; running: boolean; onClick: () => void }) {
-  return (
-    <div style={{ ...card, border: '1px solid rgba(233,196,106,0.28)', background: 'linear-gradient(180deg, rgba(233,196,106,0.06) 0%, #111113 55%)' }}>
+// Étape finale : résumé + options + vérifications + gros bouton. Tant que cette étape est plus bas que l'écran, une barre
+// reste visible en bas (résumé + bouton) : avec beaucoup d'iPhones, on lance sans redescendre toute la page. La barre est
+// rendue dans <body> (portail) — dans l'application, un bloc parent animé décale tout élément « fixed ».
+function LaunchBar({ n, summary, options, label, disabled, running, onClick, checks }: { n: number; summary: string; options?: ReactNode; label: string; disabled: boolean; running: boolean; onClick: () => void; checks?: { tone: 'warn' | 'bad'; text: string }[] }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [away, setAway] = useState(false)
+  const [box, setBox] = useState<{ left: number; width: number } | null>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const measure = () => { const r = el.getBoundingClientRect(); if (r.width) setBox({ left: r.left, width: r.width }) }
+    const io = new IntersectionObserver(([e]) => { setAway(!e.isIntersecting && e.boundingClientRect.top > 0); measure() }, { threshold: 0.05 })
+    io.observe(el); measure()
+    window.addEventListener('resize', measure)
+    return () => { io.disconnect(); window.removeEventListener('resize', measure) }
+  }, [])
+  const bad = (checks ?? []).some(c => c.tone === 'bad'), warnCol = bad ? '#F87171' : '#FBBF24'
+  const cta = (h: number) => (
+    <button className="pol-cta" style={{ ...gold, height: h, padding: '0 26px', borderRadius: 11, fontSize: 14.5, fontWeight: 700, letterSpacing: '-0.01em', background: disabled ? '#2A2A2E' : 'linear-gradient(180deg, #F3D48A 0%, #E2B855 100%)', borderColor: disabled ? '#2A2A2E' : '#E9C46A', color: disabled ? MUTED : '#0A0A0B', whiteSpace: 'nowrap' }} disabled={disabled} onClick={onClick}>
+      {running ? <span className="pol-live">En cours…</span> : `▶ ${label}`}
+    </button>
+  )
+  return (<>
+    <div ref={ref} style={{ ...card, border: '1px solid rgba(233,196,106,0.28)', background: 'linear-gradient(180deg, rgba(233,196,106,0.06) 0%, #111113 55%)' }}>
       <StepHead n={n} title="Lancer" sub={summary} />
       {options}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
-        <button className="pol-cta" style={{ ...gold, height: 44, padding: '0 26px', borderRadius: 11, fontSize: 14.5, fontWeight: 700, letterSpacing: '-0.01em', background: disabled ? '#2A2A2E' : 'linear-gradient(180deg, #F3D48A 0%, #E2B855 100%)', borderColor: disabled ? '#2A2A2E' : '#E9C46A', color: disabled ? MUTED : '#0A0A0B' }} disabled={disabled} onClick={onClick}>
-          {running ? <span className="pol-live">En cours…</span> : `▶ ${label}`}
-        </button>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap', marginTop: 14 }}>
+        {!disabled && checks && (checks.length ? (
+          <details style={{ flex: '1 1 320px', minWidth: 0, fontSize: 12.5 }}>
+            <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'inline-flex', alignItems: 'center', gap: 8, height: 44, color: warnCol, fontWeight: 600 }}>{`⚠ ${checks.length} point(s) à vérifier avant de lancer`}<span style={{ fontWeight: 400, color: DIM }}>voir ▾</span></summary>
+            <div style={{ marginTop: 2, padding: '8px 12px', borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10', lineHeight: 1.7 }}>
+              {checks.map((c, i) => <div key={i} style={{ color: c.tone === 'bad' ? '#FCA5A5' : '#FCD34D' }}>{c.tone === 'bad' ? '✗' : '⚠'} {c.text}</div>)}
+            </div>
+          </details>
+        ) : <span style={{ flex: '1 1 200px', display: 'inline-flex', alignItems: 'center', height: 44, fontSize: 12.5, fontWeight: 600, color: '#86EFAC' }}>✓ Tout est prêt</span>)}
+        <span style={{ marginLeft: 'auto' }}>{cta(44)}</span>
       </div>
     </div>
-  )
+    {away && !disabled && !running && box && typeof document !== 'undefined' && createPortal(
+      <div style={{ position: 'fixed', left: box.left, width: box.width, bottom: 14, zIndex: 180, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 12, padding: '9px 10px 9px 16px', borderRadius: 14, border: '1px solid rgba(233,196,106,0.5)', background: 'rgba(22,20,14,0.96)', boxShadow: '0 18px 44px -14px rgba(0,0,0,.95)', backdropFilter: 'blur(8px)' }}>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: '#EDEDEF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{summary}</span>
+        {checks && checks.length > 0 && <span style={{ flex: 'none', fontSize: 12, fontWeight: 600, color: warnCol }}>{`⚠ ${checks.length} à vérifier`}</span>}
+        <button style={{ ...btn, flex: 'none', height: 36 }} onClick={() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Réglages ↓</button>
+        {cta(38)}
+      </div>, document.body)}
+  </>)
 }
 
+/** « ⓘ » : l'explication s'affiche au survol au lieu d'allonger l'écran (demande du propriétaire : « trop de détails »). */
+function Hint({ t }: { t: string }) {
+  return <span title={t} aria-label={t} style={{ display: 'inline-grid', placeItems: 'center', width: 16, height: 16, borderRadius: 99, fontSize: 10.5, fontWeight: 700, color: '#A1A1AA', border: '1px solid rgba(255,255,255,0.18)', cursor: 'help', flex: 'none' }}>i</span>
+}
 function StepHead({ n, title, sub, right }: { n: number; title: string; sub?: string; right?: ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>

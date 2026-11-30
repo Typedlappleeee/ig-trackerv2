@@ -10,6 +10,7 @@ import {
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
 import { describeRhythm, ROUTINE_LABEL } from '@/lib/irtRoutine'
+import { ServerTimeline, ServerFailures } from '@/components/IrtServerDay'
 import { confirmDialog, toast } from '@/lib/ui'
 
 const INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', EDGE = 'rgba(255,255,255,0.07)', OK = '#4ADE80', BAD = '#F87171', BLUE = '#60A5FA', GOLD = '#E9C46A'
@@ -132,7 +133,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
     const when = r.status === 'scheduled' && p.runAt ? `${clock(p.runAt)} · ${inTime(p.runAt)}`
       : r.started_at ? (r.finished_at ? `${clock(r.started_at)} · ${dur(Date.parse(r.finished_at) - Date.parse(r.started_at))}` : `depuis ${dur(Date.now() - Date.parse(r.started_at))}`) : ago(r.created_at)
     return (
-      <div key={r.id} style={{ borderTop: `1px solid ${EDGE}` }}>
+      <div key={r.id} id={`srv-run-${r.id}`} style={{ borderTop: `1px solid ${EDGE}` }}>
         <div className="pol-row" onClick={() => { picked.current = true; setOpen(isOpen ? null : r.id) }} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px', cursor: 'pointer' }}>
           <span className={live ? 'pol-live' : undefined} style={{ width: 9, height: 9, borderRadius: 99, background: st.c, flex: 'none' }} />
           <span style={{ fontSize: 13, color: INK, fontWeight: 600 }} data-no-tr>{`${KIND_ICON[r.kind ?? ''] ?? '☁'} ${r.title ?? 'Session'}`}</span>
@@ -169,33 +170,54 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
         {isOpen && (
           <div style={{ padding: '0 14px 14px' }}>
             {phones.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 10 }}>
-                {phones.map(ph => (
-                  <div key={ph.phone} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderRadius: 10, background: '#0D0D0F', border: `1px solid ${EDGE}` }}>
-                    <span style={{ width: 8, height: 8, borderRadius: 99, flex: 'none', background: ph.finished ? (ph.fail ? '#FBBF24' : OK) : BLUE }} className={ph.finished || !live ? undefined : 'pol-live'} />
-                    <span data-no-tr style={{ fontSize: 12.5, fontWeight: 700, color: INK, minWidth: 90 }}>{ph.phone}</span>
-                    <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                      <b style={{ color: OK }}>{`✓ ${ph.ok}`}</b>{ph.fail > 0 && <b style={{ color: BAD, marginLeft: 6 }}>{`✗ ${ph.fail}`}</b>}{ph.skipped > 0 && <span style={{ color: MUTED, marginLeft: 6 }}>{`🔎 ${ph.skipped}`}</span>}
-                    </span>
-                    <span data-no-tr style={{ flex: 1, minWidth: 0, fontSize: 12, color: MUTED, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ph.finished ? 'terminé' : ph.last}</span>
-                  </div>
-                ))}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 8, marginBottom: 12 }}>
+                {phones.map(ph => { const c = ph.finished ? (ph.fail ? '#FBBF24' : OK) : BLUE
+                  return (
+                    <div key={ph.phone} style={{ padding: '9px 11px', borderRadius: 10, background: '#0D0D0F', border: `1px solid ${ph.finished ? EDGE : 'rgba(96,165,250,0.3)'}`, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ width: 8, height: 8, borderRadius: 99, flex: 'none', background: c }} className={ph.finished || !live ? undefined : 'pol-live'} />
+                        <span data-no-tr style={{ fontSize: 12.5, fontWeight: 700, color: INK, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ph.phone}</span>
+                        <span style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                          <b style={{ color: OK }}>{`✓ ${ph.ok}`}</b>{ph.fail > 0 && <b style={{ color: BAD, marginLeft: 6 }}>{`✗ ${ph.fail}`}</b>}{ph.skipped > 0 && <span title="Comptes introuvables sur l’iPhone : ignorés, pas comptés comme échec" style={{ color: MUTED, marginLeft: 6 }}>{`🔎 ${ph.skipped}`}</span>}
+                        </span>
+                      </div>
+                      <div data-no-tr title={ph.last} style={{ marginTop: 4, fontSize: 11.5, color: ph.finished ? DIM : MUTED, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ph.finished ? 'terminé' : ph.last || '…'}</div>
+                    </div>
+                  ) })}
               </div>
             )}
-            {(p.results?.length ?? 0) > 0 && (
-              <div style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: 11.5, fontWeight: 600, color: MUTED, margin: '2px 0 6px' }}>Résultat par compte</div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {p.results!.map((x, i) => (
-                    <span key={i} data-no-tr title={x.ok ? undefined : `${x.e ?? 'raté'}${x.t ? ' — bouton de publication touché : vérifie le compte à la main' : ''}`}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 24, padding: '0 9px', borderRadius: 99, fontSize: 11.5, fontWeight: 600, color: x.ok ? OK : x.t ? GOLD : BAD, background: `${x.ok ? OK : x.t ? GOLD : BAD}14`, border: `1px solid ${x.ok ? OK : x.t ? GOLD : BAD}33` }}>
-                      {x.ok ? '✓' : x.t ? '?' : '✗'} {x.n}{x.p ? <span style={{ color: DIM, fontWeight: 500 }}>{x.p}</span> : null}
-                    </span>
-                  ))}
+            {(p.results?.length ?? 0) > 0 && (() => {
+              const bad = p.results!.filter(x => !x.ok), good = p.results!.filter(x => x.ok)
+              return (
+                <div style={{ marginBottom: 12 }}>
+                  {bad.length > 0 && <>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: BAD, margin: '2px 0 6px' }}>{`✗ ${bad.length} raté(s)`}</div>
+                    <div style={{ borderRadius: 10, border: '1px solid rgba(248,113,113,0.22)', background: 'rgba(248,113,113,0.04)', marginBottom: 10 }}>
+                      {bad.map((x, i) => (
+                        <div key={i} style={{ display: 'flex', alignItems: 'baseline', gap: 10, padding: '7px 11px', borderTop: i ? `1px solid ${EDGE}` : 'none', fontSize: 12.5 }}>
+                          <span style={{ flex: 'none', fontWeight: 700, color: x.t ? GOLD : BAD }}>{x.t ? '?' : '✗'}</span>
+                          <span data-no-tr style={{ flex: 'none', fontWeight: 600, color: INK }}>{x.n}</span>
+                          {x.p && <span data-no-tr style={{ flex: 'none', color: DIM, fontSize: 11.5 }}>{x.p}</span>}
+                          <span data-no-tr style={{ flex: 1, minWidth: 0, color: x.t ? GOLD : '#FCA5A5' }}>{x.e ?? 'raté'}{x.t ? ' — bouton de publication touché : vérifie le compte à la main' : ''}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </>}
+                  {good.length > 0 && <>
+                    <div style={{ fontSize: 11.5, fontWeight: 700, color: OK, margin: '2px 0 6px' }}>{`✓ ${good.length} réussi(s)`}</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {good.slice(0, 60).map((x, i) => (
+                        <span key={i} data-no-tr style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 24, padding: '0 9px', borderRadius: 99, fontSize: 11.5, fontWeight: 600, color: OK, background: `${OK}14`, border: `1px solid ${OK}33` }}>
+                          {x.n}{x.p ? <span style={{ color: DIM, fontWeight: 500 }}>{x.p}</span> : null}
+                        </span>
+                      ))}
+                      {good.length > 60 && <span style={{ fontSize: 11.5, color: DIM, alignSelf: 'center' }}>{`+ ${good.length - 60}`}</span>}
+                    </div>
+                  </>}
+                  {check.length > 0 && <div style={{ marginTop: 8, fontSize: 11.5, color: GOLD }}>{`${check.length} post(s) à vérifier à la main : le bouton de publication a été touché, le post est peut-être en ligne (jamais relancé tout seul).`}</div>}
                 </div>
-                {check.length > 0 && <div style={{ marginTop: 6, fontSize: 11.5, color: GOLD }}>{`${check.length} post(s) à vérifier à la main : le bouton de publication a été touché, le post est peut-être en ligne (jamais relancé tout seul).`}</div>}
-              </div>
-            )}
+              )
+            })()}
             <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
               <button type="button" style={btn} onClick={() => setRaw(v => !v)}>{raw ? 'Masquer le journal' : 'Journal détaillé'}</button>
               {logs.length > 0 && <button type="button" style={btn} onClick={() => { try { navigator.clipboard.writeText(logs.map(l => l.line).join('\n')); toast('Journal copié : colle-le à Claude ou à l’équipe', 'ok') } catch { toast('Copie impossible', 'bad') } }}>📋 Copier le journal</button>}
@@ -237,9 +259,10 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
         <Kpi label="Réussite (24 h)" value={st24.rate == null ? '—' : `${Math.round(st24.rate * 100)} %`} color={st24.rate == null ? INK : st24.rate >= 0.9 ? OK : st24.rate >= 0.7 ? GOLD : BAD} bar={st24.rate ?? undefined} sub={`${st24.ok} réussie(s) sur ${st24.done}`} />
       </div>
 
-      {(workers ?? []).length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 10, marginBottom: 16 }}>
-          {workers!.map(w => (
+      <ServerTimeline runs={runs} routines={routines} onOpen={id => { picked.current = true; setFilter('all'); setOpen(id); setTimeout(() => document.getElementById(`srv-run-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120) }} />
+      {(
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 10, marginBottom: 16, alignItems: 'start' }}>
+          {(workers ?? []).map(w => (
             <div key={w.id} className="pol-card" style={{ padding: '14px 16px', borderRadius: 14, background: 'linear-gradient(180deg, #141417 0%, #101012 100%)', border: `1px solid ${w.online ? 'rgba(74,222,128,0.25)' : EDGE}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap' }}>
                 <span className={w.online ? 'pol-live' : undefined} style={{ width: 9, height: 9, borderRadius: 99, background: w.online ? OK : BAD }} />
@@ -256,6 +279,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
               {w.online && (w.cpu ?? 0) >= 90 && <div style={{ marginTop: 10, fontSize: 11.5, color: BAD }}>Processeur saturé : lance moins d’iPhones en même temps sur ce serveur, ou prends un serveur plus gros.</div>}
             </div>
           ))}
+          <ServerFailures runs={runs} />
         </div>
       )}
       {/* ── Routines : lancements qui se répètent tout seuls ── */}
@@ -268,9 +292,10 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
         {/* Scan quotidien : comptes de tous les iPhones relus (nouveaux / déconnectés) puis stats Instagram, PC éteint */}
         {!routines.some(r => r.def.kind === 'scan') && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px', borderTop: `1px solid ${EDGE}` }}>
-            <span style={{ flex: '1 1 320px', minWidth: 0, fontSize: 12.5, color: MUTED, lineHeight: 1.5 }}>
-              <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700, color: INK }}>🔍 Scan quotidien des comptes + stats</span>
-              Chaque matin, le serveur relit les comptes de tous les iPhones (nouveaux comptes ajoutés, déconnectés retirés), puis lit les stats Instagram de tous les comptes. Les jailbreaks sont laissés de côté.
+            <span style={{ flex: '1 1 320px', minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700, color: INK }}>
+              🔍 Scan quotidien des comptes + stats
+              <span title="Chaque matin, le serveur relit les comptes de tous les iPhones (nouveaux comptes ajoutés, déconnectés retirés), puis lit les stats Instagram de tous les comptes. Les jailbreaks sont laissés de côté." style={{ display: 'inline-grid', placeItems: 'center', width: 16, height: 16, borderRadius: 99, fontSize: 10.5, fontWeight: 700, color: '#A1A1AA', border: '1px solid rgba(255,255,255,0.18)', cursor: 'help' }}>i</span>
+              <span style={{ fontSize: 12, fontWeight: 400, color: DIM }}>pas encore activé</span>
             </span>
             <input type="time" value={scanAt} onChange={e => setScanAt(e.target.value || '06:30')} style={{ ...btn, cursor: 'text', colorScheme: 'dark', width: 96 }} />
             <button type="button" style={{ ...btn, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} disabled={busy === 'scan'}
@@ -285,7 +310,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
         )}
         {!routines.some(r => r.def.kind !== 'scan') && (
           <div style={{ padding: '14px', borderTop: `1px solid ${EDGE}`, fontSize: 13, color: MUTED, lineHeight: 1.6 }}>
-            Aucune routine. Pour en créer une : ouvre Posting, Story CTA ou Warm-up, choisis tes iPhones et tes réglages comme d’habitude, coche « ☁ Sur le serveur » puis « 🔁 Répéter », choisis les jours et les heures, et clique « Créer la routine ».
+            Aucune routine. Crée-la depuis un écran de lancement : « Quand et où ? » puis « Tous les jours (routine) ».
           </div>
         )}
         {routines.map(r => {
@@ -318,7 +343,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
         })}
       </div>
       {list}
-      <div style={{ marginTop: 10, fontSize: 12, color: DIM }}>Clique une session pour voir ses iPhones, ses comptes et son journal · « ↻ Relancer les ratés » crée une nouvelle session avec seulement ce qui a échoué · <span style={{ color: GOLD }}>partagé avec toute l’agence</span></div>
+      <div style={{ marginTop: 10, fontSize: 12, color: DIM }}>Clique une session pour voir son détail · <span style={{ color: GOLD }}>partagé avec toute l’agence</span></div>
     </div>
   )
 }

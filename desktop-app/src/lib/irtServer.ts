@@ -170,3 +170,57 @@ export async function fireRoutineNow(r: Routine): Promise<void> {
 export async function deleteRoutine(r: Routine): Promise<void> {
   await supabase.from('irt_server_runs').update({ status: 'deleted', finished_at: new Date().toISOString() }).eq('id', r.id).eq('status', 'routine')
 }
+
+// ── Page Serveur : planning du jour et causes des échecs ─────────────────────────────────────────────────────────────
+export interface FailureCause { reason: string; n: number; sample: { n: string; p: string }[] }
+/** Pourquoi ça a raté : les raisons des tâches en échec des sessions démarrées depuis `since`, de la plus fréquente à la
+ *  plus rare, avec quelques comptes d'exemple (un même compte n'est cité qu'une fois par raison). Pure. */
+export function failureCauses(runs: ServerRun[], since: number): FailureCause[] {
+  const map = new Map<string, FailureCause>()
+  for (const r of runs) {
+    if (!(Date.parse(r.started_at ?? r.created_at) >= since)) continue
+    for (const x of r.progress?.results ?? []) {
+      if (x.ok) continue
+      const reason = (x.e ?? '').trim() || 'raison non précisée'
+      const key = reason.toLowerCase().slice(0, 80)
+      const c = map.get(key) ?? { reason, n: 0, sample: [] }
+      c.n++
+      if (c.sample.length < 6 && !c.sample.some(q => q.n === x.n && q.p === (x.p ?? ''))) c.sample.push({ n: x.n, p: x.p ?? '' })
+      map.set(key, c)
+    }
+  }
+  return [...map.values()].sort((a, b) => b.n - a.n)
+}
+
+export type PlanKind = 'done' | 'failed' | 'cancelled' | 'running' | 'queued' | 'scheduled' | 'routine'
+export interface PlanItem { key: string; id?: string; kind: PlanKind; start: number; end: number; title: string; ok?: number; done?: number; lane: number }
+/** Planning d'une journée du serveur (de `dayStart` à + 24 h) : sessions passées et en cours (barres), sessions en attente
+ *  ou programmées et prochains passages des routines actives (points). `lane` = ligne d'affichage (deux éléments qui se
+ *  chevauchent ne sont jamais sur la même). Pure. */
+export function dayPlan(runs: ServerRun[], routines: Pick<Routine, 'id' | 'def' | 'state'>[], now: number, dayStart: number, nextOf: (def: RoutineDef, from: number) => number | null = nextRun): PlanItem[] {
+  const dayEnd = dayStart + 864e5, items: Omit<PlanItem, 'lane'>[] = []
+  for (const r of runs) {
+    const p = r.progress ?? {}, title = r.title ?? 'Session'
+    if (r.status === 'scheduled') { const at = Date.parse(p.runAt ?? ''); if (at >= dayStart && at < dayEnd) items.push({ key: r.id, id: r.id, kind: 'scheduled', start: at, end: at, title }); continue }
+    if (r.status === 'queued') { if (now >= dayStart && now < dayEnd) items.push({ key: r.id, id: r.id, kind: 'queued', start: now, end: now, title }); continue }
+    const start = Date.parse(r.started_at ?? r.created_at)
+    const end = r.status === 'running' ? now : Date.parse(r.finished_at ?? '') || start
+    if (!(end >= dayStart && start < dayEnd)) continue
+    items.push({ key: r.id, id: r.id, kind: r.status === 'running' ? 'running' : r.status === 'done' ? 'done' : r.status === 'cancelled' ? 'cancelled' : 'failed', start: Math.max(start, dayStart), end: Math.min(Math.max(end, start), dayEnd), title, ok: p.ok ?? 0, done: p.done ?? 0 })
+  }
+  for (const r of routines) {
+    if (r.state?.enabled === false) continue
+    let t = nextOf(r.def, now)
+    for (let k = 0; k < 48 && t && t < dayEnd; k++) { items.push({ key: `${r.id}@${t}`, kind: 'routine', start: t, end: t, title: routineTitle(r.def) }); t = nextOf(r.def, t) }
+  }
+  // une ligne par élément qui ne chevauche pas le précédent de sa ligne (un point occupe ~40 minutes de large)
+  const laneEnd: number[] = []
+  return items.sort((a, b) => a.start - b.start).map(it => {
+    const until = Math.max(it.end, it.start + 40 * 60_000)
+    let lane = laneEnd.findIndex(e => e <= it.start)
+    if (lane < 0) lane = laneEnd.length
+    laneEnd[lane] = until
+    return { ...it, lane }
+  })
+}
+

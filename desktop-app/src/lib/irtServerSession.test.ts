@@ -82,3 +82,46 @@ describe('alerte « iPhone en panne » d’une session', async () => {
     expect(phoneAlerts(undefined)).toEqual([])
   })
 })
+
+describe('page Serveur : planning du jour et causes des échecs', async () => {
+  const { dayPlan, failureCauses } = await import('./irtServer')
+  type Run = import('./irtServer').ServerRun
+  const day = new Date(2026, 10, 30).getTime(), at = (h: number, m = 0) => day + h * 3600_000 + m * 60_000
+  const iso = (t: number) => new Date(t).toISOString()
+  const run = (id: string, status: Run['status'], over: Partial<Run> = {}): Run => ({ id, kind: 'reel', title: `Session ${id}`, status, cancel_requested: false, progress: {}, error: null, created_by_name: null, created_at: iso(at(1)), started_at: null, finished_at: null, worker_id: null, ...over })
+  const now = at(15)
+  it('barres pour ce qui a tourné ou tourne, points pour ce qui attend, routines à venir seulement', () => {
+    const runs = [
+      run('a', 'done', { started_at: iso(at(10)), finished_at: iso(at(11, 30)), progress: { done: 12, ok: 11 } }),
+      run('b', 'failed', { started_at: iso(at(11)), finished_at: iso(at(11, 20)) }),
+      run('c', 'running', { started_at: iso(at(14, 40)) }),
+      run('d', 'scheduled', { progress: { runAt: iso(at(18)) } }),
+      run('e', 'scheduled', { progress: { runAt: iso(at(30)) } }),                  // demain : hors du planning
+      run('f', 'done', { started_at: iso(at(-5)), finished_at: iso(at(-4)) }),      // hier : hors du planning
+      run('g', 'queued'),
+    ]
+    const routine = { id: 'r1', state: { enabled: true }, def: { routine: true as const, kind: 'reel' as const, phones: [], times: ['14:00', '19:30'], days: [], tz: 'UTC', opts: { airplaneOn: false, gapMin: 1, gapScroll: false, parallel: false } } }
+    const paused = { ...routine, id: 'r2', state: { enabled: false } }
+    // prochains passages : 19:30 aujourd'hui, puis demain (ignoré)
+    const next = (_d: unknown, from: number) => from < at(19, 30) ? at(19, 30) : at(38)
+    const plan = dayPlan(runs, [routine, paused], now, day, next)
+    expect(plan.map(i => `${i.key.split('@')[0]}:${i.kind}`)).toEqual(['a:done', 'b:failed', 'c:running', 'g:queued', 'd:scheduled', 'r1:routine'])
+    const byKey = Object.fromEntries(plan.map(i => [i.key.split('@')[0], i]))
+    expect(byKey.c.end).toBe(now)                                                  // en cours : jusqu'à maintenant
+    expect(byKey.a).toMatchObject({ ok: 11, done: 12, lane: 0 })
+    expect(byKey.b.lane).toBe(1)                                                   // chevauche « a » → ligne suivante
+    expect(byKey.d.start).toBe(at(18)); expect(byKey.r1.start).toBe(at(19, 30))
+  })
+  it('causes des échecs des dernières 24 h : la plus fréquente d’abord, comptes d’exemple sans doublon', () => {
+    const res = (n: string, e?: string, ok = false, p = 'SEDRA1') => ({ d: 'x', p, n, ok, ...(e ? { e } : {}) })
+    const runs = [
+      run('a', 'done', { started_at: iso(at(10)), progress: { results: [res('@a', 'iPhone injoignable (hors ligne chez iRemoTech)', false, 'SEDRA4'), res('@b', 'iPhone injoignable (hors ligne chez iRemoTech)', false, 'SEDRA4'), res('@c', 'compte non atteint'), res('@ok', undefined, true)] } }),
+      run('b', 'done', { started_at: iso(at(12)), progress: { results: [res('@a', 'IPHONE INJOIGNABLE (hors ligne chez iRemoTech)', false, 'SEDRA4'), res('@d')] } }),
+      run('old', 'done', { started_at: iso(at(-30)), progress: { results: [res('@z', 'vieux')] } }),
+    ]
+    const c = failureCauses(runs, now - 864e5)
+    expect(c.map(x => [x.reason, x.n])).toEqual([['iPhone injoignable (hors ligne chez iRemoTech)', 3], ['compte non atteint', 1], ['raison non précisée', 1]])
+    expect(c[0].sample).toEqual([{ n: '@a', p: 'SEDRA4' }, { n: '@b', p: 'SEDRA4' }])
+    expect(failureCauses([], 0)).toEqual([])
+  })
+})

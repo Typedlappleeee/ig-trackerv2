@@ -4,6 +4,7 @@
 // fiche (Reels, historique, étiquette et note du manager). Les comptes cochés peuvent être envoyés d'un clic vers un
 // lancement (Reels, Story CTA, warm-up). Calculs : lib/irtCrm.ts (pur, testé).
 import React, { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import { aggregateResults, startOfToday, shortNum, IRT_ACTIONS, type IrtAction, type IrtResultEntry } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
@@ -157,7 +158,7 @@ export default function IrtCrm(p: CrmProps) {
             <span style={{ minWidth: 0 }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span data-no-tr style={{ color: INK, fontWeight: 600 }}>{r.name}</span>
-                {r.isNew && <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, ...(r.fresh ? { color: '#4ADE80', background: 'rgba(74,222,128,0.16)' } : { color: '#93C5FD', background: 'rgba(96,165,250,0.16)' }) }}>{r.fresh ? 'NEW < 1 j' : 'NEW < 3 j'}</span>}
+                {r.isNew && <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, ...(r.fresh ? { color: '#04220F', background: '#4ADE80' } : { color: '#93C5FD', background: 'transparent', boxShadow: 'inset 0 0 0 1px rgba(96,165,250,0.7)' }) }} title={r.fresh ? 'Ajouté il y a moins de 24 h' : 'Ajouté il y a moins de 3 jours'}>{r.fresh ? '● NEW < 1 j' : 'NEW < 3 j'}</span>}
                 {tag && <span title={r.note?.note || tag.label} style={{ fontSize: 11 }}>{tag.icon}</span>}
                 {!tag && r.note?.note && <span title={r.note.note} style={{ fontSize: 11 }}>📝</span>}
               </span>
@@ -261,8 +262,10 @@ export default function IrtCrm(p: CrmProps) {
       )}
       <div style={{ marginTop: 10, fontSize: 12, color: DIM }}>Clique un compte pour ouvrir sa fiche · clique un titre de colonne pour trier · coche des comptes pour lancer une action dessus · <span style={{ color: GOLD }}>partagé avec toute l’agence</span></div>
 
-      {open && <Sheet r={open} entries={p.entries ?? []} onClose={() => setOpenKey(null)} canLaunch={!!p.onLaunch} onLaunch={k => launch(k, [open])} onLink={p.onLink ? url => p.onLink!(open.device, open.name, url) : undefined}
-        onNote={patch => void saveNote(p.scope, open.user, patch, p.byName ?? null).then(setNotes, () => toast('Note non enregistrée', 'bad'))} />}
+      {/* Fiche rendue dans <body> (portail) : dans l'application, un bloc parent animé décale tout élément « fixed », et la
+          fiche s'ouvrait tout en haut de la page au lieu de rester à l'écran (bug vu par le propriétaire le 30/11/2026) */}
+      {open && createPortal(<Sheet r={open} entries={p.entries ?? []} onClose={() => setOpenKey(null)} canLaunch={!!p.onLaunch} onLaunch={k => { setOpenKey(null); launch(k, [open]) }} onLink={p.onLink ? url => p.onLink!(open.device, open.name, url) : undefined}
+        onNote={patch => void saveNote(p.scope, open.user, patch, p.byName ?? null).then(setNotes, () => toast('Note non enregistrée', 'bad'))} />, document.body)}
     </div>
   )
 }

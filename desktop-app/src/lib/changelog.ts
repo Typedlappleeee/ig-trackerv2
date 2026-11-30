@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30p',
+    date: '2026-11-30',
+    title: { fr: 'Lancements et Serveur plus simples : menus déroulants, plusieurs iPhones détectés à la fois', en: 'Simpler launches and Server: drop-down menus, several iPhones detected at once' },
+    items: {
+      fr: ['Écrans de lancement : une seule ligne de menus déroulants (Groupe, Marché, « Cocher… », « Plus ») à la place des rangées de boutons ; les longues explications passent en info-bulle « i ». « Quand et où ? » devient un menu déroulant.', 'Barre de lancement toujours visible en bas de l’écran tant que l’étape « Lancer » est plus bas, et « Avant de lancer » : comptes de moins de 24 h, déjà publiés aujourd’hui, sans lien CTA, iPhone hors ligne, pas assez de vidéos.', 'Détection : plusieurs iPhones en même temps (avant, un seul à la fois), avec « Tout détecter » sur la page Téléphones.', 'NEW vert plein = moins de 24 h, NEW bleu en contour = moins de 3 jours.', 'Suivi des comptes : la fiche d’un compte s’ouvre maintenant à l’écran, sans avoir à remonter en haut de la page.', 'Serveur : frise « Aujourd’hui sur le serveur » (ce qui a tourné, tourne ou est prévu), bloc « Pourquoi ça a raté » sur 24 h, et détail d’une session plus lisible (iPhones en tuiles, échecs avec leur raison).'],
+      en: ['Launch screens: a single line of drop-down menus (Group, Market, “Tick…”, “More”) instead of rows of buttons; long explanations move to an “i” tooltip. “When and where?” becomes a drop-down.', 'Launch bar always visible at the bottom of the screen while the “Launch” step is further down, and “Before launching”: accounts under 24 h old, already posted today, without a CTA link, iPhone offline, not enough videos.', 'Detection: several iPhones at the same time (before, one at a time), with “Detect all” on the Phones page.', 'Solid green NEW = under 24 h, outlined blue NEW = under 3 days.', 'Account tracking: an account’s sheet now opens on screen, without having to scroll back to the top of the page.', 'Server: “Today on the server” timeline (what ran, is running or is planned), “Why it failed” block over 24 h, and a clearer session detail (iPhones as tiles, failures with their reason).'],
+    },
+  },
+  {
     id: '2026-11-30o',
     date: '2026-11-30',
     title: { fr: 'iRemoTech repensé pour les managers : suivi des comptes, accueil « à traiter », lancements plus rapides', en: 'iRemoTech rethought for managers: account tracking, “to handle” home, faster launches' },

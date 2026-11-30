@@ -1118,5 +1118,7 @@
  "Do NOT tap anything. Look at the switch on the right of the \"Trial\" row of this Instagram share page. Answer done ONLY if that switch is clearly ON (knob on the right side, coloured track). If it is OFF, missing or you are not sure, answer stop.",
  "hsl({0} 85% 82%)",
  "hsl({0} 45% 22%)",
- "comptes-{0}.csv"
+ "comptes-{0}.csv",
+ "0 1 auto",
+ "grp:∅"
 ]
