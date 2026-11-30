@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
 vi.mock('./iremotech', () => ({ snapshot: vi.fn(), sendAction: vi.fn(), deviceIp: vi.fn() }))
-import { storyGalleryPick, addLinkScreen, linkStickerPoint, okAboveSettingsLink, iosToggleOn, findStickerBox, stickerInCorner, stickerDrag, stickerDomain, createSheetShown } from './iremotechVision'
+import { storyGalleryPick, addLinkScreen, linkStickerPoint, okAboveSettingsLink, iosToggleOn, findStickerBox, stickerInCorner, stickerDrag, stickerDomain, bareLink, createSheetShown } from './iremotechVision'
 
 // Relevés réels (iPhone 406×720, 21/11/2026, TEST QUENTIN NOJB)
 const W = 406, H = 720
@@ -61,6 +61,9 @@ describe('Story — sticker lien en bas à droite', () => {
   it('sans texte perso → domaine du lien (sans www)', () => {
     expect(stickerDomain('https://www.example.com/promo')).toBe('example.com')
     expect(stickerDomain('example.com')).toBe('example.com')
+    // lien CTA : jamais de « https:// » (enregistré, affiché et tapé sans)
+    expect(bareLink(' https://mimisugar.fun/cynthiknzzz ')).toBe('mimisugar.fun/cynthiknzzz')
+    expect(bareLink('HTTP://exemple.com')).toBe('exemple.com'); expect(bareLink('exemple.com/a')).toBe('exemple.com/a'); expect(bareLink(null)).toBe('')
     expect(findStickerBox([wd('EXAMPLE.COM', 150, 110, 400)], stickerDomain('https://example.com'), W, H)).not.toBeNull()
   })
   it('au centre → pas dans le coin ; le glissement amène le bord droit à 92 % et le bas à 80 %', () => {

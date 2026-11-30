@@ -3,7 +3,7 @@
 // Actions : scanner un iPhone, vérifier le statut, lancer un warm-up iRemoTech — à l'unité ou en lot.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { deviceLabel, isDeviceOn, listJobs, launchAutomation, scanAccountsAndWait, queueAccountScan, type IrtDevice, type IrtJob } from '@/lib/iremotech'
-import { switchAccountByVision, detectAccountsByVision, forceCloseForegroundApp } from '@/lib/iremotechVision'
+import { switchAccountByVision, detectAccountsByVision, forceCloseForegroundApp, bareLink } from '@/lib/iremotechVision'
 import { deviceAccounts, ago, compactNum, fetchProfiles, loadProfileCache, avatarSrc, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, saveLiveRead, naturalCmp, ageTier, AGE_LABEL, type IgProfile, type AccountView } from '@/lib/irtAccounts'
 import { accountMarket, type IrtTeam } from '@/lib/irtTeam'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
@@ -234,8 +234,8 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
         <span style={cell}><Num n={p?.followers} /></span>
         <span style={cell}><Num n={p?.following} /></span>
         <span style={{ ...cell, flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
-          <input key={`${tkey}|${link}`} defaultValue={link} placeholder="Lien CTA (https://…)" disabled={!onLink}
-            onBlur={e => { const v = e.target.value.trim(); if (v !== link) onLink?.(id, a.username, v) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+          <input key={`${tkey}|${link}`} defaultValue={bareLink(link)} placeholder="Lien CTA (mon-lien.com)" disabled={!onLink}
+            onBlur={e => { const v = bareLink(e.target.value); e.target.value = v; if (v !== bareLink(link)) onLink?.(id, a.username, v) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
             style={{ height: 26, padding: '0 8px', borderRadius: 6, border: `1px solid ${FIELD_EDGE}`, background: FIELD_BG, color: INK, fontSize: 12, outline: 'none', minWidth: 0 }} data-no-tr />
           <span style={{ fontSize: 11, color: storyOn ? '#4ADE80' : DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {storyOn ? `● Story CTA en ligne · ${ago(new Date(story!).toISOString())}` : story ? `Dernière Story CTA ${ago(new Date(story).toISOString())}` : 'Aucune Story CTA'}

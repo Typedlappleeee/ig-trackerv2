@@ -396,14 +396,15 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [storyLink, setStoryLink] = useState('')               // lien CTA par défaut (Story)
   const [storyLinks, setStoryLinks] = useState<Record<string, string>>({}) // lien PAR container : `${dev}::${c}`
   const linkKey = (dev: string, c: string) => `${dev}::${c}`
-  const setLink = (dev: string, c: string, url: string) => {
+  const setLink = (dev: string, c: string, raw: string) => {
+    const url = raw.replace(/^\s*https?:\/\//i, '')   // jamais de « https:// » dans un lien CTA
     setStoryLinks(m => ({ ...m, [linkKey(dev, c)]: url })); saveStoryLink(dev, c, url)
     // partagé avec l'équipe (enregistré quand on arrête de taper)
     clearTimeout(linkTimers.current[linkKey(dev, c)])
     linkTimers.current[linkKey(dev, c)] = setTimeout(() => editTeam(t => { if (url.trim()) t.links[linkKey(dev, c)] = url.trim(); else delete t.links[linkKey(dev, c)] }), 800)
   }
   const linkTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
-  const linkOf = (dev: string, c: string) => storyLinks[linkKey(dev, c)] ?? team.links[linkKey(dev, c)] ?? ''
+  const linkOf = (dev: string, c: string) => (storyLinks[linkKey(dev, c)] ?? team.links[linkKey(dev, c)] ?? '').replace(/^\s*https?:\/\//i, '')
 
   const [airplaneOn, setAirplaneOn] = useState(true)
   const [uniqueUse, setUniqueUse] = useState(false)
@@ -2296,7 +2297,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             </div>
           )}
           <div style={{ ...lbl, margin: '0 0 6px' }}>Lien CTA par défaut</div>
-          <input value={storyLink} onChange={e => setStoryLink(e.target.value)} placeholder="https://mon-lien.com" style={{ ...inp, width: '100%', height: 32, marginBottom: 12 }} />
+          <input value={storyLink} onChange={e => setStoryLink(e.target.value.replace(/^\s*https?:\/\//i, ''))} placeholder="mon-lien.com" data-no-tr style={{ ...inp, width: '100%', height: 32, marginBottom: 12 }} />
           {totalJobs > 0 && (
             <>
               <div style={{ ...lbl, margin: '0 0 8px' }}>Lien CTA de chaque compte (prioritaire sur le défaut) · enregistré pour toute l’équipe, pré-rempli à chaque Story</div>
@@ -2304,7 +2305,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                 {[...sel].flatMap(dev => [...(selConts[dev] ?? [])].map(c => ({ dev, c }))).map(({ dev, c }) => (
                   <div key={`${dev}::${c}`} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <span style={{ minWidth: 130, fontSize: 12.5, fontWeight: 500, color: INK, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{(() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })()} · {c}</span>
-                    <input value={linkOf(dev, c)} onChange={e => setLink(dev, c, e.target.value)} placeholder={storyLink.trim() ? `défaut : ${storyLink.trim()}` : 'https://…'} style={{ ...inp, flex: 1, height: 32, fontSize: 12 }} />
+                    <input value={linkOf(dev, c)} onChange={e => setLink(dev, c, e.target.value)} placeholder={storyLink.trim() ? `défaut : ${storyLink.trim()}` : 'mon-lien.com/compte'} style={{ ...inp, flex: 1, height: 32, fontSize: 12 }} />
                   </div>
                 ))}
               </div>

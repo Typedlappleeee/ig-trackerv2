@@ -3413,6 +3413,9 @@ export function linkStickerPoint(words: { text: string; cx: number; cy: number }
   return null
 }
 
+/** Lien CTA SANS « https:// » : c'est ce qui est enregistré, affiché et tapé dans le sticker (demande du propriétaire,
+ *  30/11/2026 — Instagram ajoute le protocole lui-même). Pure. */
+export const bareLink = (link?: string | null): string => (link ?? '').trim().replace(/^https?:\/\//i, '')
 /** Texte affiché par le sticker lien sans texte perso : le domaine (sans www). Pure. */
 export function stickerDomain(link?: string): string {
   if (!link) return ''
@@ -3559,7 +3562,7 @@ async function finishStoryFromEditor(key: string, deviceId: string, W: number, H
   }
   // 9. Saisir l'URL — le champ URL est déjà focus à l'ouverture, on tape directement.
   hooks?.log?.('🔗 Saisie de l’URL…')
-  await sendAction(key, deviceId, { type: 'text', text: opts.link.trim() })
+  await sendAction(key, deviceId, { type: 'text', text: bareLink(opts.link) })
   await sleep(900)
   {
     // URL bien arrivée dans le champ ? (domaine relu, zoom sur le haut de l'écran). JAMAIS de 2e saisie à l'aveugle :

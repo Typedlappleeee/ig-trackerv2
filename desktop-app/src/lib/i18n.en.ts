@@ -5342,6 +5342,7 @@ export const EN: Dict = {
     ["{0} iPhone{1} · {2} sélectionné(s)", "{0} iPhone{1} · {2} selected"],
     ["🔔 Alerte iOS ({0})", "🔔 iOS alert ({0})"],
     ["🎞️ Dernière vidéo (1re vignette avec durée {0}) → tap ({1}, {2})", "🎞️ Latest video (1st thumbnail with duration {0}) → tap ({1}, {2})"],
+    ["Lien CTA (mon-lien.com)", "CTA link (my-link.com)"],
     ["il faut {0} copie(s) spoofée(s) dans « {1} », il n’en reste que {2} (un original n’est jamais publié : « Spoofer en copies » dans la Banque)", "{0} spoofed copy(ies) needed in “{1}”, only {2} left (an original is never posted: “Spoof into copies” in the Bank)"],
     ["🛡 « {0} » : « {1} » est un original, jamais publié en Story CTA → ignoré", "🛡 “{0}”: “{1}” is an original, never posted as a CTA Story → skipped"],
     ["🛡 {0} original(aux) laissé(s) de côté : seules les copies spoofées sont publiées, un original n’est jamais publié ni supprimé", "🛡 {0} original(s) left aside: only spoofed copies are posted, an original is never posted or deleted"],

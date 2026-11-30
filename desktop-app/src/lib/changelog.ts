@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30i',
+    date: '2026-11-30',
+    title: { fr: 'Story CTA : liens sans « https:// »', en: 'CTA Story: links without “https://”' },
+    items: {
+      fr: ['Les liens CTA s’affichent, s’enregistrent et sont tapés dans le sticker sans « https:// » (ex. mon-lien.com/compte). Les liens déjà enregistrés sont nettoyés automatiquement, rien à refaire.'],
+      en: ['CTA links are shown, saved and typed into the sticker without “https://” (e.g. my-link.com/account). Links already saved are cleaned automatically, nothing to redo.'],
+    },
+  },
+  {
     id: '2026-11-30h',
     date: '2026-11-30',
     title: { fr: 'Story CTA : l’original n’est jamais publié ni supprimé', en: 'CTA Story: the original is never posted or deleted' },
