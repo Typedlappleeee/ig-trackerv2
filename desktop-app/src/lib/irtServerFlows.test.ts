@@ -39,6 +39,16 @@ beforeEach(() => { calls.length = 0; Object.assign(state, { open: true, notInLis
 vi.stubGlobal('fetch', vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(4) })))
 
 describe('sessions serveur', () => {
+  it('Story CTA : un original n’est jamais publié ni supprimé, même avec l’option corbeille', async () => {
+    vi.useFakeTimers()
+    const { out, h } = hooks()
+    calls.length = 0
+    const p = runServerPhone('k', { dev: 'd1', name: 'STEVIE1', jobs: [{ container: '@a', vids: [vid('9', 'photo')], caption: 'txt', link: 'https://l.ink/a' }] }, { ...base, storyUnique: true, trash: true }, h, 'story')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(calls.some(c => c.startsWith('story'))).toBe(false)
+    expect(out.trash).toEqual([]); expect(out.story).toEqual([]); expect(out.skips).toBe(1)
+  })
   it('Story CTA : mode avion toujours, lien du compte, copie spoofée consommée, date gardée pour l’équipe', async () => {
     vi.useFakeTimers()
     const { out, h } = hooks()

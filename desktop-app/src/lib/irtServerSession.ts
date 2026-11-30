@@ -6,6 +6,7 @@
 // être reportée dans l'autre. Ce qui dépend de la session de l'utilisateur (Banque, résultats, réglages d'équipe) passe
 // par les fonctions `ServerHooks`, fournies par le programme serveur.
 import { uploadMedia, lastUploadError } from './iremotech'
+import { isSpoofCopy } from './bankSpaces'
 import {
   recalibrateTouch, disableAutoCorrect, forceCloseForegroundApp, airplaneReset, warmupEditsByVision, openTargetByVision,
   warmupByVision, postReelByVision, postStoryByVision, postCarouselByVision, setupProfileByVision, touchBroken,
@@ -114,6 +115,8 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
   for (const [ji, job] of p.jobs.entries()) {
     if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
     if (notFound.has(job.container)) { h.skip?.(); continue }
+    // Story CTA : jamais un original (seules les copies spoofées sont publiées) — plan ancien ou fait à la main
+    if (kind === 'story' && job.vids.some(v => !isSpoofCopy(v.title))) { log(`🛡 « ${job.container} » : « ${job.vids[0]?.title ?? '?'} » est un original, jamais publié en Story CTA → ignoré`); h.skip?.(); continue }
     if (unreachable.has(job.container)) { log(`⏭ « ${job.container} » sauté (compte non atteint plus tôt dans la session)`); h.tick(false); rec(job.container, false, 'compte non atteint (sauté)', ji); continue }
     try {
       log(`\n📦 ${unit(job.container)} « ${job.container} » · ${job.vids.map(v => v.title).join(' + ')}`)
@@ -193,10 +196,11 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
         for (const v of job.vids) h.bumpUsed(v.id)
         if (kind === 'story') h.teamStory?.(p.dev, job.container)
         else h.teamPosted?.(p.dev, job.container, job.vids.map(baseOf))
-        // Story : une COPIE spoofée publiée est toujours consommée ; sinon corbeille seulement si l'option est cochée
+        // Story : une COPIE spoofée publiée est toujours consommée, un original JAMAIS supprimé ; Reels / carrousel :
+        // corbeille seulement si l'option est cochée
         for (const v of job.vids) {
-          const copy = kind === 'story' && / · copie \d+/i.test(v.title)
-          if (!copy && !opts.trash) continue
+          const copy = kind === 'story' && isSpoofCopy(v.title)
+          if (kind === 'story' ? !copy : !opts.trash) continue
           h.trash?.(v.id)
           log(copy ? `🧬 copie « ${v.title} » consommée (corbeille)` : `🗑 « ${v.title} » publié → retiré de la Banque (corbeille, 7 j)`)
         }

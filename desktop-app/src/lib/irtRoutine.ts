@@ -5,6 +5,7 @@
 // Stockage : une ligne de `irt_server_runs` avec `status` = 'routine' (aucun SQL) — `plan` = la recette (RoutineDef),
 // `progress` = { enabled, next, last, lastError, fired }.
 import type { Market } from './captionMarkets'
+import { isSpoofCopy } from './bankSpaces'
 import type { ServerPlan, ServerOpts, ServerJob, ServerVid, ServerLoc } from './irtServerSession'
 
 export type RoutineKind = 'reel' | 'story' | 'warmup'
@@ -119,13 +120,12 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
   const media = rows.filter(r => !SENTINELS.includes(r.notes ?? '') && (r.storage_path || r.file_url) && !busy.has(r.id))
 
   if (def.kind === 'story') {
-    // Story CTA : jamais l'original d'une photo spoofée (seulement ses copies), jamais un média déjà publié
+    // Story CTA : SEULEMENT des copies spoofées (« … · copie N »), jamais un original (ni publié ni supprimé)
     const pool0 = media.filter(r => isVideo(r) || isImage(r))
-    const copyBases = new Set(pool0.filter(r => / · copie \d+/i.test(r.title ?? '')).map(r => baseOf(r.title)))
-    const pool = shuffle(pool0.filter(r => (r.used_count ?? 0) === 0 && !(r.tags ?? []).includes('spoof-src') && !(!(r.title ?? '').includes(' · ') && copyBases.has(baseOf(r.title)))))
+    const pool = shuffle(pool0.filter(r => (r.used_count ?? 0) === 0 && isSpoofCopy(r.title)))
     const st = def.story ?? { links: {}, defaultLink: '', texts: { mode: 'list' as const, list: [] } }
     const jobsN = phones.reduce((n, p) => n + p.targets.length, 0)
-    if (pool.length < jobsN) throw new Error(`il faut ${jobsN} média(s) jamais publié(s) dans « ${def.folder} », il n’en reste que ${pool.length}`)
+    if (pool.length < jobsN) throw new Error(`il faut ${jobsN} copie(s) spoofée(s) dans « ${def.folder} », il n’en reste que ${pool.length} (un original n’est jamais publié : « Spoofer en copies » dans la Banque)`)
     const texts = st.texts.mode === 'ai' && st.texts.market ? shuffle(await env.texts('cta', st.texts.market, st.texts.prompt, jobsN)) : []
     const list = st.texts.list ?? []
     const out = phones.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map((c): ServerJob | null => {

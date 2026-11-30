@@ -37,6 +37,7 @@ import { generateMarketCtas, ctaPrompt, saveCtaPrompt, DEFAULT_CTA_PROMPTS } fro
 import { MARKETS, DEFAULT_PROMPTS, marketPrompt, saveMarketPrompt, generateMarketCaptions, topUpReserve, loadTargetMarket, saveTargetMarket, countByMarket, pickCity, type Market } from '@/lib/captionMarkets'
 import { useConnections } from '@/lib/connections'
 import { startIrtLog, loadIrtResults, aggregateResults, startOfToday, shortNum, type IrtResultEntry } from '@/lib/irtResults'
+import { isSpoofCopy } from '@/lib/bankSpaces'
 import { fetchIgStats, staleAccounts, recentlyTried, mergeStats, loadStatsCache, pullIgStats, saveIgStats, liveViral, type IgStat } from '@/lib/irtStats'
 import { listJobs, scanAccountsAndWait, queueAccountScan, stopDevices, releaseDevices, type IrtJob } from '@/lib/iremotech'
 import { claudeStatus } from '@/lib/claude'
@@ -198,7 +199,6 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Reels / carrousels : média supprimé de la Banque une fois publié (décoché par défaut)
   // publié = retiré de la Banque (corbeille, 7 j) — ACTIVÉ par défaut (demande de l'équipe, 25/11/2026)
   const [reelOnce, setReelOnce] = useState(() => { try { return localStorage.getItem('sf-irt-reel-once2') !== '0' } catch { return true } })
-  const [storyOnce, setStoryOnce] = useState(() => { try { return localStorage.getItem('sf-irt-story-once2') !== '0' } catch { return true } })
   const [storyUnique, setStoryUnique] = useState(() => { try { return localStorage.getItem('sf-irt-story-unique') !== '0' } catch { return true } })
   // Setup compte : photo de profil générée + bio selon le marché du compte
   const [setupPfp, setSetupPfp] = useState(true)
@@ -908,7 +908,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       if (kind === 'story') for (const dev of sel) for (const c of selConts[dev] ?? []) { const l = linkOf(dev, c); if (l) links[`${dev}::${c}`] = l }
       await saveAsRoutine({
         kind, phones: routinePhones(sel, selConts), folder: src.folder, perAcct,
-        opts: { airplaneOn, gapMin, gapScroll, parallel, storyUnique, trash: kind === 'story' ? storyOnce : reelOnce },
+        opts: { airplaneOn, gapMin, gapScroll, parallel, storyUnique, trash: kind === 'story' ? false : reelOnce },
         ...(kind === 'story'
           ? { story: { links, defaultLink: storyLink.trim(), texts: ctaMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: ctaPrompt(capMarket) } : { mode: 'list' as const, list: captions } } }
           : { captions: capMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: marketPrompt(capMarket), location: capLocation } : { mode: 'list' as const, list: captions } }),
@@ -940,24 +940,14 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     // Reels / carrousels : JAMAIS deux fois la même vidéo (demande de l'équipe) — dossier : uniquement les médias jamais
     // publiés ; dans un lancement, aucun média repris. Pas assez de médias → rien n'est lancé.
     const noRepeat = kind !== 'story'
-    // Story CTA : JAMAIS l'original d'une photo spoofée en copies (demande de l'équipe) — seulement ses copies.
-    // Original = marqué « spoof-src » par « Spoofer en copies », ou titre sans « · » dont des copies existent.
-    // Original d'un média spoofé (sert à refaire des copies) : jamais publié en Story CTA (en Reels : publié puis supprimé comme les autres)
-    const base = (v: VidRef) => (v.title || v.id).split(' · ')[0].trim().toLowerCase()
-    const copyBases = new Set(pool.filter(v => / · copie \d+/i.test(v.title)).map(base))
-    let srcIds = new Set<string>()
-    try {
-      let q = supabase.from('content_bank').select('id').contains('tags', ['spoof-src']).is('deleted_at', null)
-      q = bankScope.orgId ? q.eq('org_id', bankScope.orgId) : q.eq('user_id', bankScope.userId).is('org_id', null)
-      const { data } = await q
-      srcIds = new Set(((data ?? []) as { id: string }[]).map(r => r.id))
-    } catch { /* noop */ }
-    const isOriginal = (v: VidRef) => srcIds.has(v.id) || (!v.title.includes(' · ') && copyBases.has(base(v)))
+    // Story CTA : SEULES les copies spoofées (« photo · copie N ») sont publiées, puis consommées. Un original — toute
+    // photo qui n'est pas une copie, même sans aucune copie — n'est JAMAIS publié ni supprimé (demande du propriétaire,
+    // 30/11/2026). Pas de copie → rien n'est lancé pour cette photo : « Spoofer en copies » dans la Banque.
     if (kind === 'story') {
       const before = pool.length
-      pool = pool.filter(v => !isOriginal(v))
-      if (pool.length < before) setLogs(l => [...l, `🧬 ${before - pool.length} photo(s) originale(s) écartée(s) : seules leurs copies spoofées sont publiées`])
-      if (!pool.length) { setLogs([`⚠ Aucune photo publiable : ce sont toutes des originaux spoofés. Les copies sont-elles dans ce dossier ?`]); setRunning(false); return }
+      pool = pool.filter(v => isSpoofCopy(v.title))
+      if (pool.length < before) setLogs(l => [...l, `🛡 ${before - pool.length} original(aux) laissé(s) de côté : seules les copies spoofées sont publiées, un original n’est jamais publié ni supprimé`])
+      if (!pool.length) { setLogs([`⚠ Aucune copie spoofée à publier : ${src.mode === 'folder' ? `le dossier « ${src.folder} »` : 'ta sélection'} ne contient que des originaux. Ouvre la Banque, sélectionne les photos puis « Spoofer en copies ».`]); setRunning(false); return }
     }
     if (noRepeat) {
       // pool choisi à la main : compteurs RELUS en base (le pool gardé dans le navigateur avait de vieux compteurs, et des
@@ -1068,7 +1058,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (serverMode) {
       const plan: ServerPlan = {
         kind,
-        opts: { airplaneOn, gapMin, gapScroll, parallel, carMusic, storyUnique, trash: kind === 'story' ? storyOnce && src.mode === 'folder' : reelOnce },
+        opts: { airplaneOn, gapMin, gapScroll, parallel, carMusic, storyUnique, trash: kind === 'story' ? false : reelOnce },
         phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.jobs.map(j => ({
           container: j.container, caption: j.caption, location: locToServer(j.location), ...(kind === 'story' ? { link: j.link } : {}),
           vids: j.vids.map(v => ({ id: v.id, title: v.title, filename: mediaFilename(v, kind), storage_path: v.storage_path, file_url: v.file_url })),
@@ -1215,15 +1205,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         if (posted && kind === 'story') editTeam(t => { t.lastStory[`${p.dev}::${job.container}`] = Date.now() })
         // Reel / carrousel publié : ses vidéos d'origine retenues pour ce compte (jamais une autre copie plus tard)
         if (posted && kind !== 'story') { const own = `${p.dev}::${job.container}`, b = job.vids.map(baseOf); editTeam(t => { t.posted[own] = [...new Set([...(t.posted[own] ?? []), ...b])].slice(-200) }) }
-        // Story CTA à usage unique : la photo publiée est retirée de la Banque (elle ne resservira jamais)
         // Story CTA : une COPIE spoofée publiée est consommée (corbeille, récupérable 7 j) → le compteur « N copies »
         // de l'original baisse ; quand il n'y en a plus, on re-spoofe l'original (jamais publié lui-même)
-        const consumed = new Set<string>()
-        if (posted && kind === 'story') for (const v of job.vids) if (/ · copie \d+/i.test(v.title)) {
-          try { await supabase.from('content_bank').update({ deleted_at: new Date().toISOString() }).eq('id', v.id); consumed.add(v.id); push(`${tag} 🧬 copie « ${v.title} » consommée (corbeille)`); void respoofIfNoCopyLeft(v, marketOf(p.dev, job.container), m => push(`${tag} ${m}`)) } catch { /* noop */ }
-        }
-        if (posted && kind === 'story' && storyOnce && src.mode === 'folder') for (const v of job.vids.filter(x => !consumed.has(x.id))) {
-          try { await supabase.from('content_bank').update({ deleted_at: new Date().toISOString() }).eq('id', v.id); push(`${tag} 🗑 « ${v.title} » publiée → retirée de la Banque (corbeille, 7 j)`) } catch { /* noop */ }
+        if (posted && kind === 'story') for (const v of job.vids) if (isSpoofCopy(v.title)) {
+          try { await supabase.from('content_bank').update({ deleted_at: new Date().toISOString() }).eq('id', v.id); push(`${tag} 🧬 copie « ${v.title} » consommée (corbeille)`); void respoofIfNoCopyLeft(v, marketOf(p.dev, job.container), m => push(`${tag} ${m}`)) } catch { /* noop */ }
         }
         // Reels / carrousels : média supprimé de la Banque une fois publié (option)
         if (posted && kind !== 'story' && reelOnce) for (const v of job.vids) {
@@ -2286,15 +2271,12 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         <div style={card}>
           <StepHead n={2} title="Quelles photos et quel lien ?" sub="Chaque container publie une Story avec une photo tirée au hasard et son lien sticker." />
           {sourceRow('story')}
-          {storySrc.mode === 'folder' && <p style={{ margin: '0 0 12px', fontSize: 12, color: MUTED }}>Au lancement, toutes les photos du dossier sont prises (y compris les nouvelles) : les moins publiées passent en premier, sans doublon.</p>}
+          {storySrc.mode === 'folder' && <p style={{ margin: '0 0 12px', fontSize: 12, color: MUTED }}>Au lancement, toutes les copies du dossier sont prises (y compris les nouvelles) : les moins publiées passent en premier, sans doublon.</p>}
+          <p style={{ margin: '0 0 12px', fontSize: 12, color: MUTED }}>🛡 Seules les copies spoofées (« photo · copie 1 »…) sont publiées, puis mises à la corbeille (7 jours). Un original n’est jamais publié ni supprimé : sans copie, la photo est laissée de côté. Quand la dernière copie est publiée, de nouvelles copies sont refaites à partir de l’original.</p>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', margin: '0 0 12px' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer' }}>
               <input type="checkbox" checked={storyUnique} disabled={running} onChange={e => { setStoryUnique(e.target.checked); try { localStorage.setItem('sf-irt-story-unique', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
               🧬 Métadonnées uniques <span style={{ color: DIM, fontSize: 11.5 }}>(chaque photo ou vidéo envoyée est rendue unique : photo = micro-recadrage + EXIF d’iPhone, vidéo = métadonnées d’iPhone réécrites)</span>
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer' }}>
-              <input type="checkbox" checked={storyOnce} disabled={running} onChange={e => { setStoryOnce(e.target.checked); try { localStorage.setItem('sf-irt-story-once2', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
-              🗑 Retirer de la Banque une fois publiée <span style={{ color: DIM, fontSize: 11.5 }}>(mode dossier · corbeille, récupérable 7 jours)</span>
             </label>
           </div>
           {storySrc.mode === 'pick' && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>

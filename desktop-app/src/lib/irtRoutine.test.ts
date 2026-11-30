@@ -58,4 +58,12 @@ describe('routines : plan d’un passage', () => {
     const j = plan.phones[0].jobs[0]
     expect(j.link).toBe('https://l.ink/a'); expect(j.caption).toBe('clique'); expect(j.vids[0].id).not.toBe('o')
   })
+  it('Story CTA : une photo sans copie n’est jamais prise (original jamais publié)', async () => {
+    const img = (id: string, title: string): BankRowLite => ({ id, title, storage_path: `p/${id}.jpg`, file_url: null, used_count: 0 })
+    const story = { links: {}, defaultLink: 'https://l.ink/x', texts: { mode: 'list' as const, list: [] } }
+    await expect(buildRoutinePlan({ ...def, kind: 'story', story }, env([img('o1', 'cta 1'), img('o2', 'cta 2')], { containers: async () => ['@a'] })))
+      .rejects.toThrow(/il faut 1 copie\(s\) spoofée\(s\).*il n’en reste que 0/)
+    const plan = await buildRoutinePlan({ ...def, kind: 'story', story }, env([img('o1', 'cta 1'), img('c', 'cta 2 · copie 1')], { containers: async () => ['@a'] }))
+    expect(plan.phones[0].jobs[0].vids[0].id).toBe('c')
+  })
 })

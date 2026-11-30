@@ -13,6 +13,9 @@ export const MODEL_SUBS = ['Reels', 'Feed', 'Stories', 'Genjutsu'] as const
 
 /** Titre d'origine d'une copie : avant le 1er « · » (« kenz 122 · v1 · copie 3 » → « kenz 122 »). Pure. */
 export const baseTitle = (t: string | null | undefined) => (t ?? '').split(' · ')[0].trim().toLowerCase()
+/** Copie spoofée (« photo · copie 3 »). Story CTA : SEULES les copies sont publiées puis consommées — un original
+ *  (tout autre titre) n'est jamais publié ni supprimé (demande du propriétaire, 30/11/2026). Pure. */
+export const isSpoofCopy = (t: string | null | undefined) => / · copie \d+/i.test(t ?? '')
 
 /** Empile les copies sous l'original (même dossier, même titre d'origine). L'original (titre exact) représente la
  *  pile, sinon le plus ancien… ici le 1er de la liste (ordre déjà trié). `open` = piles dépliées (clé de pile).

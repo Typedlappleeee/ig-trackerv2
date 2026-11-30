@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30h',
+    date: '2026-11-30',
+    title: { fr: 'Story CTA : l’original n’est jamais publié ni supprimé', en: 'CTA Story: the original is never posted or deleted' },
+    items: {
+      fr: ['Story CTA (PC, serveur et routines) : seules les copies spoofées (« photo · copie 1 »…) sont publiées. Une photo sans copie est laissée de côté : elle n’est ni publiée ni supprimée.', 'L’option « Retirer de la Banque une fois publiée » de la Story CTA disparaît : une copie publiée part à la corbeille (7 jours), l’original reste toujours dans la Banque.'],
+      en: ['CTA Story (PC, server and routines): only spoofed copies (“photo · copie 1”…) are posted. A photo without a copy is left aside: it is neither posted nor deleted.', 'The CTA Story option “Remove from the Bank once posted” is gone: a posted copy goes to the trash (7 days), the original always stays in the Bank.'],
+    },
+  },
+  {
     id: '2026-11-30g',
     date: '2026-11-30',
     title: { fr: 'Comptes : compteurs du jour remis à zéro à minuit', en: 'Accounts: daily counters reset at midnight' },
