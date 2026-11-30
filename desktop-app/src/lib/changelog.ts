@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30e',
+    date: '2026-11-30',
+    title: { fr: 'Tri par marché et Reels viraux à jour chaque jour', en: 'Sort by market and viral Reels refreshed every day' },
+    items: {
+      fr: ['Comptes Instagram et Résultats : filtre par marché qui marche vraiment. Le marché d’un compte = le sien, sinon celui de son iPhone (un iPhone US = tous ses comptes US), sinon deviné d’après le groupe ou le nom de l’iPhone (« LINA GER » → Allemagne). Le choix des iPhones utilise la même règle.', 'Stats Instagram et badges « 🚀 » relus une fois par JOUR (dès la première ouverture de la journée), et plus « 24 h après la dernière lecture » : les viraux sont à jour avant le posting.', 'Correctif : rafraîchir la page pendant la lecture des stats bloquait les comptes restants pendant 12 h. Ils sont maintenant repris tout de suite.', 'Un Reel viral sorti de la fenêtre de 48 h n’est plus affiché. Le bouton ↻ du choix des iPhones relit aussi les stats du jour.'],
+      en: ['Instagram accounts and Results: a market filter that really works. An account’s market = its own, otherwise its iPhone’s (a US iPhone = all its accounts US), otherwise guessed from the iPhone’s group or name (“LINA GER” → Germany). The iPhone picker uses the same rule.', 'Instagram stats and “🚀” badges re-read once per DAY (from the first opening of the day), no longer “24 h after the last read”: viral Reels are up to date before posting.', 'Fix: refreshing the page while stats were being read blocked the remaining accounts for 12 h. They are now picked up right away.', 'A viral Reel that left the 48 h window is no longer shown. The ↻ button of the iPhone picker also re-reads today’s stats.'],
+    },
+  },
+  {
     id: '2026-11-30d',
     date: '2026-11-30',
     title: { fr: 'Comptes NEW : deux niveaux', en: 'NEW accounts: two levels' },

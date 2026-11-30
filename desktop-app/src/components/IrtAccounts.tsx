@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { deviceLabel, isDeviceOn, listJobs, launchAutomation, scanAccountsAndWait, queueAccountScan, type IrtDevice, type IrtJob } from '@/lib/iremotech'
 import { switchAccountByVision, detectAccountsByVision, forceCloseForegroundApp } from '@/lib/iremotechVision'
 import { deviceAccounts, ago, compactNum, fetchProfiles, loadProfileCache, avatarSrc, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, saveLiveRead, naturalCmp, ageTier, AGE_LABEL, type IgProfile, type AccountView } from '@/lib/irtAccounts'
-import type { IrtTeam } from '@/lib/irtTeam'
+import { accountMarket, type IrtTeam } from '@/lib/irtTeam'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import { toast } from '@/lib/ui'
 import { loadCreatedAccounts } from '@/lib/irtCreatedAccounts'
@@ -55,7 +55,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
   const scannedRef = useRef<Record<string, string | null>>({})
   // iPhones dans l'ordre naturel (STEVIE1, STEVIE2… STEVIE10) ; filtre par marché de l'iPhone
   const [mkt, setMkt] = useState<Market | ''>('')
-  const devices = useMemo(() => [...devicesIn].sort((a, b) => naturalCmp(deviceLabel(a), deviceLabel(b))).filter(d => !mkt || team?.markets[d.public_id] === mkt), [devicesIn, mkt, team])
+  const devices = useMemo(() => [...devicesIn].sort((a, b) => naturalCmp(deviceLabel(a), deviceLabel(b))), [devicesIn])
   const createdAt = useMemo(() => Object.fromEntries(loadCreatedAccounts().filter(a => a.username).map(a => [a.username!.toLowerCase(), a.at])), [])
   const creds = useMemo(() => Object.fromEntries(loadCreatedAccounts().filter(a => a.username && a.password).map(a => [a.username!.toLowerCase(), a])), [])
 
@@ -169,16 +169,18 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
   }
 
   // ── chiffres + filtres ──
-  const flat = devices.flatMap(d => (view[d.public_id]?.accounts ?? []).map(a => ({ d, a })))
+  // marché d'un compte : le sien, sinon celui de son iPhone (choisi, ou deviné d'après le groupe / le nom)
+  const mktOf = (d: IrtDevice, a: AccountView) => team ? accountMarket(team, d.public_id, '@' + a.username, deviceLabel(d)) : null
+  const flat = devices.flatMap(d => (view[d.public_id]?.accounts ?? []).map(a => ({ d, a }))).filter(x => !mkt || mktOf(x.d, x.a) === mkt)
   const count = (f: (a: AccountView) => boolean) => flat.filter(x => f(x.a)).length
   const stats = { total: flat.length, running: count(a => !!a.running) }
   const qq = q.trim().toLowerCase().replace(/^@/, '')
-  const match = (a: AccountView) => (!qq || a.username.includes(qq) || (profiles[a.username]?.full_name ?? '').toLowerCase().includes(qq))
+  const match = (a: AccountView, d?: IrtDevice) => (!qq || a.username.includes(qq) || (profiles[a.username]?.full_name ?? '').toLowerCase().includes(qq)) && (!mkt || !d || mktOf(d, a) === mkt)
   const toggle = (k: string) => setSel(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n })
-  const withAccounts = devices.filter(d => (view[d.public_id]?.accounts.length ?? 0) > 0)
+  const withAccounts = devices.filter(d => (view[d.public_id]?.accounts ?? []).some(a => !mkt || mktOf(d, a) === mkt))
   const empty = devices.filter(d => !(view[d.public_id]?.accounts.length))
   const shown = (devFilter === 'all' ? withAccounts : withAccounts.filter(d => d.public_id === devFilter))
-  const rows = shown.flatMap(d => (view[d.public_id]?.accounts ?? []).filter(match).map(a => ({ d, a })))
+  const rows = shown.flatMap(d => (view[d.public_id]?.accounts ?? []).filter(a => match(a, d)).map(a => ({ d, a })))
   const allShownKeys = rows.map(r => keyOf(r.d.public_id, r.a.username))
   const allChecked = allShownKeys.length > 0 && allShownKeys.every(k => sel.has(k))
 
@@ -251,7 +253,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
 
   const GroupHead = ({ d }: { d: IrtDevice }) => {
     const id = d.public_id, v = view[id], closed = collapsed.has(id)
-    const n = (v?.accounts ?? []).filter(match).length
+    const n = (v?.accounts ?? []).filter(a => match(a, d)).length
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', borderTop: `1px solid ${EDGE}`, background: '#0C0C0E', flexWrap: 'wrap' }}>
         <button onClick={() => setCollapsed(c => { const x = new Set(c); if (x.has(id)) x.delete(id); else x.add(id); return x })} style={{ background: 'none', border: 'none', color: MUTED, cursor: 'pointer', fontSize: 12, width: 16, padding: 0 }}>{closed ? '▸' : '▾'}</button>
@@ -277,7 +279,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un compte…" style={{ ...btn, cursor: 'text', flex: '1 1 200px', minWidth: 0, color: INK, outline: 'none' }} />
-        <select value={mkt} onChange={e => setMkt(e.target.value as Market | '')} style={{ ...btn, maxWidth: 170 }} title="Trier les iPhones par marché">
+        <select value={mkt} onChange={e => setMkt(e.target.value as Market | '')} style={{ ...btn, maxWidth: 170 }} title="Marché du compte : le sien, sinon celui de son iPhone (choisi dans Téléphones, ou deviné d’après son groupe)">
           <option value="">Tous les marchés</option>
           {MARKETS.map(m => <option key={m.k} value={m.k}>{m.label}</option>)}
         </select>
@@ -299,7 +301,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
           {loaded && !rows.length && <div style={{ padding: 16, fontSize: 13, color: MUTED, borderTop: `1px solid ${EDGE}` }}>{flat.length ? 'Aucun compte ne correspond.' : 'Aucun compte connu : « 🔄 Tout scanner » lit les comptes connectés sur tes iPhones.'}</div>}
           {grouped
             ? shown.map(d => {
-              const accs = (view[d.public_id]?.accounts ?? []).filter(match)
+              const accs = (view[d.public_id]?.accounts ?? []).filter(a => match(a, d))
               if (!accs.length) return null
               return <div key={d.public_id}><GroupHead d={d} />{!collapsed.has(d.public_id) && accs.map(a => <Row key={a.username} d={d} a={a} />)}</div>
             })

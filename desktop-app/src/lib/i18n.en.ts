@@ -5343,6 +5343,8 @@ export const EN: Dict = {
     ["🔔 Alerte iOS ({0})", "🔔 iOS alert ({0})"],
     ["🎞️ Dernière vidéo (1re vignette avec durée {0}) → tap ({1}, {2})", "🎞️ Latest video (1st thumbnail with duration {0}) → tap ({1}, {2})"],
     ["écran « New post » → Next en haut à droite ({0}, {1})", "“New post” screen → Next at the top right ({0}, {1})"],
+    ["Marché du compte : le sien, sinon celui de son iPhone (choisi dans Téléphones, ou deviné d’après son groupe)", "Account market: its own, otherwise its iPhone’s (set in Phones, or guessed from its group)"],
+    ["Auto : {0}", "Auto: {0}"],
     ["Nouveau < 1 j", "New < 1 d"],
     ["Nouveau < 3 j", "New < 3 d"],
     ["Nouveaux (< 1 j)", "New (< 1 d)"],

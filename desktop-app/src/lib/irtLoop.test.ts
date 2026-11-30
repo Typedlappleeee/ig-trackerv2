@@ -169,3 +169,25 @@ describe('autre app : téléphone', () => {
     expect(otherAppOpened(['Calls', 'Contacts', 'Keypad'].map(text => ({ text })))).toBe(true)
   })
 })
+
+describe('marché d’un iPhone et de ses comptes', async () => {
+  const { guessMarket, phoneMarket, accountMarket, emptyTeam } = await import('./irtTeam')
+  it('devine le marché d’après le groupe ou le nom', () => {
+    expect(guessMarket('LINA GER')).toBe('de')
+    expect(guessMarket('LINAGER1')).toBe('de')
+    expect(guessMarket('Kenza USA')).toBe('us')
+    expect(guessMarket('STEVIE US')).toBe('us')
+    expect(guessMarket('Zoé FR')).toBe('fr')
+    expect(guessMarket('STEVIE7')).toBeNull()
+    expect(guessMarket('SEDRA3')).toBeNull()
+  })
+  it('iPhone US → tous ses comptes US, sauf marché propre au compte', () => {
+    const t = { ...emptyTeam(), markets: { d1: 'us' as const }, groups: { d2: 'LINA GER' }, acctMarkets: { 'd1::@x': 'fr' as const } }
+    expect(phoneMarket(t, 'd1')).toEqual({ market: 'us', auto: false })
+    expect(phoneMarket(t, 'd2')).toEqual({ market: 'de', auto: true })
+    expect(accountMarket(t, 'd1', '@a')).toBe('us')
+    expect(accountMarket(t, 'd1', '@x')).toBe('fr')
+    expect(accountMarket(t, 'd2', '@b')).toBe('de')
+    expect(accountMarket(t, 'd3', '@c', 'STEVIE1')).toBeNull()
+  })
+})

@@ -93,6 +93,26 @@ export async function updateTeam(s: Scope, change: (t: IrtTeam) => void): Promis
 export function teamMarketOf(t: IrtTeam, dev: string, target: string, fallback: Market): Market {
   return t.acctMarkets[`${dev}::${target}`] ?? t.markets[dev] ?? fallback
 }
+/** Marché deviné d'après un nom de groupe ou d'iPhone (« LINA GER », « STEVIE US », « Kenza FR ») — sert seulement aux
+ *  filtres et aux tris quand aucun marché n'a été choisi. Pure. */
+export function guessMarket(text: string | null | undefined): Market | null {
+  const t = ` ${(text ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ')} `
+  if (/ (GER|DE|DEU|GERMANY|ALLEMAGNE|DEUTSCH|DEUTSCHLAND) /.test(t) || /(GERMAN|ALLEMA|DEUTSCH)/.test(t) || /[A-Z]GER\d* $/.test(t)) return 'de'
+  if (/ (US|USA|UNITED STATES|ETATS UNIS|AMERICA) /.test(t) || /[A-Z]USA?\d* $/.test(t)) return 'us'
+  if (/ (FR|FRA|FRANCE) /.test(t) || /(FRANCE|FRANCAIS)/.test(t)) return 'fr'
+  return null
+}
+/** Marché d'un iPhone : celui choisi, sinon deviné d'après son groupe puis son nom. `auto` = deviné. Pure. */
+export function phoneMarket(t: IrtTeam, dev: string, label?: string | null): { market: Market | null; auto: boolean } {
+  const set = t.markets[dev]
+  if (set) return { market: set, auto: false }
+  const g = guessMarket(t.groups[dev]) ?? guessMarket(label)
+  return { market: g, auto: !!g }
+}
+/** Marché d'un compte : le sien, sinon celui de son iPhone (choisi ou deviné). Un iPhone US = tous ses comptes US. Pure. */
+export function accountMarket(t: IrtTeam, dev: string, target: string, label?: string | null): Market | null {
+  return t.acctMarkets[`${dev}::${target}`] ?? phoneMarket(t, dev, label).market
+}
 /** Groupes créés ou attribués, triés. Pure. */
 export function teamGroups(t: IrtTeam): string[] {
   return [...new Set([...t.groupNames, ...Object.values(t.groups)])].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }))

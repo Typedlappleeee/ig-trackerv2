@@ -68,15 +68,24 @@ export function compactStat(raw: unknown): IgStat | null {
 }
 /** Comptes à relire : jamais lus ou lus il y a plus de 24 h (ou tous si `force`). Pure. */
 export function staleAccounts(usernames: string[], stats: Record<string, IgStat>, now = Date.now(), force = false): string[] {
+  // « une fois par jour » = pas encore relu AUJOURD'HUI (minuit local) : avant, un compte relu hier à 16 h n'était pas
+  // relu avant 16 h aujourd'hui, donc les Reels viraux n'étaient pas à jour au moment du posting de 13 h
+  const d0 = new Date(now); d0.setHours(0, 0, 0, 0)
   return [...new Set(usernames.map(u => u.replace(/^@/, '').toLowerCase()).filter(Boolean))]
-    .filter(u => force || !stats[u] || now - Date.parse(stats[u].at) > STATS_TTL)
+    .filter(u => force || !stats[u] || Date.parse(stats[u].at) < d0.getTime() || now - Date.parse(stats[u].at) > STATS_TTL)
+}
+/** Reels viraux encore DANS la fenêtre de 48 h (une stat d'hier peut contenir un Reel sorti de la fenêtre). Pure. */
+export function liveViral(s: IgStat | undefined, now = Date.now()): { code: string; views: number; at: number }[] {
+  return (s?.viral48 ?? []).filter(v => !v.at || now - v.at <= 48 * 3600_000)
 }
 
 // Comptes déjà DEMANDÉS récemment (même si la lecture a échoué) : sans ce mémo, un compte dont la lecture rate n'était
 // jamais enregistré → relu à chaque ouverture de page, toutes les 3 h et à chaque détection, sur chaque PC → requêtes
-// HikerAPI qui s'envolaient. Une seule tentative par compte toutes les 12 h (navigateur), sauf « Relire les stats ».
+// HikerAPI qui s'envolaient. Une seule tentative par compte toutes les 4 h (navigateur), sauf « Relire les stats ».
+// Marqué PAQUET PAR PAQUET, au moment où le paquet est vraiment demandé (avant : toute la liste d'un coup → un F5
+// pendant la lecture bloquait 12 h les comptes pas encore lus, vu le 30/11/2026 : viraux pas à jour avant le posting).
 const TRIED_KEY = 'sf-irt-igstats-tried'
-const TRIED_TTL = 12 * 3600_000
+const TRIED_TTL = 4 * 3600_000
 function loadTried(): Record<string, number> { try { return JSON.parse(localStorage.getItem(TRIED_KEY) ?? '{}') } catch { return {} } }
 export function recentlyTried(u: string, now = Date.now()): boolean { const t = loadTried()[u]; return !!t && now - t < TRIED_TTL }
 function markTried(us: string[]) {
@@ -90,20 +99,24 @@ function markTried(us: string[]) {
 export async function fetchIgStats(apiKey: string, usernames: string[], onBatch?: (s: Record<string, IgStat>) => void): Promise<Record<string, IgStat>> {
   const out: Record<string, IgStat> = {}
   lastStatsError = null
-  markTried(usernames)
   for (let i = 0; i < usernames.length; i += 8) {
     try {
       const part = usernames.slice(i, i + 8)
-      // 1) fonction Supabase (clé HikerAPI = secret Supabase), 2) repli : relais Vercel (si HIKERAPI_KEY y est aussi)
+      markTried(part)
+      // 1) relais Vercel (clé HIKERAPI_KEY), 2) repli : fonction Supabase (si elle est déployée)
       let j: { ok?: boolean; stats?: Record<string, unknown> } = {}
       try {
-        const { data: s } = await supabase.auth.getSession()
-        const r = await fetch(FN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.session?.access_token ?? ''}` }, body: JSON.stringify({ irt: 'stats', usernames: part }) })
+        const r = await fetch('/api/iremotech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'stats', apiKey, usernames: part }) })
         j = await r.json()
       } catch { /* repli */ }
       if (!j.ok) {
-        const r = await fetch('/api/iremotech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'stats', apiKey, usernames: part }) })
-        j = await r.json()
+        const first = j
+        try {
+          const { data: s } = await supabase.auth.getSession()
+          const r = await fetch(FN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.session?.access_token ?? ''}` }, body: JSON.stringify({ irt: 'stats', usernames: part }), signal: AbortSignal.timeout(20_000) })
+          j = await r.json()
+        } catch { j = first }
+        if (!j.ok && (first as { error?: string }).error) j = first
       }
       lastStatsError = j.ok ? null : String((j as { error?: string }).error ?? 'lecture impossible')
       const batch: Record<string, IgStat> = {}

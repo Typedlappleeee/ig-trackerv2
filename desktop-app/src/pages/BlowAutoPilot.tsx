@@ -27,7 +27,7 @@ import { enqueueServerRun, serversOnline, saveRoutine } from '@/lib/irtServer'
 import { cleanTimes, describeRhythm, type RoutineDef } from '@/lib/irtRoutine'
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier } from '@/lib/irtAccounts'
-import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam } from '@/lib/irtTeam'
+import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
 import { setVisionBrain, setVisionBrainClaude } from '@/lib/visionBrain'
 import { runImageSpoof, runVideoMetaSpoof, SPOOF_DEVICES } from '@/lib/studioTools'
 import { API_ORIGIN } from '@/lib/scaleflowLink'
@@ -37,7 +37,7 @@ import { generateMarketCtas, ctaPrompt, saveCtaPrompt, DEFAULT_CTA_PROMPTS } fro
 import { MARKETS, DEFAULT_PROMPTS, marketPrompt, saveMarketPrompt, generateMarketCaptions, topUpReserve, loadTargetMarket, saveTargetMarket, countByMarket, pickCity, type Market } from '@/lib/captionMarkets'
 import { useConnections } from '@/lib/connections'
 import { startIrtLog, loadIrtResults, aggregateResults, type IrtResultEntry } from '@/lib/irtResults'
-import { fetchIgStats, staleAccounts, recentlyTried, mergeStats, loadStatsCache, pullIgStats, saveIgStats, type IgStat } from '@/lib/irtStats'
+import { fetchIgStats, staleAccounts, recentlyTried, mergeStats, loadStatsCache, pullIgStats, saveIgStats, liveViral, type IgStat } from '@/lib/irtStats'
 import { listJobs, scanAccountsAndWait, queueAccountScan, stopDevices, releaseDevices, type IrtJob } from '@/lib/iremotech'
 import { claudeStatus } from '@/lib/claude'
 import { loadDevContainers, saveDevContainers, addDevContainer, removeDevContainer, loadStoryLink, saveStoryLink, setContainerScope, pullContainers, subscribeContainers } from '@/lib/irtContainers'
@@ -257,9 +257,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const contsCount = Object.values(conts).flat().filter(c => c.startsWith('@')).length
   useEffect(() => {
     if (!irt.key || !contsCount) return
-    const t = setTimeout(() => void refreshIgStats(false), 15_000)
-    const h = setInterval(() => void refreshIgStats(false), 3 * 3600_000)
-    return () => { clearTimeout(t); clearInterval(h) }
+    const t = setTimeout(() => void refreshIgStats(false), 8_000)
+    const h = setInterval(() => void refreshIgStats(false), 30 * 60_000)
+    const vis = () => { if (document.visibilityState === 'visible') void refreshIgStats(false) }
+    document.addEventListener('visibilitychange', vis)
+    return () => { clearTimeout(t); clearInterval(h); document.removeEventListener('visibilitychange', vis) }
   }, [irt.key, contsCount]) // eslint-disable-line react-hooks/exhaustive-deps
   // Âge d'un compte / container : la date la plus récente connue parmi 1re apparition suivie par ScaleFlow, lecture
   // iRemoTech (list_accounts : 1re lecture qui le contient) et création par ScaleFlow (comptes créés, containers compris)
@@ -1636,7 +1638,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const phonePicker = (opts?: { manage?: boolean; jbOnly?: boolean }) => (
     <Step n={opts?.manage ? 0 : 1} title={opts?.manage ? 'iPhones et comptes' : 'Où ?'} sub={opts?.manage ? 'Une carte par iPhone : son groupe, son marché, ses comptes. « Détecter » relit les comptes directement sur l’iPhone.' : totalJobs ? `${sel.size} iPhone${sel.size > 1 ? 's' : ''} · ${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))} sélectionné(s)` : 'Choisis les iPhones et leurs comptes / containers'}
       right={<span style={{ display: 'flex', gap: 6 }}>
-        <button style={{ ...btn, height: 28, fontSize: 12 }} disabled={loading} title={`Clé iRemoTech utilisée : …${(irt.key ?? '').slice(-4)}`} onClick={() => load(false)}>{loading ? '…' : '↻'}</button>
+        <button style={{ ...btn, height: 28, fontSize: 12 }} disabled={loading} title={`Clé iRemoTech utilisée : …${(irt.key ?? '').slice(-4)}`} onClick={() => { void load(false); void refreshIgStats(false) }}>{loading ? '…' : '↻'}</button>
         <button style={{ ...btn, height: 28, fontSize: 12 }} disabled={!devices.length} onClick={() => { const on = devices.filter(isDeviceOn).map(d => d.public_id); setSel(new Set(on)); setSelConts(sc => { const n = { ...sc }; for (const id of on) n[id] = new Set(conts[id] ?? []); return n }) }}>Tous les iPhones en ligne</button>
         {sel.size > 0 && <button style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => { setSel(new Set()); setSelConts({}) }}>Effacer</button>}
       </span>}>
@@ -1662,7 +1664,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         const qq = pickQ.trim().toLowerCase().replace(/^@/, '')
         const hit = (d: IrtDevice) => (!qq || deviceLabel(d).toLowerCase().includes(qq) || (conts[d.public_id] ?? []).some(c => c.toLowerCase().replace(/^@/, '').includes(qq)))
           && (!grpFilter || (grpFilter === '∅' ? !team.groups[d.public_id] : team.groups[d.public_id] === grpFilter))
-          && (!mktFilter || team.markets[d.public_id] === mktFilter)
+          && (!mktFilter || phoneMarket(team, d.public_id, deviceLabel(d)).market === mktFilter)
         // par groupe, puis dans l'ordre naturel des noms (STEVIE1, STEVIE2… STEVIE10)
         const byGroup = (a: IrtDevice, b: IrtDevice) => (team.groups[a.public_id] ?? '\uffff').localeCompare(team.groups[b.public_id] ?? '\uffff', 'fr', { numeric: true }) || naturalCmp(deviceLabel(a), deviceLabel(b))
         const groups = teamGroups(team)
@@ -1776,7 +1778,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                     <option value="jb" style={{ background: FIELD_BG }}>🔓 Jailbreak</option>
                   </select>
                   <select value={team.markets[id] ?? ''} onChange={e => setPhoneMarket(id, (e.target.value || null) as Market | null)} style={{ ...inp, height: 28, fontSize: 12, cursor: 'pointer' }}>
-                    <option value="" style={{ background: FIELD_BG }}>Marché…</option>
+                    <option value="" style={{ background: FIELD_BG }}>{(() => { const g = phoneMarket(team, id, deviceLabel(d)); return g.auto && g.market ? `Auto : ${MARKETS.find(m => m.k === g.market)?.label}` : 'Marché…' })()}</option>
                     {MARKETS.map(m => <option key={m.k} value={m.k} style={{ background: FIELD_BG }}>{m.label}</option>)}
                   </select>
                 </div>
@@ -1817,7 +1819,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                             if (day?.by.carousel.ok) today.push(`${day.by.carousel.ok} carr.`)
                             void all
                             const ig = c.startsWith('@') ? igstats[c.slice(1).toLowerCase()] : undefined
-                            if (ig?.viral48?.length) b.push([`🚀 ${Math.round(ig.viral48[0].views / 1000)}k`, `Reel à ${ig.viral48[0].views.toLocaleString('fr-FR')} vues publié ces 48 h`, '#F472B6'])
+                            const hot = liveViral(ig)[0]
+                            if (hot) b.push([`🚀 ${Math.round(hot.views / 1000)}k`, `Reel à ${hot.views.toLocaleString('fr-FR')} vues publié ces 48 h`, '#F472B6'])
                             // échec récent = raté ces 24 h et pas réussi depuis
                             const errs = day ? (['reel', 'story', 'carousel', 'setup', 'warmup'] as const).filter(k => day.by[k].err > 0 && (day.by[k].lastErr ?? 0) > (day.by[k].lastOk ?? 0)).length : 0
                             if (errs) b.push(['ÉCHEC', 'Échec ces dernières 24 h (détail dans Résultats)', '#F87171'])
@@ -2012,7 +2015,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             {kpi('Abonnés (total)', read.length ? big(sum(x => x.followers ?? 0)) : '—', read.length ? `${read.length} compte(s) avec des stats` : 'stats pas encore relues', INK, 'resultats')}
             {kpi('Reels publiés (24 h)', read.length ? sum(x => x.reels24 ?? 0) : '—', read.length ? `${big(sum(x => x.views24 ?? 0))} vues` : 'vus sur Instagram', '#4ADE80', 'resultats')}
             {kpi('Story CTA en ligne', read.length ? <>{ctaN}<span style={{ fontSize: 15, color: DIM, fontWeight: 500 }}> / {read.length}</span></> : '—', read.length ? (read.length - ctaN ? `${read.length - ctaN} à faire` : 'toutes faites') : 'avec le lien', ctaN === read.length && read.length ? '#4ADE80' : GOLD, 'resultats', read.length ? ctaN / read.length : undefined)}
-            {kpi('🚀 Viraux (48 h)', read.filter(x => x.viral48?.length).length, 'Reel ≥ 5 000 vues', '#F472B6', 'resultats')}
+            {kpi('🚀 Viraux (48 h)', read.filter(x => liveViral(x).length).length, 'Reel ≥ 5 000 vues', '#F472B6', 'resultats')}
           </div>
           {serverRuns}
           <div style={{ fontSize: 13, fontWeight: 700, color: INK, margin: '4px 0 10px' }}>Crédits iRemoTech{usage?.billing?.period ? <span style={{ color: DIM, fontWeight: 500 }}> · {usage.billing.period}</span> : null}</div>
@@ -2121,7 +2124,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setLaunchMode('repeat'); setStorySub(false); goTab('posting') }} />}
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={loading && !devices.length}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
-        accounts={devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const cf = connOf(d.public_id, c); const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d' } }))}
+        accounts={devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const cf = connOf(d.public_id, c); const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)) } }))}
         onRefreshStats={() => refreshIgStats(true)} />}
       {curTab === 'igaccounts' && irt.key && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px', padding: '10px 12px', borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>

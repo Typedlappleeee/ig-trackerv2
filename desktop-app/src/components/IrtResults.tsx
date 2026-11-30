@@ -3,7 +3,8 @@
 import React, { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { aggregateResults, loadIrtResults, IRT_ACTIONS, type IrtAction, type IrtResultEntry, type ActionStat } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
-import { lastStatsError, accountHealth, HEALTH_LABEL, type IgStat } from '@/lib/irtStats'
+import { lastStatsError, accountHealth, HEALTH_LABEL, liveViral, type IgStat } from '@/lib/irtStats'
+import { MARKETS, type Market } from '@/lib/captionMarkets'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
 const EDGE = 'rgba(255,255,255,0.07)', FIELD_BG = '#161618', FIELD_EDGE = 'rgba(255,255,255,0.09)'
@@ -44,7 +45,7 @@ const TD: CSSProperties = { padding: '9px 12px', whiteSpace: 'nowrap', verticalA
 const NUM: CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
 const TABLE_WRAP: CSSProperties = { borderRadius: 14, border: `1px solid ${EDGE}`, background: '#0E0E10' }
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
-type Acc = { name: string; device: string; phone: string; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean }   // fresh = ajouté il y a moins de 24 h
+type Acc = { name: string; device: string; phone: string; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; market?: Market | null }   // fresh = ajouté il y a moins de 24 h ; market = marché du compte (le sien, sinon celui de son iPhone)
 
 export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false }: {
   loading?: boolean             // iPhones pas encore chargés : « Chargement… » au lieu de « Aucun compte détecté »
@@ -59,6 +60,8 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   const [view, setView] = useState<'stats' | 'auto'>(() => lsGet('sf-irt-res-view', 'stats'))
   const [period, setPeriod] = useState(() => { try { return localStorage.getItem('sf-irt-res-period') ?? '7' } catch { return '7' } })
   const [phone, setPhone] = useState('')
+  const [mkt, setMkt] = useState<Market | ''>(() => lsGet<Market | ''>('sf-irt-res-mkt', ''))
+  const mktByKey = useMemo(() => new Map(accounts.map(a => [`${a.device}::${a.name.toLowerCase()}`, a.market ?? null] as const)), [accounts])
   const [q, setQ] = useState('')
   const [entries, setEntries] = useState<IrtResultEntry[] | null>(null)
   const [tick, setTick] = useState(0)
@@ -71,8 +74,8 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   }, [scope.orgId, scope.userId, period, tick]) // eslint-disable-line react-hooks/exhaustive-deps
   const all = useMemo(() => aggregateResults(entries ?? [], since), [entries]) // eslint-disable-line react-hooks/exhaustive-deps
   const phones = useMemo(() => [...new Set([...all.map(a => a.phone), ...accounts.map(a => a.phone)])].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true })), [all, accounts])
-  const match = (name: string, ph: string) => (!phone || ph === phone) && (!q.trim() || name.toLowerCase().includes(q.trim().toLowerCase()))
-  const rows = all.filter(a => match(a.name, a.phone))
+  const match = (name: string, ph: string, market?: Market | null) => (!phone || ph === phone) && (!mkt || market === mkt) && (!q.trim() || name.toLowerCase().includes(q.trim().toLowerCase()))
+  const rows = all.filter(a => match(a.name, a.phone, mktByKey.get(`${a.device}::${a.name.toLowerCase()}`)))
   const used = IRT_ACTIONS.filter(k => all.some(a => a.by[k].ok + a.by[k].err > 0))
   const cols = used.length ? used : (['reel', 'story'] as IrtAction[])
   const tot = (k: IrtAction) => rows.reduce((n, a) => n + a.by[k].ok, 0)
@@ -103,6 +106,10 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
           <option value="">Tous les iPhones</option>
           {phones.map(p => <option key={p} value={p} data-no-tr>{p}</option>)}
         </select>
+        <select value={mkt} onChange={e => { const v = e.target.value as Market | ''; setMkt(v); lsSet('sf-irt-res-mkt', v) }} style={{ ...FIELD, cursor: 'pointer' }} title="Marché du compte : le sien, sinon celui de son iPhone (choisi dans Téléphones, ou deviné d’après son groupe)">
+          <option value="">Tous les marchés</option>
+          {MARKETS.map(m => <option key={m.k} value={m.k}>{m.label}</option>)}
+        </select>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un compte…" style={{ ...FIELD, width: 220 }} />
         {view === 'auto' && (
           <div style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10', marginLeft: 'auto' }}>
@@ -113,7 +120,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
       </div>
 
       {view === 'stats' && (
-        <IgStatsTable loading={loading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone))}
+        <IgStatsTable loading={loading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))}
           ctaDone={new Set(aggregateResults(entries ?? [], Date.now() - 864e5).filter(a => a.by.story.ok > 0).map(a => `${a.device}::${a.name.toLowerCase()}`))}
           sfLast={new Map(aggregateResults(entries ?? []).map(a => [`${a.device}::${a.name.toLowerCase()}`, Math.max(a.by.reel.lastOk ?? 0, a.by.carousel.lastOk ?? 0)] as [string, number]).filter(e => e[1] > 0))}
           sfReels={new Map(aggregateResults(entries ?? [], Date.now() - 864e5).map(a => [`${a.device}::${a.name.toLowerCase()}`, a.by.reel.ok + a.by.carousel.ok] as [string, number]))}
@@ -208,7 +215,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
   })
   const pass = (r: typeof all[number], k: StatFilter) =>
     k === 'nocta' ? !r.cta : k === 'cta' ? r.cta : k === 'nolink' ? !!r.s?.story && !r.s.storyLink : k === 'new1' ? !!r.fresh : k === 'new' ? !!r.isNew : k === 'idle' ? !!r.s && !r.s.missing && (!r.last || Date.now() - r.last > 48 * 3600_000) : k === 'noreel' ? !r.s?.missing && !r.reels : k === 'reel' ? r.reels > 0
-      : k === 'viral' ? !!r.s?.viral48?.length : k === 'flag' ? ['banned', 'private', 'drop', 'low'].includes(r.health) : !r.s || !!r.s.missing
+      : k === 'viral' ? liveViral(r.s).length > 0 : k === 'flag' ? ['banned', 'private', 'drop', 'low'].includes(r.health) : !r.s || !!r.s.missing
   const cmp = (x: typeof all[number], y: typeof all[number]) =>
     sort === 'views24' ? (y.s?.views24 ?? -1) - (x.s?.views24 ?? -1)
       : sort === 'followers' ? (y.s?.followers ?? -1) - (x.s?.followers ?? -1)
@@ -216,7 +223,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
       : sort === 'last' ? (x.last ?? 0) - (y.last ?? 0)
       : sort === 'name' ? x.name.localeCompare(y.name, 'fr')
       : sort === 'phone' ? x.phone.localeCompare(y.phone, 'fr', { numeric: true }) || x.name.localeCompare(y.name, 'fr')
-      : (y.s?.viral48?.[0]?.views ?? 0) - (x.s?.viral48?.[0]?.views ?? 0) || (y.s?.views24 ?? 0) - (x.s?.views24 ?? 0) || x.phone.localeCompare(y.phone, 'fr', { numeric: true })
+      : (liveViral(y.s)[0]?.views ?? 0) - (liveViral(x.s)[0]?.views ?? 0) || (y.s?.views24 ?? 0) - (x.s?.views24 ?? 0) || x.phone.localeCompare(y.phone, 'fr', { numeric: true })
   const rows = all.filter(r => filters.every(k => pass(r, k))).sort(cmp)
   const count = (k: StatFilter) => all.filter(r => pass(r, k)).length
   const last = Object.values(igstats).reduce((m, s) => Math.max(m, Date.parse(s.at) || 0), 0)
@@ -276,7 +283,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
             </tr></thead>
             <tbody>
               {rows.map(r => {
-                const s = r.s, v = s?.viral48?.[0]
+                const s = r.s, hot = liveViral(s), v = hot[0]
                 const lastCol = !r.last ? DIM : Date.now() - r.last > 48 * 3600_000 ? BAD : Date.now() - r.last > 24 * 3600_000 ? GOLD : OK
                 return (
                   <tr key={r.device + r.name} className="pol-row" style={{ borderTop: `1px solid ${EDGE}`, background: v ? 'rgba(244,114,182,0.06)' : r.fresh ? 'rgba(74,222,128,0.05)' : r.isNew ? 'rgba(96,165,250,0.05)' : undefined, boxShadow: v ? 'inset 3px 0 0 #F472B6' : r.fresh ? 'inset 3px 0 0 #4ADE80' : r.isNew ? 'inset 3px 0 0 #60A5FA' : undefined }}>
@@ -288,7 +295,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
                             <a data-no-tr href={`https://www.instagram.com/${r.name.replace(/^@/, '')}/`} target="_blank" rel="noreferrer" style={{ color: INK, fontWeight: 600, textDecoration: 'none' }}>{r.name}</a>
                             {r.isNew && <span title={r.fresh ? 'Compte ajouté il y a moins de 24 h : portée faible normale' : 'Compte de moins de 3 jours : portée faible normale'} style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.04em', padding: '1px 6px', borderRadius: 5, ...(r.fresh ? { color: '#4ADE80', background: 'rgba(74,222,128,0.16)' } : { color: '#93C5FD', background: 'rgba(96,165,250,0.16)' }) }}>{r.fresh ? 'NEW < 1 j' : 'NEW < 3 j'}</span>}
                           </span>
-                          <span style={{ display: 'block', fontSize: 11.5, color: DIM, marginTop: 1 }}><span data-no-tr>{r.phone}</span>{r.days != null ? <> · {r.exact ? '' : '≥ '}{r.days} j</> : null}</span>
+                          <span style={{ display: 'block', fontSize: 11.5, color: DIM, marginTop: 1 }}>{r.market ? <span title={MARKETS.find(m => m.k === r.market)?.label}>{MARKETS.find(m => m.k === r.market)?.label.split(' ')[0]} </span> : null}<span data-no-tr>{r.phone}</span>{r.days != null ? <> · {r.exact ? '' : '≥ '}{r.days} j</> : null}</span>
                         </span>
                       </span>
                     </td>
@@ -299,7 +306,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
                     <td style={{ ...TD, ...NUM }}><b style={{ color: r.reels ? OK : DIM }}>{r.reels}</b></td>
                     <td style={{ ...TD, ...NUM }}>{s && !s.missing ? fmt(s.views24) : '—'}</td>
                     <td style={TD}>{s?.storyLink ? <Pill color={OK} title="Story avec sticker lien en ligne">🔗 en ligne</Pill> : r.cta ? <Pill color={OK} title="Story CTA publiée par ScaleFlow ces 24 h">✓ ScaleFlow</Pill> : s?.story ? <Pill color={GOLD} title="Une Story est en ligne, sans sticker lien">📷 sans lien</Pill> : s ? <Pill color={BAD}>✗ pas faite</Pill> : <span style={{ color: DIM }}>—</span>}</td>
-                    <td style={TD}>{v ? <a href={`https://www.instagram.com/reel/${v.code}/`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}><Pill color="#F472B6">🚀 {fmt(v.views)}{(s?.viral48?.length ?? 0) > 1 ? ` (+${(s?.viral48?.length ?? 1) - 1})` : ''}</Pill></a> : <span style={{ color: DIM }}>—</span>}</td>
+                    <td style={TD}>{v ? <a href={`https://www.instagram.com/reel/${v.code}/`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}><Pill color="#F472B6">🚀 {fmt(v.views)}{hot.length > 1 ? ` (+${hot.length - 1})` : ''}</Pill></a> : <span style={{ color: DIM }}>—</span>}</td>
                     <td title={r.last ? new Date(r.last).toLocaleString() : undefined} style={{ ...TD, color: lastCol }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{r.last && <Dot color={lastCol} />}{r.last ? ago(new Date(r.last).toISOString()).replace(/^il y a /, '') : s ? 'aucun' : '—'}</span></td>
                     <td style={{ ...TD, color: DIM, textAlign: 'right' }}>{s ? ago(s.at).replace(/^il y a /, '') : 'jamais'}</td>
                   </tr>

@@ -42,3 +42,18 @@ describe('fusion des stats partagées', () => {
     expect(mergeStats(b, a).x.followers).toBe(2)
   })
 })
+
+describe('stats : une fois par jour, viraux dans la fenêtre', async () => {
+  const { staleAccounts, liveViral } = await import('./irtStats')
+  it('un compte relu HIER (même il y a moins de 24 h) est relu aujourd’hui', () => {
+    const now = new Date(2026, 10, 30, 13, 0).getTime()
+    const at = (h: number) => new Date(now - h * 3600e3).toISOString()
+    const stats = { hier: { username: 'hier', at: at(20) }, matin: { username: 'matin', at: at(4) } } as never
+    expect(staleAccounts(['@hier', '@matin', '@jamais'], stats, now)).toEqual(['hier', 'jamais'])
+  })
+  it('un Reel viral sorti des 48 h n’est plus affiché', () => {
+    const now = Date.now()
+    expect(liveViral({ username: 'a', at: '', viral48: [{ code: 'x', views: 9000, at: now - 50 * 3600e3 }, { code: 'y', views: 7000, at: now - 10 * 3600e3 }] }, now).map(v => v.code)).toEqual(['y'])
+    expect(liveViral(undefined)).toEqual([])
+  })
+})
