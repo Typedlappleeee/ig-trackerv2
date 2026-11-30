@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30f',
+    date: '2026-11-30',
+    title: { fr: 'Genjutsu : nouveau prompt WAN par défaut', en: 'Genjutsu: new default WAN prompt' },
+    items: {
+      fr: ['Le prompt par défaut du moteur WAN 3.0 (une modèle) est remplacé par la nouvelle version de l’équipe. Les options « garder les textes » et « tenue » fonctionnent comme avant ; les presets enregistrés ne changent pas.'],
+      en: ['The default prompt of the WAN 3.0 engine (single model) is replaced with the team’s new version. The “keep texts” and “outfit” options work as before; saved presets are unchanged.'],
+    },
+  },
+  {
     id: '2026-11-30e',
     date: '2026-11-30',
     title: { fr: 'Tri par marché et Reels viraux à jour chaque jour', en: 'Sort by market and viral Reels refreshed every day' },

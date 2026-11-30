@@ -5,10 +5,11 @@ import { parseLinks, buildPrompt, isDirectVideo, buildWanPrompt, buildDuoPrompt,
 // prompt WAN par défaut de l'équipe (réglages par défaut : textes gardés, tenue de la vidéo)
 const WAN_DEFAULT = `Perform a photorealistic, full-body character replacement in <<<video_1>>>.
 
-Replace ONLY the adult woman with the character from <<<image_1>>>, matching her exact facial identity, hair, skin tone, body shape, height and proportions. This is a complete character replacement, not a face swap.
+Replace ONLY the adult woman with the adult character from <<<image_1>>>, matching her exact facial identity, hair, skin tone, body shape, height and proportions, except for the breast size and shape specified below. This is a complete character replacement, not a face swap.
+She has medium-large, full, naturally rounded breasts, regardless of the breast size or shape in either reference source. Keep their anatomy realistic and their size and shape consistent throughout the video.
 
 SOURCE PRIORITY:
-- IMAGE = character identity and physical anatomy ONLY.
+- IMAGE = character identity and physical anatomy ONLY, except for the medium-large, rounded breasts specified above.
 - VIDEO = everything else, reproduced frame by frame.
 
 STRICT VIDEO FIDELITY:
@@ -17,7 +18,7 @@ Preserve the original woman's exact poses, movements, gestures, hand positions, 
 Match every camera angle precisely. Front remains front, profile remains profile, back remains back. Never reveal a face when the original shows only the back.
 
 CLOTHING AND EXPOSURE:
-Copy the original woman's clothing state EXACTLY at every frame. If clothed, preserve the identical outfit, fabric, fit and coverage, adapted to the new body. If partially nude or nude, preserve precisely the original level of exposure. Never add, remove, invent or modify clothing or body coverage. Ignore all clothing from <<<image_1>>>.
+Copy the original woman's clothing state EXACTLY at every frame. If clothed, preserve the identical outfit, fabric, fit and coverage, adapted naturally to the new body and medium-large bust. If partially nude or nude, preserve precisely the original level of exposure. Never add, remove, invent or modify clothing or body coverage. Ignore all clothing from <<<image_1>>>.
 
 UNCHANGED ELEMENTS:
 Preserve all other people, background, objects, camera movement, framing, lighting, shadows, colors, original audio and timing.
@@ -28,7 +29,7 @@ VISUAL QUALITY:
 Authentic smartphone footage, natural skin pores, realistic anatomy, seamless lighting, original grain and color grading. No added tattoos.
 
 ABSOLUTE CONSTRAINT:
-Change ONLY the woman's physical identity. Preserve everything else exactly as recorded. No reinterpretation, no invented details, no temporal inconsistencies.`
+Change ONLY the woman's physical identity, including the medium-large, naturally rounded breasts specified above. Preserve everything else exactly as recorded. No reinterpretation, no invented details, no temporal inconsistencies.`
 
 describe('Genjutsu — liens collés', () => {
   it('garde les reels Instagram (normalisés, sans doublon) et les fichiers vidéo', () => {
