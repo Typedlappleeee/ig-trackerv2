@@ -1805,7 +1805,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                             const txt = `${cf.exact ? '' : '≥ '}${cf.days} j`
                             const isNewB = t === '1d' || t === '3d'
                             return <span title={cf.exact ? `Connecté sur l’iPhone depuis ${cf.days} jour(s)` : `Connecté sur l’iPhone depuis au moins ${cf.days} jour(s) (date exacte inconnue)`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                              {isNewB && <span style={{ ...TAG, color: '#93C5FD', background: 'rgba(96,165,250,0.16)' }}>NEW</span>}
+                              {isNewB && <span title={t === '1d' ? 'Ajouté il y a moins de 24 h' : 'Ajouté il y a moins de 3 jours'} style={{ ...TAG, ...(t === '1d' ? { color: '#4ADE80', background: 'rgba(74,222,128,0.16)' } : { color: '#93C5FD', background: 'rgba(96,165,250,0.16)' }) }}>{t === '1d' ? 'NEW < 1 j' : 'NEW < 3 j'}</span>}
                               <span style={{ fontSize: 10.5, fontWeight: 600, color: isNewB ? DIM : col }}>{txt}</span></span> })()}
                           {(() => { if (opts?.manage) return null
                             const { all, day } = resOf(id, c)
@@ -2121,7 +2121,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setLaunchMode('repeat'); setStorySub(false); goTab('posting') }} />}
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={loading && !devices.length}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
-        accounts={devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const cf = connOf(d.public_id, c); const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d' } }))}
+        accounts={devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const cf = connOf(d.public_id, c); const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d' } }))}
         onRefreshStats={() => refreshIgStats(true)} />}
       {curTab === 'igaccounts' && irt.key && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px', padding: '10px 12px', borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>

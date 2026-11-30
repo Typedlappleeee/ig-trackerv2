@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30d',
+    date: '2026-11-30',
+    title: { fr: 'Comptes NEW : deux niveaux', en: 'NEW accounts: two levels' },
+    items: {
+      fr: ['Les comptes récents ont maintenant deux étiquettes distinctes : « NEW < 1 j » (vert, ajouté il y a moins de 24 h) et « NEW < 3 j » (bleu) — dans le choix des iPhones, la page Comptes et les Résultats.'],
+      en: ['Recent accounts now have two distinct tags: “NEW < 1 d” (green, added less than 24 h ago) and “NEW < 3 d” (blue) — in the iPhone picker, the Accounts page and Results.'],
+    },
+  },
+  {
     id: '2026-11-30c',
     date: '2026-11-30',
     title: { fr: 'iRemoTech : écrans de lancement simplifiés', en: 'iRemoTech: simpler launch screens' },

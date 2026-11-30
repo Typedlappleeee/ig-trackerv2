@@ -44,7 +44,7 @@ const TD: CSSProperties = { padding: '9px 12px', whiteSpace: 'nowrap', verticalA
 const NUM: CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
 const TABLE_WRAP: CSSProperties = { borderRadius: 14, border: `1px solid ${EDGE}`, background: '#0E0E10' }
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
-type Acc = { name: string; device: string; phone: string; days?: number | null; exact?: boolean; isNew?: boolean }
+type Acc = { name: string; device: string; phone: string; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean }   // fresh = ajouté il y a moins de 24 h
 
 export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false }: {
   loading?: boolean             // iPhones pas encore chargés : « Chargement… » au lieu de « Aucun compte détecté »
@@ -286,7 +286,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
                         <span style={{ minWidth: 0 }}>
                           <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                             <a data-no-tr href={`https://www.instagram.com/${r.name.replace(/^@/, '')}/`} target="_blank" rel="noreferrer" style={{ color: INK, fontWeight: 600, textDecoration: 'none' }}>{r.name}</a>
-                            {r.isNew && <span title="Compte de moins de 3 jours : portée faible normale" style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.04em', padding: '1px 6px', borderRadius: 5, color: '#93C5FD', background: 'rgba(96,165,250,0.16)' }}>NEW</span>}
+                            {r.isNew && <span title={r.fresh ? 'Compte ajouté il y a moins de 24 h : portée faible normale' : 'Compte de moins de 3 jours : portée faible normale'} style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.04em', padding: '1px 6px', borderRadius: 5, ...(r.fresh ? { color: '#4ADE80', background: 'rgba(74,222,128,0.16)' } : { color: '#93C5FD', background: 'rgba(96,165,250,0.16)' }) }}>{r.fresh ? 'NEW < 1 j' : 'NEW < 3 j'}</span>}
                           </span>
                           <span style={{ display: 'block', fontSize: 11.5, color: DIM, marginTop: 1 }}><span data-no-tr>{r.phone}</span>{r.days != null ? <> · {r.exact ? '' : '≥ '}{r.days} j</> : null}</span>
                         </span>
