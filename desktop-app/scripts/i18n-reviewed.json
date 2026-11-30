@@ -1115,5 +1115,8 @@
  "Replace ONLY the adult woman with the adult character from <<<image_1>>>, matching her exact facial identity, hair, skin tone, body shape, height and proportions, except for the breast size and shape specified below. This is a complete character replacement, not a face swap. She has medium-large, full, naturally rounded breasts, regardless of the breast size or shape in either reference source. Keep their anatomy realistic and their size and shape consistent throughout the video.",
  "SOURCE PRIORITY: - IMAGE = character identity and physical anatomy{0} ONLY, except for the medium-large, rounded breasts specified above. - VIDEO = everything else{1}, reproduced frame by frame.",
  "ABSOLUTE CONSTRAINT: Change ONLY the woman's physical identity{0}, including the medium-large, naturally rounded breasts specified above. Preserve everything else exactly as recorded. No reinterpretation, no invented details, no temporal inconsistencies.",
- "Do NOT tap anything. Look at the switch on the right of the \"Trial\" row of this Instagram share page. Answer done ONLY if that switch is clearly ON (knob on the right side, coloured track). If it is OFF, missing or you are not sure, answer stop."
+ "Do NOT tap anything. Look at the switch on the right of the \"Trial\" row of this Instagram share page. Answer done ONLY if that switch is clearly ON (knob on the right side, coloured track). If it is OFF, missing or you are not sure, answer stop.",
+ "hsl({0} 85% 82%)",
+ "hsl({0} 45% 22%)",
+ "comptes-{0}.csv"
 ]

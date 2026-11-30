@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30o',
+    date: '2026-11-30',
+    title: { fr: 'iRemoTech repensé pour les managers : suivi des comptes, accueil « à traiter », lancements plus rapides', en: 'iRemoTech rethought for managers: account tracking, “to handle” home, faster launches' },
+    items: {
+      fr: ['Nouveau « Suivi des comptes » (ancien Résultats, remonté sous Accueil dans le menu) : des segments en un clic avec leur compteur (Problèmes, À surveiller, Inactifs 48 h, Sans Reel aujourd’hui, Sans Story CTA, Winners, Nouveaux), un tableau regroupé par iPhone ou par marché avec les totaux de chaque groupe, des colonnes triables, la tendance des 12 derniers Reels et une colonne « À faire » pour chaque compte.', 'Fiche compte : clique un compte pour voir ses chiffres, ses derniers Reels en images, ses dernières automatisations et son lien CTA. Les managers peuvent y poser une étiquette (Winner, À surveiller, À couper, En pause) et une note, partagées avec l’équipe.', 'Coche des comptes puis « Poster des Reels », « Story CTA » ou « Warm-up » : l’écran de lancement s’ouvre avec ces comptes déjà cochés. Bouton « Exporter » pour un tableur.', 'Accueil : « À traiter aujourd’hui » (ce qui demande une action, du plus urgent au moins urgent) et un résumé par marché ; un clic ouvre le suivi au bon endroit.', 'Écrans de lancement : « Cocher d’un clic » (sans Reel aujourd’hui, sans Story CTA, inactifs, winners) et comptes affichés en pastilles compactes (bouton « Détails » pour tout revoir en toutes lettres).', 'Menu réorganisé : Accueil, Suivi des comptes, Serveur, puis « Lancer » et « iPhones et comptes ».'],
+      en: ['New “Account tracking” (formerly Results, moved up under Home in the menu): one-click segments with their count (Problems, To watch, Inactive 48 h, No Reel today, No CTA Story, Winners, New), a table grouped by iPhone or by market with each group’s totals, sortable columns, the trend of the last 12 Reels and a “To do” column for each account.', 'Account sheet: click an account to see its numbers, its latest Reels as images, its latest automations and its CTA link. Managers can set a tag (Winner, To watch, To cut, Paused) and a note, shared with the team.', 'Tick accounts then “Post Reels”, “CTA Story” or “Warm-up”: the launch screen opens with these accounts already ticked. “Export” button for a spreadsheet.', 'Home: “To handle today” (what needs an action, most urgent first) and a summary by market; one click opens the tracking at the right place.', 'Launch screens: “Tick in one click” (no Reel today, no CTA Story, inactive, winners) and accounts shown as compact chips (“Details” button to see everything in full again).', 'Menu reorganised: Home, Account tracking, Server, then “Launch” and “iPhones and accounts”.'],
+    },
+  },
+  {
     id: '2026-11-30n',
     date: '2026-11-30',
     title: { fr: 'Alerte rouge quand un iPhone a un problème · Genjutsu : 1 fichier = l’original seul', en: 'Red alert when an iPhone has a problem · Genjutsu: 1 file = the original only' },

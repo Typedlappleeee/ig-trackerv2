@@ -30,19 +30,19 @@ function navFor(infra: InfraKey, phoneCount: number | null, videoCount: number |
     return [
       { g: null, items: [
         { k: 'irtHome', l: 'Accueil', i: 'M3 11l9-8 9 8|M5 10v10h14V10' },
+        { k: 'irtResultats', l: 'Suivi des comptes', i: 'M3 3v18h18|M7 15l4-4 3 3 5-6' },
         { k: 'irtServeur', l: 'Serveur', i: 'M4 5h16v6H4z|M4 13h16v6H4z|M8 8h.01|M8 16h.01' },
-        { k: 'irtPhones', l: 'Téléphones', i: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M11 18h2' },
       ] },
-      { g: 'Automatisation', items: [
+      { g: 'Lancer', items: [
         { k: 'irtPosting', l: 'Posting', i: 'M12 2v4|M12 18v4|M4.9 4.9l2.8 2.8|M16.3 16.3l2.8 2.8|M2 12h4|M18 12h4|M4.9 19.1l2.8-2.8|M16.3 7.7l2.8-2.8' },
         { k: 'irtSetup', l: 'Setup compte', i: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M4 21v-1a6 6 0 0 1 6-6h4|M18 15l1.5 1.5L22 14' },
         { k: 'irtWarmup', l: 'Warm-up', i: 'M12 2s5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 1-3s0 2 2 2 1-4-2-6c3 1 4 4 4 4' },
         { k: 'irtAccount', l: 'Création de compte', i: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M19 8v6|M22 11h-6' },
       ] },
-      { g: 'Comptes', items: [
+      { g: 'iPhones et comptes', items: [
+        { k: 'irtPhones', l: 'Téléphones', i: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M11 18h2' },
         { k: 'irtIgAccounts', l: 'Comptes Instagram', i: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M23 21v-2a4 4 0 0 0-3-3.87|M16 3.13a4 4 0 0 1 0 7.75' },
         { k: 'irtComptes', l: 'Comptes créés', i: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M19 8v6|M22 11h-6' },
-        { k: 'irtResultats', l: 'Résultats', i: 'M3 3v18h18|M7 15l4-4 3 3 5-6' },
       ] },
     ]
   }
@@ -146,7 +146,7 @@ const TITLES: Record<PageKey, string[]> = {
   irtAccount: ['iRemoTech', 'Création de compte'],
   irtIgAccounts: ['iRemoTech', 'Comptes Instagram'],
   irtComptes: ['iRemoTech', 'Comptes créés'],
-  irtResultats: ['iRemoTech', 'Résultats'],
+  irtResultats: ['iRemoTech', 'Suivi des comptes'],
   irtServeur: ['iRemoTech', 'Serveur'],
   scheduled: ['Diffusion', 'Programmé'],
   links: ['Analyse', 'Liens'],
