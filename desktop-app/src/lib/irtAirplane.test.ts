@@ -6,6 +6,7 @@ vi.mock('./iremotech', () => ({
   snapshot: vi.fn(async () => null),
   sendAction: vi.fn(async (_k: string, _d: string, a: unknown) => { calls.push(a); return true }),
   deviceIp: vi.fn(async () => ips.shift() ?? null),
+  lastSnapError: () => null,
 }))
 import { airplaneReset } from './iremotechVision'
 

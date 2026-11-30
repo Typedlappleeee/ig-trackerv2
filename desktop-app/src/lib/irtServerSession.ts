@@ -12,7 +12,7 @@ import { isSpoofCopy } from './bankSpaces'
 import {
   recalibrateTouch, disableAutoCorrect, forceCloseForegroundApp, airplaneReset, warmupEditsByVision, openTargetByVision,
   warmupByVision, postReelByVision, postStoryByVision, postCarouselByVision, setupProfileByVision, touchBroken, phoneState,
-  claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, type LocTarget,
+  claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG, type LocTarget,
 } from './iremotechVision'
 import { generatePfp } from './pfpGenerator'
 import { runImageSpoof, SPOOF_DEVICES } from './studioTools'
@@ -224,7 +224,15 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
         }
       }
       h.tick(posted)
-      if (!h.shouldStop() || posted) rec(job.container, posted, posted ? undefined : 'publication interrompue', ji, !posted && publishTapped(p.dev))
+      // Instagram ne voit pas les photos de l'iPhone (galerie restée vide 2 fois de suite) : chaque post suivant raterait
+      // pareil (~8 min perdues par post, vu le 30/11/2026) → l'iPhone s'arrête là, avec la raison en clair (alerte rouge)
+      const blocked = !posted && kind !== 'story' && photoBlocked(p.dev)
+      if (!h.shouldStop() || posted) rec(job.container, posted, posted ? undefined : blocked ? PHOTO_BLOCKED_MSG : 'publication interrompue', ji, !posted && publishTapped(p.dev))
+      if (blocked && !h.shouldStop()) {
+        log(`🚨 ${PHOTO_BLOCKED_MSG} → posts suivants de cet iPhone arrêtés`)
+        for (const [i, j] of p.jobs.entries()) if (i > ji) { h.tick(false); rec(j.container, false, PHOTO_BLOCKED_MSG, i) }
+        break
+      }
     } catch (e) {
       log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)} → post suivant`)
       try { await forceCloseForegroundApp(key, p.dev, vh); cleaned = true } catch { /* noop */ }

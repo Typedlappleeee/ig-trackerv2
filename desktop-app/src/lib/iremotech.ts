@@ -46,7 +46,9 @@ export interface IrtUsage {
 
 // Actions supportées (cf. OpenAPI /devices/{id}/actions).
 export type IrtAction =
-  | { type: 'tap'; x: number; y: number }
+  | { type: 'tap'; x: number; y: number; hold_ms?: number }
+  // double tap fait SUR l'iPhone (l'écart entre les deux appuis ne dépend pas du réseau)
+  | { type: 'double_tap'; x: number; y: number; gap_ms?: number }
   | { type: 'swipe'; x1: number; y1: number; x2: number; y2: number; duration_ms?: number }
   | { type: 'long_press'; x: number; y: number; hold_ms?: number }
   | { type: 'drag'; x1: number; y1: number; x2: number; y2: number; duration_ms?: number }
@@ -120,18 +122,37 @@ export async function fetchUsage(key: string): Promise<IrtUsage | null> {
 }
 
 // Capture d'écran → data URL JPEG.
+// Raison de la dernière capture REFUSÉE par iRemoTech, par iPhone (429 limite de débit, 503 hors ligne…) : sans elle,
+// le journal disait seulement « écran non capturé » (vu le 30/11/2026 : 4 iPhones sans capture pendant plusieurs
+// minutes, cause inconnue). Effacée dès qu'une capture réussit.
+const SNAP_ERR = new Map<string, string>()
+export const lastSnapError = (deviceId: string): string | null => SNAP_ERR.get(deviceId) ?? null
+/** Raison courte et lisible d'une capture refusée (« 429 rate_limited », « 503 device_offline »…). Pure. */
+export function snapErrorLabel(status: unknown, detail: unknown): string {
+  const d = typeof detail === 'string' ? detail : ''
+  const code = d.match(/"code"\s*:\s*"([\w.-]{2,40})"/)?.[1] ?? d.match(/\b(rate_limited|device_offline|kernel_timeout|forbidden|unauthorized|upstream_unavailable)\b/i)?.[1]
+  const st = typeof status === 'number' && status ? String(status) : d.match(/\b([45]\d\d)\b/)?.[1] ?? ''
+  return [st, code?.toLowerCase()].filter(Boolean).join(' ') || (d ? d.slice(0, 60) : 'sans réponse')
+}
+
 export async function snapshot(key: string, deviceId: string): Promise<string | null> {
   if (STOPPED.has(deviceId)) return null
   await slot()
   try {
-    if (IS_WEB) { const j = await irtProxy('snapshot', key, { deviceId }); return j.ok && j.dataUrl ? j.dataUrl : null }
+    if (IS_WEB) {
+      const j = await irtProxy('snapshot', key, { deviceId })
+      if (j.ok && j.dataUrl) { SNAP_ERR.delete(deviceId); return j.dataUrl }
+      SNAP_ERR.set(deviceId, snapErrorLabel(j.status, j.error))
+      return null
+    }
     const res = await fetch(`${BASE}/devices/${encodeURIComponent(deviceId)}/snapshot`, { headers: { Authorization: `Bearer ${key}` } })
-    if (!res.ok) return null
+    if (!res.ok) { SNAP_ERR.set(deviceId, snapErrorLabel(res.status, await res.text().catch(() => ''))); return null }
     const buf = await res.arrayBuffer()
     let bin = ''; const bytes = new Uint8Array(buf)
     for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
+    SNAP_ERR.delete(deviceId)
     return `data:image/jpeg;base64,${btoa(bin)}`
-  } catch { return null }
+  } catch { SNAP_ERR.set(deviceId, 'réseau'); return null }
 }
 
 // Arrêt IMMÉDIAT d'un lancement : les iPhones arrêtés ne reçoivent plus aucune action / capture / envoi (chaque appel

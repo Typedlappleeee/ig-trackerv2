@@ -2,7 +2,7 @@
 // container Crane dans le sélecteur « Select Container » et taper dessus, en scrollant
 // tout seul si besoin. Bien plus fiable que des coordonnées devinées : on VÉRIFIE
 // ce qu'on voit avant de taper, et ça s'adapte au scroll.
-import { snapshot, sendAction, deviceIp, deviceStopped, type IrtAction } from './iremotech'
+import { snapshot, sendAction, deviceIp, deviceStopped, lastSnapError, type IrtAction } from './iremotech'
 import { ocrWords, findBlueButton, findBlueDots, findWhiteDisks, meanLuma, pixelRgb, findAssistiveTouch, type OcrWord } from './ocr'
 import { isInstagramText, withJoined } from './ocrMatch'
 import { parseProfileCounts, saveScreenStats, parseCount } from './irtAccounts'
@@ -325,11 +325,16 @@ export async function airplaneReset(key: string, deviceId: string, hooks?: Visio
  *  (le texte d'aide de la localisation, à gauche et plus haut, contient aussi le mot « share »). Pure. */
 export function sharePageShown(words: { text: string; cx: number; cy: number }[], W: number, H: number): boolean {
   const title = words.some(o => /^new$/i.test(o.text) && o.cy < H * 0.08) && words.some(o => /^(reel|post)$/i.test(o.text) && o.cy < H * 0.08)
+  return title || sharePageBody(words, W, H)
+}
+/** Page de partage reconnue à son CONTENU (bouton « Share » en bas à droite, lignes « Tag people / Add location /
+ *  Audience / Save draft ») — pas à son titre « New reel », que la galerie porte aussi. Pure. */
+export function sharePageBody(words: { text: string; cx: number; cy: number }[], W: number, H: number): boolean {
   const btn = words.some(o => /^(share|partager)$/i.test(o.text) && o.cy > H * 0.9 && o.cx > W * 0.5)
   // page défilée (titre hors écran) et « Share » blanc sur bleu souvent illisible : autres repères propres à la page
   const sameLine = (a: RegExp, b: RegExp) => words.some(o => a.test(o.text) && words.some(p => b.test(p.text) && Math.abs(p.cy - o.cy) < 12 && p.cx > o.cx))
   const rows = [sameLine(/^tag$/i, /^people$/i), sameLine(/^add$/i, /^location$/i), words.some(o => /^audience$/i.test(o.text)), sameLine(/^save$/i, /^draft$/i)].filter(Boolean).length
-  return title || btn || rows >= 1
+  return btn || rows >= 1
 }
 /** Centre de contrôle iOS resté ouvert (repli « mode avion » : vu le 26/11/2026 sur SEDRA7, son widget « Music » faisait
  *  croire à Apple Music et l'icône Instagram était cherchée dedans). Pure. */
@@ -412,24 +417,177 @@ export function cameraSheet(words: { text: string; cy: number }[], H: number): b
     && words.some(o => /^continue$/i.test(o.text) && o.cy > H * 0.7)
 }
 
-/** Pour PUBLIER, Instagram doit voir la galerie : feuille « Allow Instagram to access your photos and videos » →
- *  Continue, puis alerte iOS → « Allow Full Access » / « Allow Access to All Photos » (double tap : alerte iOS).
- *  (À l'inverse de l'inscription, où l'on refuse.) Autres alertes « would like to… » : caméra / micro → Allow ;
- *  notifications / contacts / localisation / suivi → Don't Allow. Sans effet si rien n'est demandé. */
+type W3 = { text: string; cx: number; cy: number }
+const onLine = (words: W3[], o: W3, re: RegExp, tol = 14) => words.some(p => p !== o && re.test(p.text) && Math.abs(p.cy - o.cy) < tol)
+
+/** Alerte iOS « "Instagram" Would Like to Access Your Photo Library » : point du bouton « Allow Full Access » (iOS 17
+ *  et plus) / « Allow Access to All Photos » (avant) — jamais « Limit Access… / Select Photos… » ni « Don't Allow ».
+ *  Reconnue à ses BOUTONS, pas à son titre : vu le 30/11/2026 sur 8 iPhones neufs, l'alerte était prise pour la feuille
+ *  d'Instagram (« Continue » tapé en boucle, 126 posts en échec). Le mot « full » du texte de l'alerte ne compte pas
+ *  (il faut « Access » sur sa ligne) et on prend la ligne juste AU-DESSUS de « Don't Allow ». La page « Photos » des
+ *  Réglages iOS (« Full Access » sans « Don't Allow » ni « Would ») n'est pas une alerte. Pure. */
+export function photoAlertTarget(words: W3[], W: number): { x: number; y: number } | null {
+  const full = words.filter(o => /^full$/i.test(o.text) && onLine(words, o, /^access[.…]*$/i))
+  const all = words.filter(o => /^all$/i.test(o.text) && onLine(words, o, /^photos[.…]*$/i) && onLine(words, o, /^(allow|access)$/i))
+  let rows = full.length ? full : all
+  if (!rows.length) return null
+  const dont = words.filter(o => /^don['’]?t$/i.test(o.text) && onLine(words, o, /^allow$/i))
+  // un AUTRE bouton de l'alerte doit être lu (« Don't Allow », « Limit Access… », « Select Photos… ») ; à défaut, le titre
+  // (« Would ») et le bouton entier « Allow Full Access » — jamais un simple « full access » dans un texte
+  const strong = dont.length > 0 || words.some(o => /^limit$/i.test(o.text) && onLine(words, o, /^access/i)) || words.some(o => /^select$/i.test(o.text) && onLine(words, o, /^photos/i))
+  if (!strong) {
+    // (« Cancel » : fenêtre de confirmation des Réglages iOS quand on y coche « Full Access »)
+    if (!words.some(o => /^(would|cancel)$/i.test(o.text))) return null
+    rows = rows.filter(o => onLine(words, o, /^allow$/i))
+    if (!rows.length) return null
+  }
+  const below = dont.length ? Math.max(...dont.map(o => o.cy)) : Infinity
+  const row = rows.filter(o => o.cy < below - 10).sort((a, b) => b.cy - a.cy)[0] ?? [...rows].sort((a, b) => b.cy - a.cy)[0]
+  return { x: Math.round(W / 2), y: Math.round(row.cy) }
+}
+
+export type IosAlert = { kind: 'photos' | 'allow' | 'deny'; x: number; y: number; what: string }
+/** Alerte de permission iOS à l'écran (elle bloque TOUS les taps, donc elle se traite avant tout le reste) :
+ *  photos → accès complet ; caméra / micro (« Would Like to Access the Camera ») → bouton de droite (« Allow » / « OK ») ;
+ *  toute autre demande (notifications, contacts, localisation, suivi…) → « Don't Allow ». Le sujet se lit dans le TITRE
+ *  (les lignes autour de « Would ») : le texte d'explication de la caméra parle de « photos » et celui des photos de
+ *  « camera roll ». Pure. */
+export function iosAlertStep(words: W3[], W: number, H: number): IosAlert | null {
+  const ph = photoAlertTarget(words, W)
+  if (ph) return { kind: 'photos', ...ph, what: 'accès aux photos' }
+  const would = words.find(o => /^would$/i.test(o.text) && o.cy > H * 0.1)
+  if (!would || !words.some(o => /^like$/i.test(o.text))) return null
+  const title = words.filter(o => o.cy > would.cy - 8 && o.cy < would.cy + 0.07 * H)
+  const cam = title.some(o => /^(camera|microphone)[.,]?$/i.test(o.text))
+  // le bouton « Don't Allow » doit être LU sous le titre (une légende « I would like… » n'est pas une alerte) : sans
+  // lui, rien n'est tapé — la relecture suivante l'aura
+  const dont = words.filter(o => /^don['’]?t$/i.test(o.text) && o.cy > would.cy && o.cy < would.cy + 0.5 * H && onLine(words, o, /^allow$/i)).sort((a, b) => a.cy - b.cy)[0]
+  if (!dont) return null
+  // « Would like to paste from … » : c'est NOTRE collage (légende avec accents / emojis) → « Allow Paste »
+  // bouton de DROITE d'une alerte à deux boutons côte à côte (« OK » / « Allow ») : nettement à droite de « Don't Allow »
+  // (dans une alerte à boutons empilés, le « Allow » de « Don't Allow » est au centre : jamais pris pour lui)
+  const right = words.filter(o => /^(allow|ok)$/i.test(o.text) && o.cx > W * 0.6 && o.cx > dont.cx + 0.2 * W && Math.abs(o.cy - dont.cy) < 14).sort((a, b) => b.cx - a.cx)[0]
+  const yes = (what: string): IosAlert => ({ kind: 'allow', x: right ? Math.round(right.cx) : Math.round(0.72 * W), y: Math.round(right ? right.cy : dont.cy), what })
+  // « Would like to paste from … » : c'est NOTRE collage (légende avec accents / emojis) → « Allow Paste »
+  if (onLine(words, dont, /^paste$/i)) return yes('coller')
+  if (cam) return yes('caméra / micro')
+  // PHOTOS : alerte à deux boutons (« Would Like to Add to your Photos » → OK) ; alerte à trois boutons dont « Allow
+  // Full Access » n'est pas lu → rien ici (jamais « Don't Allow »), la relecture agrandie s'en charge
+  if (title.some(o => /^(photos?|library)[.,]?$/i.test(o.text))) return right ? yes('ajout aux photos') : null
+  return { kind: 'deny', x: Math.round(dont.cx + 25), y: Math.round(dont.cy), what: 'autre permission' }
+}
+
+/** Titre d'une alerte iOS d'accès aux PHOTOS lu (« … Would Like to Access Your Photo Library ») — ses boutons, en petit
+ *  texte bleu, ne sont pas toujours lus sur l'écran entier : l'appelant relit alors le bas de l'écran en plus gros. Pure. */
+export function photoAlertTitle(words: W3[], H: number): boolean {
+  const would = words.find(o => /^would$/i.test(o.text) && o.cy > H * 0.1)
+  if (!would) return false
+  const title = words.filter(o => o.cy > would.cy - 8 && o.cy < would.cy + 0.07 * H)
+  return title.some(o => /^(photos?|library)[.,]?$/i.test(o.text)) && !title.some(o => /^(camera|microphone)[.,]?$/i.test(o.text))
+}
+/** Relecture AGRANDIE d'une bande de l'écran (texte clair et texte sombre) : boutons d'alerte, « Continue » blanc sur bleu. */
+async function zoomWords(shot: string, cropY: [number, number]): Promise<OcrWord[]> {
+  const out: OcrWord[] = []
+  for (const invert of [false, true]) out.push(...await ocrWords(shot, undefined, { threshold: null, invert, scale: 3.5, psms: ['11'], cropY }))
+  return out
+}
+
+/** Feuille d'Instagram « Allow Instagram to access your photos and videos » (bouton bleu « Continue »), SANS alerte iOS
+ *  par-dessus. Pure. */
+export function photoExplainer(words: W3[], W: number, H: number): boolean { return explainerLevel(words, W, H) > 0 }
+/** 0 = pas la feuille ; 1 = titre lu en partie (on ne tape que si le bouton « Continue » est LU) ; 2 = titre entier
+ *  (« Allow », « Instagram », « access », « photos », « videos » : le bouton peut être visé à sa position). Jamais sur
+ *  la page de partage : une légende peut contenir ces mots, et son bouton bleu est « Share ». Pure. */
+export function explainerLevel(words: W3[], W: number, H: number): 0 | 1 | 2 {
+  if (iosAlertStep(words, W, H) || words.some(o => /^(would|please)$/i.test(o.text)) || sharePageBody(words, W, H)) return 0
+  const mid = (re: RegExp) => words.some(o => re.test(o.text) && o.cy >= 0.3 * H && o.cy <= 0.5 * H)
+  const acc = mid(/^access$/i), ph = mid(/^photos[.,]?$/i), vid = mid(/^videos[.,]?$/i), al = mid(/^allow$/i), ig = mid(/^instagram$/i)
+  if (!acc || !(ph || vid) || !(al || ig)) return 0
+  return ph && vid && al && ig ? 2 : 1
+}
+/** Accès aux photos REFUSÉ auparavant : « Please allow access to your photos » + lien « Enable library access » (il ouvre
+ *  les Réglages iOS d'Instagram). Renvoie le point du lien. Pure. */
+export function photoDeniedLink(words: W3[], W: number, H: number): { x: number; y: number } | null {
+  if (sharePageBody(words, W, H)) return null   // jamais sur la page de partage (une légende peut contenir ces mots)
+  const has = (re: RegExp, a = 0, b = 1) => words.some(o => re.test(o.text) && o.cy >= a * H && o.cy <= b * H)
+  const link = words.filter(o => /^(enable|library)$/i.test(o.text) && o.cy > H * 0.25 && onLine(words, o, /^(enable|library|access)$/i)).sort((a, b) => b.cy - a.cy)[0]
+  // lien lu en entier, ou (lecture partielle) le message « Please … photos » au milieu de l'écran avec un bout du lien
+  if (!link && !(has(/^please$/i, 0.2, 0.75) && has(/^photos\.?$/i, 0.2, 0.75) && has(/^(enable|library)$/i, 0.3, 0.85))) return null
+  const row = link ? words.filter(o => Math.abs(o.cy - link.cy) < 14 && /^(enable|library|access)$/i.test(o.text)) : []
+  return { x: row.length ? Math.round(row.reduce((n, o) => n + o.cx, 0) / row.length) : Math.round(W / 2), y: link ? Math.round(link.cy) : Math.round(0.615 * H) }
+}
+/** Une demande d'accès (alerte iOS, feuille « Continue », accès refusé) est à l'écran : à traiter avant tout tap. Pure. */
+export function photoPromptShown(words: W3[], W: number, H: number): boolean {
+  return !!iosAlertStep(words, W, H) || photoExplainer(words, W, H) || !!photoDeniedLink(words, W, H) || cameraSheet(words, H)
+}
+
+// Dernière alerte « accès aux photos » ACCORDÉE, par iPhone : l'appelant rouvre alors la galerie proprement (le 2e tap
+// d'un double tap peut être tombé sur la galerie, sous l'alerte).
+const PHOTO_GRANTED_AT = new Map<string, number>()
+export const photoJustGranted = (deviceId: string, withinMs = 90_000) => Date.now() - (PHOTO_GRANTED_AT.get(deviceId) ?? 0) < withinMs
+
+/** Pour PUBLIER, Instagram doit voir la galerie. Ordre : 1) alertes iOS (elles bloquent tout) — photos → « Allow Full
+ *  Access » / « Allow Access to All Photos », caméra / micro → Allow, le reste → Don't Allow ; 2) écrans d'Instagram —
+ *  accès refusé auparavant (lien → Réglages iOS), feuilles « Continue ». Chaque tap est VÉRIFIÉ à la relecture et la
+ *  façon de taper change si l'alerte est toujours là (tap simple, double tap, double tap fait sur l'iPhone).
+ *  (À l'inverse de l'inscription, où l'on refuse.) Sans effet si rien n'est demandé. true = Instagram a été relancé
+ *  (passage par les Réglages iOS) : l'appelant rouvre le créateur. */
 export async function grantPhotoAccessIfAsked(key: string, deviceId: string, hooks?: VisionHooks): Promise<boolean> {
   let relaunched = false
-  for (let k = 0; k < 4; k++) {
+  const tries = { photos: 0, allow: 0, deny: 0, explain: 0 }
+  let photoAlertSeen = false
+  for (let k = 0; k < 9; k++) {
+    if (hooks?.shouldStop?.()) return relaunched
     const scr = await readScreenWords(key, deviceId)
     if (!scr) return relaunched
     const has = (re: RegExp, a = 0, b = 1) => scr.words.some(o => re.test(o.text) && o.cy >= a * scr.H && o.cy <= b * scr.H)
-    // Accès refusé auparavant : « Please allow access to your photos » + lien « Enable library access » → Réglages iOS
+    // 1. ALERTE iOS (modale) : traitée en premier, quel que soit l'écran dessous
+    let al = iosAlertStep(scr.words, scr.W, scr.H)
+    // boutons de l'alerte « photos » pas lus sur l'écran entier (titre seul, ou feuille d'Instagram dessous qui se lit à
+    // sa place) → bas de l'écran relu en plus gros avant de décider
+    let zoom: OcrWord[] | null = null
+    if (!al && (photoAlertTitle(scr.words, scr.H) || photoExplainer(scr.words, scr.W, scr.H))) {
+      zoom = await zoomWords(scr.shot, [0.55, 1])
+      const ph = photoAlertTarget([...scr.words, ...zoom], scr.W)
+      if (ph) al = { kind: 'photos', ...ph, what: 'accès aux photos' }
+      else if (photoAlertTitle(scr.words, scr.H)) {
+        if (tries.photos++ >= 2) { hooks?.log?.('❌ alerte iOS « accès aux photos » : boutons illisibles → rien n’est tapé à l’aveugle'); return relaunched }
+        await sleep(1500); continue
+      }
+    }
+    if (al) {
+      const n = tries[al.kind]++
+      if (n >= 4) {
+        hooks?.log?.(`❌ alerte iOS « ${al.what} » toujours à l’écran après 4 essais (lu : ${scr.words.map(o => o.text).filter(t => /[a-z]{3,}/i.test(t)).slice(0, 18).join(', ')})`)
+        return relaunched
+      }
+      if (al.kind === 'photos') { photoAlertSeen = true; hooks?.log?.(n ? `   alerte toujours là → nouvel essai (${n + 1}/4, autre façon de taper)` : '🖼 Alerte iOS → « Allow Full Access » (toutes les photos)') }
+      else hooks?.log?.(n ? `   alerte toujours là → nouvel essai (${n + 1}/4)` : `🔔 Alerte iOS (${al.kind === 'allow' ? `${al.what} → Allow` : 'permission → Don’t Allow'})`)
+      // tap simple d'abord (aucun tap perdu sur l'écran du dessous), puis double tap, puis double tap fait sur l'iPhone
+      if (n === 0) await sendAction(key, deviceId, { type: 'tap', x: al.x, y: al.y })
+      else if (n === 2) await sendAction(key, deviceId, { type: 'double_tap', x: al.x, y: al.y, gap_ms: 140 })
+      else await doubleTap(key, deviceId, al.x, al.y + (n === 3 ? 4 : 0))
+      await sleep(2500); continue
+    }
+    if (photoAlertSeen) { photoAlertSeen = false; PHOTO_GRANTED_AT.set(deviceId, Date.now()); hooks?.log?.('   ✓ accès aux photos accordé') }
+    // alerte iOS « iMessage / FaceTime » (vue le 26/11/2026 sur SEDRA3 : bloquait la liste des comptes, et l'IA ne
+    // pouvait pas taper « Don't Use », illisible) → refusée (« Don't Use / Not Now / Cancel »)
+    if (has(/^imessage$/i) && has(/^facetime$/i)) {
+      const b = scr.words.find(o => /^(don['’]?t|not|cancel|later)$/i.test(o.text) && o.cy > scr.H * 0.4)
+      hooks?.log?.('   alerte iOS « iMessage / FaceTime » → refusée')
+      await doubleTap(key, deviceId, b ? b.cx + 15 : Math.round(scr.W * 0.305), b ? b.cy : Math.round(0.6 * scr.H))
+      await sleep(1800); continue
+    }
+    // 2. Accès refusé auparavant : « Please allow access to your photos » + lien « Enable library access » → Réglages iOS
     // (Instagram › Photos › All Photos / Full Access) → retour à Instagram (iOS le relance : l'appelant rouvre le créateur).
-    if (has(/^please$/i) && has(/^(photos|photos\.)$/i) && has(/^(enable|library)$/i)) {
+    const denied = photoDeniedLink(scr.words, scr.W, scr.H)
+    if (denied) {
+      if (relaunched) return relaunched   // déjà passé par les Réglages : pas de boucle
       hooks?.log?.('🖼 Instagram n’a pas accès aux photos → Réglages iOS › Photos › Accès complet')
-      const lnk = scr.words.find(o => /^(enable|library)$/i.test(o.text) && o.cy > scr.H * 0.5)
-      await sendAction(key, deviceId, { type: 'tap', x: lnk ? lnk.cx : Math.round(scr.W / 2), y: lnk ? lnk.cy : Math.round(0.615 * scr.H) })
+      await sendAction(key, deviceId, { type: 'tap', x: denied.x, y: denied.y })
       await sleep(3000)
-      if (await settingsGrantAllPhotos(key, deviceId, hooks)) { relaunched = true; await sleep(6000) }
+      if (await settingsGrantAllPhotos(key, deviceId, hooks)) { relaunched = true; PHOTO_GRANTED_AT.set(deviceId, Date.now()); await sleep(6000) }
+      else return relaunched
       continue
     }
     // Accès caméra / micro REFUSÉ auparavant : « Allow Instagram to access your camera and microphone » + « Open settings »
@@ -442,45 +600,28 @@ export async function grantPhotoAccessIfAsked(key: string, deviceId: string, hoo
       if (await settingsGrantCameraMic(key, deviceId, hooks)) { relaunched = true; await sleep(5000) }
       continue
     }
-    // alerte iOS « iMessage / FaceTime » (vue le 26/11/2026 sur SEDRA3 : bloquait la liste des comptes, et l'IA ne
-    // pouvait pas taper « Don't Use », illisible) → refusée (« Don't Use / Not Now / Cancel »)
-    if (has(/^imessage$/i) && has(/^facetime$/i)) {
-      const b = scr.words.find(o => /^(don['’]?t|not|cancel|later)$/i.test(o.text) && o.cy > scr.H * 0.4)
-      hooks?.log?.('   alerte iOS « iMessage / FaceTime » → refusée')
-      await doubleTap(key, deviceId, b ? b.cx + 15 : Math.round(scr.W * 0.305), b ? b.cy : Math.round(0.6 * scr.H))
-      await sleep(1800); continue
-    }
     if (cameraSheet(scr.words, scr.H)) {
+      if (tries.explain++ >= 3) return relaunched
       hooks?.log?.('📷 « Allow Instagram to access your camera and microphone » → Continue')
       const c = scr.words.find(o => /^continue$/i.test(o.text) && o.cy > 0.7 * scr.H)
       await sendAction(key, deviceId, { type: 'tap', x: c ? c.cx : Math.round(scr.W / 2), y: c ? c.cy : Math.round(0.93 * scr.H) })
-      await sleep(2500); continue // puis alertes iOS caméra / micro → Allow (règle plus bas)
+      await sleep(2500); continue // puis alertes iOS caméra / micro → Allow (règle plus haut)
     }
-    if (has(/^access$/i, 0.3, 0.5) && has(/^videos$/i, 0.3, 0.5) && !has(/^please$/i)) {
+    const lvl = explainerLevel(scr.words, scr.W, scr.H)
+    if (lvl) {
+      const n = tries.explain++
+      if (n >= 3) { hooks?.log?.('   ⚠ feuille « accès aux photos » : « Continue » sans effet'); return relaunched }
+      const c = [...scr.words, ...(zoom ?? [])].find(o => /^continue$/i.test(o.text) && o.cy > 0.7 * scr.H)
+      // titre lu en partie seulement : on ne tape que si « Continue » est LU (jamais un bouton bleu ou une position à
+      // l'aveugle — sur un autre écran, le bouton bleu du bas pourrait être « Share »)
+      if (!c && lvl < 2) return relaunched
       hooks?.log?.('🖼 Accès aux photos demandé → Continue')
-      const c = scr.words.find(o => /^continue$/i.test(o.text) && o.cy > 0.7 * scr.H)
-      // vu en vrai : le tap « Continue » répété 4 fois sans effet → dès le 2e essai, le gros bouton bleu repéré à sa couleur
-      const blue = !c && k > 0 ? await findBlueButton(scr.shot, 0.7, 1).catch(() => null) : null
-      await sendAction(key, deviceId, { type: 'tap', x: c ? c.cx : blue ? blue.cx : Math.round(scr.W / 2), y: c ? c.cy : blue ? blue.cy : Math.round((k % 2 ? 0.9 : 0.94) * scr.H) })
+      // vu en vrai : le tap « Continue » répété 4 fois sans effet → dès le 2e essai, le gros bouton bleu repéré à sa
+      // couleur — CENTRÉ seulement (« Continue » est large et centré ; « Share » / « Next » sont à droite)
+      const b0 = !c && n > 0 ? await findBlueButton(scr.shot, 0.7, 1).catch(() => null) : null
+      const blue = b0 && Math.abs(b0.cx - scr.W / 2) < scr.W * 0.2 ? b0 : null
+      await sendAction(key, deviceId, { type: 'tap', x: c ? c.cx : blue ? blue.cx : Math.round(scr.W / 2), y: c ? c.cy : blue ? blue.cy : Math.round((n % 2 ? 0.9 : 0.94) * scr.H) })
       await sleep(2500); continue
-    }
-    if (has(/^would$/i) && (has(/^photos$/i) || has(/^library\.?$/i))) {
-      // ligne « Allow Full Access » / « Allow Access to All Photos », jamais « Limit / Select Photos » ni « Don't Allow »
-      const row = scr.words.find(o => /^full$/i.test(o.text))
-        ?? scr.words.find(o => /^all$/i.test(o.text) && scr.words.some(p => /^photos$/i.test(p.text) && Math.abs(p.cy - o.cy) < 12))
-      const y = row ? row.cy : Math.round(0.79 * scr.H)
-      hooks?.log?.('🖼 Alerte iOS → « Allow Full Access » (toutes les photos)')
-      await doubleTap(key, deviceId, Math.round(scr.W / 2), y)
-      await sleep(2500); continue
-    }
-    if (has(/^would$/i) && has(/^like$/i)) {
-      const allowIt = has(/^(camera|camera\.|microphone|microphone\.)$/i)
-      const b = allowIt
-        ? scr.words.find(o => /^allow$/i.test(o.text) && o.cx > scr.W * 0.5)
-        : scr.words.find(o => /^(don['’]?t|dontallow|ask)$/i.test(o.text))
-      hooks?.log?.(`🔔 Alerte iOS (${allowIt ? 'caméra/micro → Allow' : 'permission → Don’t Allow'})`)
-      await doubleTap(key, deviceId, b ? b.cx + (allowIt ? 0 : 25) : Math.round(scr.W * (allowIt ? 0.7 : 0.3)), b ? b.cy : Math.round(0.68 * scr.H))
-      await sleep(2000); continue
     }
     return relaunched
   }
@@ -1037,7 +1178,9 @@ export async function findAndTapContainer(key: string, deviceId: string, target:
  *  l'aveugle sur les icônes) : au moins 2 libellés d'apps connus. Pure. */
 export function homeScreenShown(words: { text: string }[]): boolean {
   const t = new Set(words.map(o => o.text.toLowerCase().replace(/[^a-z]/g, '')))
-  return ['iremotech', 'weather', 'stocks', 'wallet', 'books', 'clock', 'calendar', 'maps', 'shortcuts', 'appstore', 'facetime', 'notes', 'reminders', 'calculator'].filter(w => t.has(w)).length >= 2
+  // (+ libellés lus en vrai sur les iPhones KENZAFR le 30/11/2026 : Podcasts, Fitness, Translate, iTunes Store…)
+  return ['iremotech', 'weather', 'stocks', 'wallet', 'books', 'clock', 'calendar', 'maps', 'shortcuts', 'appstore', 'facetime', 'notes', 'reminders', 'calculator',
+    'podcasts', 'fitness', 'translate', 'itunes', 'measure', 'compass', 'freeform', 'passwords', 'magnifier', 'testflight'].filter(w => t.has(w)).length >= 2
 }
 export function isTodayView(words: { text: string }[]): boolean {
   const t = new Set(words.map(o => o.text.toLowerCase().replace(/[^a-z]/g, '')))
@@ -1281,7 +1424,7 @@ async function selectMode(key: string, deviceId: string, patterns: RegExp[], lab
       if (alreadyIn && await alreadyIn(shot)) { hooks?.log?.(`   ✓ caméra ${label} déjà ouverte (barre des modes masquée)`); return true }
       if (i === 0) { await sleep(1500); continue } // caméra encore en chargement
       // une feuille couvre le créateur (« Meta Verified… », accès aux photos…) : on la ferme puis on relit
-      if (i === 1 && (await dismissIgInfoSheet(key, deviceId, hooks) || await grantPhotoAccessIfAsked(key, deviceId, hooks))) { await sleep(1500); continue }
+      if (i === 1 && (await dismissIgInfoSheet(key, deviceId, hooks) || await grantPhotoAccessIfAsked(key, deviceId, hooks) || photoJustGranted(deviceId, 20_000))) { await sleep(1500); continue }
       hooks?.log?.(`❌ mode ${label} : barre des modes invisible → aucun balayage (il changerait l'effet de la caméra)`)
       return false
     }
@@ -1456,6 +1599,8 @@ export async function postReelByVision(key: string, deviceId: string, opts: { ca
   }
   if (await grantPhotoAccessIfAsked(key, deviceId, hooks)) {
     hooks?.log?.('   Instagram relancé après l’accès aux photos → on rouvre le créateur')
+    // (les Réglages iOS peuvent être restés à l'écran : Instagram est rouvert par iRemoTech avant de taper le +)
+    if (await openAppChecked(key, deviceId, 'instagram', hooks)) await sleep(2500)
     await dismissPopups(key, deviceId, hooks)
     await tapFrac(A.createPlus.x, A.createPlus.y)
     await sleep(2200)
@@ -1557,30 +1702,94 @@ const CAPTION_MARK = [/^caption[.…]*$/i, /^l[ée]gende[.…]*$/i]
  *  coupe (sinon le tap sur la vidéo la cocherait au lieu de l'ouvrir). Tap sur la vidéo la plus récente = éditeur.
  *  Renvoie null si la galerie n'est pas reconnue (l'appelant passe alors par le +). */
 async function postViaReelGallery(key: string, deviceId: string, A: typeof REEL_ANCHORS, caption: string | undefined, hooks?: VisionHooks, location?: LocTarget, stay?: boolean, trial?: boolean): Promise<boolean | null> {
-  if (!await openAppChecked(key, deviceId, 'instagram_reel', hooks)) return null
-  await sleep(1500)
-  let scr = await readScreenWords(key, deviceId)
+  let scr: Awaited<ReturnType<typeof readScreenWords>> = null
+  for (let round = 0; round < 3; round++) {
+    if (!await openAppChecked(key, deviceId, 'instagram_reel', hooks)) return null
+    await sleep(1500)
+    scr = await readScreenWords(key, deviceId)
+    // 1re ouverture de la galerie sur un iPhone : accès aux photos / à la caméra demandé → accordé PAR LES RÈGLES, puis la
+    // galerie est rouverte proprement (un tap sur l'alerte peut avoir touché une vignette dessous)
+    if (!scr || round === 2 || !photoPromptShown(scr.words, scr.W, scr.H)) break
+    await grantPhotoAccessIfAsked(key, deviceId, hooks)
+    await sleep(1500)
+  }
   if (scr && !newReelGallery(scr.words, scr.H) && await dismissIgInfoSheet(key, deviceId, hooks)) { await sleep(1500); scr = await readScreenWords(key, deviceId) }
   // ancien brouillon rouvert (éditeur avec sa barre d'outils, ou page de partage) → abandonné, puis la galerie
   if (scr && !newReelGallery(scr.words, scr.H) && (editorToolsY(scr.words, scr.H) != null || sharePageShown(scr.words, scr.W, scr.H) || scr.words.some(o => /^(trim|pinch)$/i.test(o.text)))) {
     if (await discardReelDraft(key, deviceId, hooks)) scr = await readScreenWords(key, deviceId)
   }
   if (!scr || !newReelGallery(scr.words, scr.H)) { hooks?.log?.('   galerie « New reel » directe non reconnue → passage par le +'); return null }
-  const { W, H } = scr
   hooks?.log?.('🎞️ Galerie « New reel » ouverte directement')
-  const rec = scr.words.find(o => /^recents?$/i.test(o.text) && o.cy < H * 0.4)
-  const recY = rec ? rec.cy : Math.round(0.242 * H)
+  // GALERIE VIDE (aucune vignette) = Instagram ne voit pas les photos de l'iPhone (accès refusé — vu le 30/11/2026 sur 3
+  // iPhones : « Next » cherché 12 fois dans une galerie noire, puis Apple Music ouvert par un tap à l'aveugle) ou la
+  // vidéo n'est pas encore dans la pellicule. Réparé si possible (Réglages iOS), sinon rien n'est tapé.
+  let g = reelGrid(scr.words, scr.W, scr.H)
+  if (reelGalleryEmpty(scr.words, g.gridTop, [await cellLuma(scr.shot, g, 0, scr.H), await cellLuma(scr.shot, g, 1, scr.H), await cellLuma(scr.shot, g, 2, scr.H)])) {
+    hooks?.log?.('   ⚠ galerie vide : Instagram ne montre aucune vidéo de cet iPhone')
+    let fixed = await grantPhotoAccessIfAsked(key, deviceId, hooks) || photoJustGranted(deviceId, 30_000)
+    if (!fixed) fixed = await brainGrantPhotos(key, deviceId, hooks)
+    if (!fixed) await sleep(6000)   // vidéo peut-être pas encore arrivée dans la pellicule
+    scr = await openAppChecked(key, deviceId, 'instagram_reel', hooks) ? (await sleep(2000), await readScreenWords(key, deviceId)) : null
+    const still = !scr || !newReelGallery(scr.words, scr.H) ? null : (g = reelGrid(scr.words, scr.W, scr.H), reelGalleryEmpty(scr.words, g.gridTop, [await cellLuma(scr.shot, g, 0, scr.H), await cellLuma(scr.shot, g, 1, scr.H), await cellLuma(scr.shot, g, 2, scr.H)]))
+    if (still === null || !scr) { hooks?.log?.('   galerie « New reel » non retrouvée après la vérification → passage par le +'); return null }
+    if (still) {
+      const n = (EMPTY_GALLERY.get(deviceId) ?? 0) + 1
+      EMPTY_GALLERY.set(deviceId, n)
+      hooks?.log?.(`❌ galerie toujours vide : Instagram ne voit aucune vidéo de cet iPhone (accès aux photos refusé ?) → ${n > 1 ? 'rien n’est publié' : 'essai par le +'}`)
+      // 1re fois : le chemin du « + » connaît l'écran « Please allow access to your photos » ; ensuite on n'insiste plus
+      return n > 1 ? false : null
+    }
+    hooks?.log?.('   ✓ les vidéos de l’iPhone sont visibles')
+  }
+  EMPTY_GALLERY.delete(deviceId)
+  const { W, H } = scr
   // sélection multiple active (pastille BLANCHE à droite de « Recents ») → la couper
-  const pill = await meanLuma(scr.shot, 0.74, (recY - 0.02 * H) / H, 0.94, (recY + 0.02 * H) / H)
-  if (pill > 170) { hooks?.log?.('   sélection multiple active → coupée'); await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.83 * W), y: recY }); await sleep(1500) }
-  const cw = W / 3, gridTop = recY + Math.round(0.04 * H), rowH = cw * 1.75
-  const camera = (await meanLuma(scr.shot, 0.03, (gridTop + rowH * 0.2) / H, 0.3, (gridTop + rowH * 0.8) / H)) < 60
+  const pill = await meanLuma(scr.shot, 0.74, (g.recY - 0.02 * H) / H, 0.94, (g.recY + 0.02 * H) / H)
+  if (pill > 170) { hooks?.log?.('   sélection multiple active → coupée'); await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.83 * W), y: g.recY }); await sleep(1500) }
+  const camera = (await meanLuma(scr.shot, 0.03, (g.gridTop + g.rowH * 0.2) / H, 0.3, (g.gridTop + g.rowH * 0.8) / H)) < 60
   const cell = camera ? 1 : 0
-  const pt = { x: Math.round(cw * (cell + 0.5)), y: Math.round(gridTop + rowH / 2) }
+  const pt = { x: Math.round(g.cw * (cell + 0.5)), y: Math.round(g.gridTop + g.rowH / 2) }
   hooks?.log?.(`🎞️ Vidéo la plus récente (${camera ? 'case après l’appareil photo' : '1re case'}) → tap (${pt.x}, ${pt.y})`)
   await sendAction(key, deviceId, { type: 'tap', x: pt.x, y: pt.y })
   await sleep(3500)
   return finishPostFromGallery(key, deviceId, W, H, A, caption, hooks, 'Vidéo publiée (REEL)', false, location, stay, trial)
+}
+/** Grille de la galerie « New reel » : 3 colonnes de cases hautes sous « Recents ». Pure. */
+export function reelGrid(words: { text: string; cy: number }[], W: number, H: number): { recY: number; cw: number; gridTop: number; rowH: number } {
+  const rec = words.find(o => /^recents?$/i.test(o.text) && o.cy < H * 0.4)
+  const recY = rec ? rec.cy : Math.round(0.242 * H)
+  const cw = W / 3
+  return { recY, cw, gridTop: recY + Math.round(0.04 * H), rowH: cw * 1.75 }
+}
+/** Luminosité moyenne du cœur d'une case de la 1re rangée (0 = noir). */
+const cellLuma = (shot: string, g: { gridTop: number; rowH: number }, col: number, H: number) =>
+  meanLuma(shot, (col + 0.15) / 3, (g.gridTop + g.rowH * 0.2) / H, (col + 0.85) / 3, (g.gridTop + g.rowH * 0.8) / H)
+/** Galerie « New reel » sans aucun média : les deux cases après l'appareil photo sont NOIRES, la 1re case n'est pas une
+ *  vignette claire (appareil photo ou noir) et aucune durée de vidéo (« 0:06 ») n'est lue dans la grille.
+ *  `luma` = luminosité moyenne des 3 cases de la 1re rangée. Pure. */
+export function reelGalleryEmpty(words: { text: string; cy: number }[], gridTop: number, luma: [number, number, number]): boolean {
+  if (words.some(o => /^\d{1,2}[:.]\d{2}$/.test(o.text) && o.cy > gridTop)) return false
+  return luma[0] < 60 && luma[1] < 12 && luma[2] < 12
+}
+// Nombre de fois DE SUITE où la galerie d'un iPhone est restée vide. À 2, les posts de cet iPhone s'arrêtent avec un
+// message clair (au lieu de retenter chaque post pendant ~8 minutes).
+const EMPTY_GALLERY = new Map<string, number>()
+export const photoBlocked = (deviceId: string) => (EMPTY_GALLERY.get(deviceId) ?? 0) >= 2
+export const PHOTO_BLOCKED_MSG = 'Instagram n’a pas accès aux photos de cet iPhone (Réglages › Instagram › Photos › Accès complet)'
+/** Accès aux photos refusé et écran non reconnu par les règles : l'IA suit le lien d'Instagram vers les Réglages iOS, puis
+ *  les règles y cochent l'accès complet. true = accès rendu (Instagram relancé par iOS). */
+async function brainGrantPhotos(key: string, deviceId: string, hooks?: VisionHooks): Promise<boolean> {
+  if (!hasVisionBrain() || hooks?.shouldStop?.()) return false
+  hooks?.log?.(`🧠 ${visionBrainName()} : Instagram ne voit pas les photos → recherche du lien vers les Réglages…`)
+  await brainNavigate(key, deviceId, 'Instagram has NO access to the photo library of this iPhone (its gallery is empty). Tap the link or button on this screen that enables photo library access (for example "Enable library access", "Allow access", "Open settings", "Go to settings") so that the iOS Settings page of Instagram opens. If iOS shows a permission alert, choose "Allow Full Access". Never choose "Limit Access", "Select Photos", "None" or "Don\'t Allow". Answer done as soon as the iOS Settings app is on screen. If nothing on this screen can enable photo access, answer stop.', hooks, 3, { allowPhotos: true })
+  if (photoJustGranted(deviceId, 20_000)) return true
+  const scr = await readScreenWords(key, deviceId)
+  // page Instagram des Réglages iOS (« Allow Instagram to Access » : Photos, Camera, Microphone, Siri & Search…)
+  const marks = new Set((scr?.words ?? []).map(o => o.text.toLowerCase().replace(/[^a-z]/g, '')).filter(t => /^(siri|notifications|cellular|microphone|background|language|tracking)$/.test(t)))
+  if (!scr || marks.size < 2 || !scr.words.some(o => /^photos$/i.test(o.text))) return false
+  const ok = await settingsGrantAllPhotos(key, deviceId, hooks)
+  if (ok) { PHOTO_GRANTED_AT.set(deviceId, Date.now()); await sleep(6000) }
+  return ok
 }
 /** Galerie « New reel » (titre en haut + « Recents »). Pure. */
 export function newReelGallery(words: { text: string; cy: number }[], H: number): boolean {
@@ -1663,11 +1872,24 @@ async function addSuggestedMusic(key: string, deviceId: string, hooks?: VisionHo
   return ok
 }
 
+/** Mots « stables » d'un écran (lettres, 3 caractères et plus, sans la barre d'état) pour comparer deux lectures. Pure. */
+export function screenKey(words: { text: string }[]): string[] {
+  return [...new Set(words.map(o => o.text.toLowerCase().replace(/[^a-zà-ÿ]/g, '')).filter(t => t.length >= 3))].sort()
+}
+/** Deux lectures du MÊME écran (l'OCR varie un peu d'une capture à l'autre) : au moins 4 mots et 80 % en commun. Un
+ *  écran presque sans texte (éditeur vidéo plein cadre) n'est jamais déclaré « identique ». Pure. */
+export function sameScreen(a: string[], b: string[]): boolean {
+  if (a.length < 4 || b.length < 4) return false
+  const sb = new Set(b), common = a.filter(t => sb.has(t)).length
+  return common / Math.max(a.length, b.length) >= 0.8
+}
+
 // Fin commune Vidéo / Carrousel : galerie « New post » (médias choisis) → Next → éditeur → Next → légende → Share.
 async function finishPostFromGallery(key: string, deviceId: string, W: number, H: number, A: typeof REEL_ANCHORS, caption: string | undefined, hooks: VisionHooks | undefined, doneLabel: string, music = false, location?: LocTarget, stay = false, trial = false): Promise<boolean> {
   // b. Avancer jusqu'à l'écran de légende : Next en haut-droite (texte) ou en bas-droite (bouton bleu).
   let atCaption = false
   let regalleried = 0
+  let prev: string[] | null = null, stuck = 0
   for (let step = 0; step < 11 && !atCaption; step++) {
     if (hooks?.shouldStop?.()) return false
     const shot = await snapRetry(key, deviceId)
@@ -1678,6 +1900,16 @@ async function finishPostFromGallery(key: string, deviceId: string, W: number, H
     ])
     // Instagram fermé tout seul (écran d'accueil) : on arrête ce post, JAMAIS de tap à l'aveugle sur les icônes
     if (homeScreenShown(words)) { hooks?.log?.('❌ Instagram s’est fermé tout seul (écran d’accueil) → post abandonné, rien de publié'); return false }
+    // une AUTRE app est à l'écran (Apple Music ouvert par un tap sur le Dock, vu le 30/11/2026) → on arrête tout de suite
+    if (!music && otherAppOpened(words)) { hooks?.log?.('❌ une autre app qu’Instagram est à l’écran → post abandonné, rien de publié'); return false }
+    // alerte iOS ou demande d'accès aux photos par-dessus le créateur → réglée par les règles, puis l'écran est relu
+    if (photoPromptShown(words, W, H)) { await grantPhotoAccessIfAsked(key, deviceId, hooks); await sleep(1200); if (step < 9) continue }
+    // même écran que la fois d'avant malgré le tap : au 3e tap sans effet on arrête de taper (vu le 30/11/2026 : « Next »
+    // tapé 12 fois à position fixe sur un écran qui ne bougeait pas, ~3 min perdues par post)
+    const now = screenKey(words)
+    stuck = prev && sameScreen(prev, now) ? stuck + 1 : 0
+    prev = now
+    if (stuck >= 3) { hooks?.log?.('   l’écran ne change plus malgré les taps → on arrête de taper'); break }
     // Feuille « Sharing posts » (1re publication : compte public, réutilisation) → gros bouton bleu OK
     if (words.some(o => /^sharing$/i.test(o.text)) && words.some(o => /^posts?$/i.test(o.text) && o.cy > H * 0.3)) {
       hooks?.log?.('   feuille « Sharing posts » → OK')
@@ -1709,11 +1941,15 @@ async function finishPostFromGallery(key: string, deviceId: string, W: number, H
     }
     // Revenu sur la galerie « New reel » (onglets STORY / REEL en bas) : la vidéo n'est pas ouverte → on la retape
     // (avant : « Next » tapé à l'aveugle en boucle dans la galerie, post abandonné — SEDRA9 le 26/11/2026)
-    if (words.some(o => /^new$/i.test(o.text) && o.cy < H * 0.08) && words.some(o => /^reel$/i.test(o.text) && o.cy < H * 0.08) && words.some(o => /^(story|instants|live)$/i.test(o.text) && o.cy > H * 0.85) && regalleried < 2) {
+    // (titre « New reel » à ~8 % de la hauteur : la limite à 8 % le ratait une fois sur deux → 12 % comme `newReelGallery`)
+    if (words.some(o => /^new$/i.test(o.text) && o.cy < H * 0.12) && words.some(o => /^reels?$/i.test(o.text) && o.cy < H * 0.12) && words.some(o => /^(story|instants|live)$/i.test(o.text) && o.cy > H * 0.85)) {
+      // la vidéo ne s'ouvre pas depuis la galerie (galerie vide, vignette pas encore chargée) : JAMAIS de « Next » à
+      // l'aveugle ici (il n'y en a pas dans cette galerie) → on s'arrête, rien n'est publié
+      if (regalleried >= 2) { hooks?.log?.('❌ la vidéo ne s’ouvre pas depuis la galerie « New reel » → rien n’est publié'); return false }
       regalleried++
       hooks?.log?.('   revenu sur la galerie « New reel » → vidéo la plus récente retapée')
       await sendAction(key, deviceId, { type: 'tap', x: Math.round(W / 2), y: Math.round(0.446 * H) })
-      await sleep(3500); continue
+      await sleep(3500); prev = null; continue
     }
     // Page « Reels and Remix controls » ouverte par erreur (lien « Manage settings ») → croix en haut à gauche
     if (words.some(o => /^remix$/i.test(o.text) && o.cy < H * 0.1) && words.some(o => /^controls$/i.test(o.text) && o.cy < H * 0.1)) {
@@ -1790,6 +2026,7 @@ async function finishPostFromGallery(key: string, deviceId: string, W: number, H
   if (!atCaption) atCaption = await rescue(key, deviceId, 'Reach the final page of this Instagram post where the caption field ("Write a caption" / "Add a caption") and the Share button are shown: tap Next or the arrow to advance. NEVER tap Share or Post.',
     async () => { const r = await readScreenWords(key, deviceId); return !!r && r.words.some(o => CAPTION_MARK.some(p => p.test(o.text))) }, hooks)
   if (!atCaption) { hooks?.log?.('❌ écran de légende non atteint → rien n’est publié (container suivant)'); return false }
+  EMPTY_GALLERY.delete(deviceId)   // la vidéo est dans l'éditeur : Instagram voit bien les photos de l'iPhone
   // page de partage atteinte = zone à risque : un échec à partir d'ici n'est JAMAIS retenté (double publication possible)
   PUBLISH_TAPPED.add(deviceId)
   // c. Légende : tap sur « Write a caption… » → saisie → OK/Done (haut-droite) s'il apparaît.
@@ -2799,7 +3036,7 @@ export async function forceCloseForegroundApp(key: string, deviceId: string, hoo
   // iRemoTech (406 × 720) — avant, l'étape était SAUTÉE et Instagram rouvrait sur l'ancien écran (vu sur STEVIE1)
   const shot = await snapRetry(key, deviceId)
   let { w: W, h: H } = shot ? await imgSize(shot) : { w: 0, h: 0 }
-  if (!W || !H) { W = 406; H = 720; hooks?.log?.('   (écran non capturé → fermeture faite à l’aveugle)') }
+  if (!W || !H) { W = 406; H = 720; hooks?.log?.(`   (écran non capturé → fermeture faite à l’aveugle · ${noCapture(deviceId)})`) }
   const x = Math.round(0.5 * W)
   hooks?.log?.('🛑 Fermeture complète d’Instagram (App Switcher)…')
   // 1. Ouvrir l'App Switcher : swipe TRÈS LENT depuis le tout en bas jusqu'à ~45 %. Sur Face ID,
@@ -3005,9 +3242,12 @@ export function decideEndScreen(raw: { text: string; cx: number; cy: number; x?:
 /** Capture d'écran avec réessais (iRemoTech refuse parfois une capture rapprochée : limite de débit). */
 async function snapRetry(key: string, deviceId: string): Promise<string | null> {
   let shot: string | null = null
-  for (let k = 0; k < 4 && !shot; k++) { if (k) await sleep(1500 * k); shot = await snapshot(key, deviceId) }
+  // limite de débit d'iRemoTech (429) : on attend nettement plus entre deux essais (sa fenêtre est d'environ 20 s)
+  for (let k = 0; k < 4 && !shot; k++) { if (k) await sleep((/429|rate/i.test(lastSnapError(deviceId) ?? '') ? 5000 : 1500) * k); shot = await snapshot(key, deviceId) }
   return shot
 }
+/** Dernière capture refusée par iRemoTech, en clair pour le journal (« 429 rate_limited », « 503 device_offline »…). */
+const noCapture = (deviceId: string) => `capture d’écran refusée par iRemoTech : ${lastSnapError(deviceId) ?? 'raison inconnue'}`
 
 async function readScreenWords(key: string, deviceId: string, _guard = 0): Promise<{ words: Awaited<ReturnType<typeof ocrWords>>; W: number; H: number; shot: string } | null> {
   const shot = await snapRetry(key, deviceId)
@@ -3983,6 +4223,8 @@ export function sheetUsernames(words: { text: string; cx: number; cy: number }[]
   return out.sort((a, b) => a.y - b.y).map(x => x.u)
 }
 
+// iPhones dont iRemoTech ne donnait plus AUCUNE capture au dernier essai d'ouverture d'Instagram (message d'échec clair)
+const NO_CAPTURE = new Set<string>()
 /** Instagram ouvert à neuf depuis l'accueil. 'picker' = iPhone jailbreaké (sélecteur Crane), 'app' = Instagram direct. */
 async function openInstagramApp(key: string, deviceId: string, hooks?: VisionHooks): Promise<'app' | 'picker' | null> {
   await allowShortcutPrompt(key, deviceId, hooks)
@@ -3999,12 +4241,12 @@ async function openInstagramApp(key: string, deviceId: string, hooks?: VisionHoo
     // Music affiche d'abord un écran blanc → l'ancien contrôle unique à 4 s le prenait pour Instagram (« Instagram ouvert »)
     // puis toute la bascule de compte échouait. Instagram n'est accepté que RECONNU, ou après 10 s sans autre app.
     let scr: Awaited<ReturnType<typeof readScreenWords>> = null
-    let other = false
+    let other = false, miss = 0
     for (let t = 0; t < 4; t++) {
       await sleep(t ? 2200 : 4000)
       await dismissIgInfoSheet(key, deviceId, hooks)   // « Introducing instants », « Stories archive »… posées sur le fil
       scr = await readScreenWords(key, deviceId)
-      if (!scr) continue
+      if (!scr) { if (++miss >= 2) break; continue }   // 2 lectures sans capture : inutile d'insister ici (attente plus bas)
       // Instagram DÉJÀ à l'écran (même si l'action a été refusée) : jamais de recherche d'icône par-dessus
       if (homeFeedShown(scr.words, scr.H) || isProfileScreen(scr.words, scr.H) || scr.words.some(o => /^(instants|reels)$/i.test(o.text)) && scr.words.some(o => /^(for|following)$/i.test(o.text))) {
         hooks?.log?.('📲 Instagram ouvert (open_app)')
@@ -4014,6 +4256,16 @@ async function openInstagramApp(key: string, deviceId: string, hooks?: VisionHoo
       if (otherAppOpened(scr.words)) { other = true; break }
       if (!opened) break   // action refusée : inutile d'attendre, icône de l'accueil
     }
+    // AUCUNE capture pendant ~40 s (vu le 30/11/2026 sur 4 iPhones : iRemoTech refusait les captures plusieurs minutes,
+    // « Icône introuvable » puis « iPhone jailbreaké ? » à tort) : on laisse passer sa limite de débit avant de conclure
+    if (!other && opened && !scr) {
+      hooks?.log?.(`   ⚠ écran de l’iPhone illisible (${noCapture(deviceId)}) → on attend 20 s`)
+      await sleep(20000)
+      scr = await readScreenWords(key, deviceId)
+      if (!scr) { hooks?.log?.(`❌ toujours aucune capture d’écran de cet iPhone (${noCapture(deviceId)}) → rien n’est tapé à l’aveugle`); NO_CAPTURE.add(deviceId); return null }
+      if (homeFeedShown(scr.words, scr.H) || isProfileScreen(scr.words, scr.H)) { hooks?.log?.('📲 Instagram ouvert (open_app)'); await grantPhotoAccessIfAsked(key, deviceId, hooks); return 'app' }
+    }
+    NO_CAPTURE.delete(deviceId)
     if (other) markOpenAppBroken(deviceId, hooks)
     else if (opened && scr && !isAppLibrary(scr.words) && !isTodayView(scr.words) && !scr.words.some(o => /^(weather|stocks|wallet)$/i.test(o.text))) {
       hooks?.log?.('📲 Instagram ouvert (open_app)')
@@ -4023,7 +4275,7 @@ async function openInstagramApp(key: string, deviceId: string, hooks?: VisionHoo
     await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(1500)
   }
   // 2. secours : icône trouvée à son nom sur les pages d'accueil
-  if (!await tapInstagramIcon(key, deviceId, hooks)) { hooks?.log?.('❌ Icône Instagram introuvable sur l’accueil.'); return null }
+  if (!await tapInstagramIcon(key, deviceId, hooks)) { hooks?.log?.(lastSnapError(deviceId) ? `❌ Icône Instagram introuvable : ${noCapture(deviceId)}` : '❌ Icône Instagram introuvable sur l’accueil.'); return null }
   await sleep(3500)
   await grantPhotoAccessIfAsked(key, deviceId, hooks) // alerte « accès aux photos » restée d'une tentative précédente
   const shot = await snapRetry(key, deviceId)
@@ -4081,6 +4333,14 @@ export async function brainNavigate(key: string, deviceId: string, goal: string,
     if (hooks?.shouldStop?.()) return 'none'
     const scr = await readScreenWords(key, deviceId)
     if (!scr) return 'none'
+    // Demandes d'accès (alerte iOS photos / caméra / micro, feuille « Continue », accès refusé) : TOUJOURS réglées par les
+    // règles du moteur, jamais par l'IA — vu le 30/11/2026 : elle tapait « Don't Allow » sur l'accès aux photos, la
+    // galerie d'Instagram restait vide et tous les posts suivants de l'iPhone rataient
+    if (photoPromptShown(scr.words, scr.W, scr.H)) {
+      await grantPhotoAccessIfAsked(key, deviceId, hooks)
+      history.push('permission prompt handled by the app')
+      await sleep(1200); continue
+    }
     const act = await askBrain(scr.shot, scr.words, scr.W, scr.H, goal, history, o)
     if (!act) return k ? 'done' : 'none'
     hooks?.log?.(`   🧠 IA : ${act.kind === 'tap' ? `tap « ${act.label} »` : act.kind}${act.reason ? ` — ${act.reason}` : ''}`)
@@ -4251,6 +4511,18 @@ async function openAccountSheet(key: string, deviceId: string, hooks?: VisionHoo
     await sleep(2200); scr = await readScreenWords(key, deviceId)
     if (isSheet(scr)) return scr
   }
+  // Derniers recours (vu le 30/11/2026 : « Liste des comptes introuvable » 4 fois de suite sur un iPhone, 12 posts perdus) :
+  // 1) appui LONG sur l'onglet Profil — il ouvre la liste des comptes dans toutes les versions d'Instagram ;
+  hooks?.log?.('   liste des comptes pas ouverte → appui long sur l’onglet Profil')
+  await sendAction(key, deviceId, { type: 'long_press', x: Math.round(TAB.profile.x * W), y: Math.round(TAB.y * H), hold_ms: 900 })
+  await sleep(2500); scr = await readScreenWords(key, deviceId)
+  if (isSheet(scr)) return scr
+  // 2) l'IA, qui voit l'écran (page « following » ouverte par erreur, feuille posée dessus…)
+  if (await rescue(key, deviceId, 'Open the Instagram ACCOUNT SWITCHER sheet: the list of the accounts logged in on this iPhone, with an "Add Instagram account" row. On the Profile tab, tap the account username (with a small arrow) at the very top of the screen. If another page is open (followers / following list, a post, search), go back to the Profile tab first. Never tap "+", never log out, never add an account, never follow anyone.',
+    async () => isSheet(await readScreenWords(key, deviceId)), hooks)) { const r = await readScreenWords(key, deviceId); if (isSheet(r)) return r }
+  // ce que ScaleFlow lit en haut de l'écran, pour comprendre la prochaine fois
+  const head = (await readScreenWords(key, deviceId))?.words.filter(o => o.cy < H * 0.22 && /[a-z0-9]{2,}/i.test(o.text)).map(o => o.text).slice(0, 14).join(', ')
+  hooks?.log?.(`   (haut de l’écran lu : ${head || 'rien'})`)
   return null
 }
 
@@ -4290,7 +4562,7 @@ export async function switchAccountByVision(key: string, deviceId: string, usern
   const u = username.replace(/^@/, '').toLowerCase()
   NOT_IN_LIST.delete(deviceId)
   hooks?.log?.(`👤 Bascule sur @${u}…`)
-  if (await openInstagramApp(key, deviceId, hooks) !== 'app') { hooks?.log?.('❌ Instagram ne s’ouvre pas directement (iPhone jailbreaké ?)'); return false }
+  if (await openInstagramApp(key, deviceId, hooks) !== 'app') { if (!NO_CAPTURE.has(deviceId)) hooks?.log?.('❌ Instagram ne s’ouvre pas directement (iPhone jailbreaké ?)'); return false }
   for (let k = 0; k < 3; k++) {
     const scr = await openAccountSheet(key, deviceId, hooks)
     if (!scr) { hooks?.log?.('❌ Liste des comptes introuvable'); return false }

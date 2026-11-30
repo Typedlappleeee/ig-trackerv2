@@ -8,6 +8,7 @@ import { shortNum } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
 import { TIERS, tierOf, collectReels, needsReread, marketReport, reportText, reelUrl, BAD_LABEL, type ReelAccount, type TierKey, type MarketReport } from '@/lib/irtReels'
 import { toast } from '@/lib/ui'
+import { CrmSkeleton, ReadingNote } from '@/components/IrtCrm'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
 const EDGE = 'rgba(255,255,255,0.07)', FIELD_BG = '#161618', FIELD_EDGE = 'rgba(255,255,255,0.09)'
@@ -18,10 +19,11 @@ function lsGet(k: string, d: string): string { try { return localStorage.getItem
 function lsSet(k: string, v: string) { try { localStorage.setItem(k, v) } catch { /* noop */ } }
 const mLabel = (m: Market | null) => m ? MARKETS.find(x => x.k === m)?.label ?? m.toUpperCase() : 'Sans marché'
 
-export default function IrtReelsBoard({ accounts, igstats, busy, error, onRefresh, loading }: {
+export default function IrtReelsBoard({ accounts, igstats, busy, error, onRefresh, loading, reading }: {
   accounts: ReelAccount[]          // déjà filtrés (iPhone, marché, recherche) par la page Résultats
   igstats: Record<string, IgStat>
   busy?: boolean; error?: string | null; loading?: boolean
+  reading?: { done: number; total: number } | null   // relecture des stats en cours
   onRefresh?: () => void
 }) {
   const [period, setPeriod] = useState(() => lsGet('sf-irt-reels-period', '24'))
@@ -58,6 +60,8 @@ export default function IrtReelsBoard({ accounts, igstats, busy, error, onRefres
   )
   const setT = (k: TierKey | '') => { const v = tier === k ? '' : k; setTier(v); lsSet('sf-irt-reels-tier', v) }
 
+  // stats partagées pas encore arrivées : pas de Reels provisoires (miniatures et vues changeaient 2 secondes plus tard)
+  if (loading) return <CrmSkeleton rows={5} label="Chargement des Reels et de leurs vues…" />
   return (
     <div>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
@@ -69,7 +73,7 @@ export default function IrtReelsBoard({ accounts, igstats, busy, error, onRefres
           <option value="views">Tri : les plus vus</option>
           <option value="new">Tri : les plus récents</option>
         </select>
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: DIM }}>{lastRead ? `Stats lues ${ago(lastRead)}` : 'Stats jamais lues'}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: DIM }}>{reading ? <ReadingNote r={reading} /> : lastRead ? `Stats lues ${ago(lastRead)}` : 'Stats jamais lues'}</span>
         {onRefresh && <button onClick={onRefresh} disabled={busy} style={{ ...FIELD, cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.6 : 1 }}>{busy ? 'Lecture…' : '↻ Relire les stats'}</button>}
       </div>
       {error && <div data-no-tr style={{ marginBottom: 10, fontSize: 12.5, color: BAD }}>{error}</div>}

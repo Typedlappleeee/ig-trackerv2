@@ -15,7 +15,7 @@ import type { OrgState } from '@/lib/data'
 import { useIremotech, listDevices, fetchUsage, uploadMedia, lastUploadError, isDeviceOn, deviceLabel, type IrtDevice, type IrtUsage } from '@/lib/iremotech'
 import { POLISH_CSS } from '@/lib/polish'
 import { PHONE_DOWN } from '@/lib/irtServerSession'
-import { phoneState, onAccountsSeen, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList } from '@/lib/iremotechVision'
+import { phoneState, onAccountsSeen, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG } from '@/lib/iremotechVision'
 import { addCreatedAccount, loadCreatedAccounts, removeCreatedAccount, clearCreatedAccounts, type CreatedAccount } from '@/lib/irtCreatedAccounts'
 import { addWarmupSession } from '@/lib/irtWarmupHistory'
 import { loadContStates, setContState, containersToFill, type ContStateMap } from '@/lib/irtContState'
@@ -149,6 +149,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
 
   const [sel, setSel] = useState<Set<string>>(new Set())            // téléphones sélectionnés
   const [conts, setConts] = useState<Record<string, string[]>>({})   // containers connus par téléphone
+  // comptes des iPhones lus une 1re fois (ils arrivent APRÈS la liste des iPhones : sans ce repère, la page affichait
+  // « 0 compte » puis les vrais chiffres 2 secondes plus tard)
+  const [contsReady, setContsReady] = useState(false)
   const [selConts, setSelConts] = useState<Record<string, Set<string>>>({}) // containers cochés par téléphone
   // Échecs du dernier lancement (compte par iPhone) → bouton « Relancer les échecs » (relance SEULEMENT ceux-là)
   const [lastFail, setLastFail] = useState<{ kind: 'reel' | 'story' | 'carousel' | 'setup'; map: Record<string, string[]> } | null>(null)
@@ -227,13 +230,18 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [team, setTeam] = useState<IrtTeam>(() => loadTeamCache(teamScope))
   // type de l'iPhone : marqué « Jailbreak » à la main par l'équipe (prioritaire), sinon déduit de sa liste
   const kindOf = (dev: string): 'normal' | 'jb' | null => team.jb.includes(dev) ? 'jb' : phoneKind(conts[dev])
+  // Données PRÊTES : réglages d'équipe, stats et résultats lus une 1re fois dans l'espace partagé. Avant, les chiffres
+  // s'affichaient avec ce que le navigateur avait gardé, puis changeaient 2 secondes plus tard (« les stats bug »,
+  // demande du 30/11/2026) → tant que ce n'est pas prêt, les écrans montrent un chargement, pas des chiffres provisoires.
+  const [teamReady, setTeamReady] = useState(false)
   useEffect(() => {
     let alive = true
     setTeam(loadTeamCache(teamScope))
-    const pull = () => void pullTeam(teamScope).then(t => { if (t && alive) setTeam(t) }, () => undefined)
+    const pull = () => void pullTeam(teamScope).then(t => { if (!alive) return; if (t) setTeam(t); setTeamReady(true) }, () => { if (alive) setTeamReady(true) })
     pull()
     const t = setInterval(pull, 60_000)
-    return () => { alive = false; clearInterval(t) }
+    const slow = setTimeout(() => { if (alive) setTeamReady(true) }, 6_000)   // réseau lent : on n'attend pas sans fin
+    return () => { alive = false; clearInterval(t); clearTimeout(slow) }
   }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const editTeam = (change: (t: IrtTeam) => void) => {
     setTeam(t => { const n = structuredClone(t); change(n); return n })
@@ -245,18 +253,28 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // stats partagées dans une ligne À PART (les anciennes versions de ScaleFlow ne peuvent plus les effacer)
   const [igstats, setIgstats] = useState<Record<string, IgStat>>(() => mergeStats(team.igstats, loadStatsCache(teamScope)))
   const igRef = useRef(igstats); igRef.current = igstats
+  const [statsReady, setStatsReady] = useState(false)
+  // relecture des stats en cours (automatique ou à la demande) : affichée, pour que les chiffres qui bougent s'expliquent
+  const [statsProg, setStatsProg] = useState<{ done: number; total: number } | null>(null)
   useEffect(() => {
     let alive = true
+    // FUSION, jamais de remplacement : une lecture partagée plus ancienne que ce qui est déjà à l'écran (stats qu'on
+    // vient de lire, pas encore enregistrées) ne fait pas revenir les chiffres en arrière
+    const merge = (st: Record<string, IgStat>) => { if (alive) setIgstats(cur => mergeStats(cur, st)) }
     const pull = () => void pullIgStats(teamScope).then(st => {
-      if (!alive || !st) return
+      if (!alive) return
+      setStatsReady(true)
+      if (!st) return
       // reprise des stats encore rangées dans les réglages d'équipe (ancien emplacement), une fois
       const old = teamRef.current.igstats
       const missing = Object.fromEntries(Object.entries(old).filter(([k, v]) => !st[k] || Date.parse(v.at) > Date.parse(st[k].at)))
-      if (Object.keys(missing).length) void saveIgStats(teamScope, missing).then(m => { if (alive) setIgstats(m) })
-      else setIgstats(st)
-    }, () => undefined)
+      if (Object.keys(missing).length) void saveIgStats(teamScope, missing).then(merge)
+      else merge(st)
+    }, () => { if (alive) setStatsReady(true) })
     pull(); const t = setInterval(pull, 2 * 60_000)
-    return () => { alive = false; clearInterval(t) }
+    // réseau lent : au bout de 6 s on affiche ce qu'on a (cache du navigateur) plutôt qu'un chargement sans fin
+    const slow = setTimeout(() => { if (alive) setStatsReady(true) }, 6_000)
+    return () => { alive = false; clearInterval(t); clearTimeout(slow) }
   }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const teamRef = useRef(team); teamRef.current = team
   const refreshIgStats = async (force = false, only?: string[]): Promise<number> => {
@@ -268,7 +286,14 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const todo = staleAccounts(all, igRef.current, Date.now(), force).filter(u => force || !recentlyTried(u))
     if (!todo.length) return 0
     statsBusy.current = true
-    try { await fetchIgStats(irt.key, todo, batch => { setIgstats(cur => mergeStats(cur, batch)); void saveIgStats(teamScope, batch).then(st => setIgstats(cur => mergeStats(cur, st))) }) } finally { statsBusy.current = false }
+    let done = 0
+    setStatsProg({ done: 0, total: todo.length })
+    try {
+      await fetchIgStats(irt.key, todo, batch => {
+        done = Math.min(todo.length, done + 8); setStatsProg({ done, total: todo.length })
+        setIgstats(cur => mergeStats(cur, batch)); void saveIgStats(teamScope, batch).then(st => setIgstats(cur => mergeStats(cur, st)))
+      })
+    } finally { statsBusy.current = false; setStatsProg(null) }
     return todo.length
   }
   const contsCount = Object.values(conts).flat().filter(c => c.startsWith('@')).length
@@ -515,12 +540,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Résultats des automatisations (page « Résultats ») affichés sur chaque compte de TOUTES les sélections :
   // setup fait, Story CTA / Reels / carrousels / warm-up du jour. Relus chaque minute et après un lancement.
   const [resEntries, setResEntries] = useState<IrtResultEntry[]>([])
+  const [resReady, setResReady] = useState(false)
   useEffect(() => {
     let alive = true
-    const load = () => void loadIrtResults(teamScope, Date.now() - 90 * 864e5).then(e => { if (alive) setResEntries(e) }, () => undefined)
+    const load = () => void loadIrtResults(teamScope, Date.now() - 90 * 864e5).then(e => { if (alive) { setResEntries(e); setResReady(true) } }, () => { if (alive) setResReady(true) })
     load(); const t = setInterval(load, 60_000)
-    return () => { alive = false; clearInterval(t) }
+    const slow = setTimeout(() => { if (alive) setResReady(true) }, 6_000)   // réseau lent : on n'attend pas sans fin
+    return () => { alive = false; clearInterval(t); clearTimeout(slow) }
   }, [teamScope.orgId, user.id, running]) // eslint-disable-line react-hooks/exhaustive-deps
+  // tout ce qui sert aux chiffres est arrivé une 1re fois (iPhones, réglages d'équipe, stats partagées, résultats)
+  const dataReady = statsReady && resReady && teamReady && (!irt.key || contsReady)
   const res90 = useMemo(() => new Map(aggregateResults(resEntries).map(a => [a.key, a])), [resEntries])
   // « du jour » = depuis minuit : Reels / CTA / échec repartent de zéro chaque jour (recalculé à chaque relecture, 1 / min)
   const res24 = useMemo(() => new Map(aggregateResults(resEntries, startOfToday()).map(a => [a.key, a])), [resEntries])
@@ -553,8 +582,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           for (const name of list) { const v = loadStoryLink(dev.public_id, name); if (v) sl[`${dev.public_id}::${name}`] = v }
         }
         setConts(c); setStoryLinks(prev => quiet ? { ...sl, ...prev } : sl)
+        setContsReady(true)
       })
-      .catch(e => { if (!quiet) setErr(e instanceof Error ? e.message : 'Connexion iRemoTech échouée') })
+      .catch(e => { setContsReady(true); if (!quiet) setErr(e instanceof Error ? e.message : 'Connexion iRemoTech échouée') })
       .finally(() => { if (!quiet) setLoading(false) })
   }, [irt.key, currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load() }, [load])
@@ -1244,7 +1274,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         }
         if (!posted) fail(p.dev, job.container)
         R.tick(posted)
-        if (!R.isCancelled() || posted) L.rec(p.dev, p.name, job.container, posted, posted ? undefined : 'publication interrompue')
+        // Instagram ne voit pas les photos de l'iPhone (galerie restée vide 2 fois de suite) : chaque post suivant raterait
+        // pareil → l'iPhone s'arrête là, avec la raison en clair et l'alerte rouge (même règle que sur le serveur)
+        const blocked = !posted && kind !== 'story' && photoBlocked(p.dev)
+        if (!R.isCancelled() || posted) L.rec(p.dev, p.name, job.container, posted, posted ? undefined : blocked ? PHOTO_BLOCKED_MSG : 'publication interrompue')
+        if (blocked && !R.isCancelled()) {
+          push(`${tag} 🚨 ${PHOTO_BLOCKED_MSG} → posts suivants de cet iPhone arrêtés`)
+          phoneDown(p.name, PHOTO_BLOCKED_MSG)
+          for (const j of p.jobs.slice(p.jobs.indexOf(job) + 1)) { fail(p.dev, j.container); R.tick(false); L.rec(p.dev, p.name, j.container, false, PHOTO_BLOCKED_MSG) }
+          break
+        }
       }
     }
 
@@ -2071,21 +2110,22 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         const sum = (f: (x: IgStat) => number) => read.reduce((n, x) => n + f(x), 0)
         const big = shortNum
         const ctaN = read.filter(x => x.storyLink).length
-        const kpi = (label: string, v: React.ReactNode, sub: string, color = INK, go?: IrtTab, bar?: number) => (
+        // chiffres affichés seulement quand les données partagées sont arrivées (jamais un chiffre provisoire qui change)
+        const kpi = (label: string, v: React.ReactNode, sub: string, color = INK, go?: IrtTab, bar?: number, ready = dataReady) => (
           <div key={label} className="pol-card" role={go ? 'button' : undefined} onClick={go ? () => goTab(go) : undefined} style={{ minWidth: 0, padding: '14px 16px', borderRadius: 14, cursor: go ? 'pointer' : 'default', background: 'linear-gradient(180deg, #141417 0%, #101012 100%)', border: `1px solid ${EDGE}` }}>
             <div style={{ fontSize: 11.5, fontWeight: 600, color: MUTED, letterSpacing: '.02em' }}>{label}</div>
-            <div style={{ marginTop: 6, fontSize: 26, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.1, color, fontVariantNumeric: 'tabular-nums' }}>{v}</div>
-            {bar != null && <div style={{ marginTop: 8, height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.07)', overflow: 'hidden' }}><div style={{ width: `${Math.round(Math.max(0, Math.min(1, bar)) * 100)}%`, height: '100%', borderRadius: 99, background: color }} /></div>}
-            <div style={{ marginTop: 6, fontSize: 11.5, color: DIM }}>{sub}</div>
+            <div style={{ marginTop: 6, fontSize: 26, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.1, color: ready ? color : DIM, fontVariantNumeric: 'tabular-nums' }}>{ready ? v : '…'}</div>
+            {bar != null && <div style={{ marginTop: 8, height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.07)', overflow: 'hidden' }}><div style={{ width: `${ready ? Math.round(Math.max(0, Math.min(1, bar)) * 100) : 0}%`, height: '100%', borderRadius: 99, background: color }} /></div>}
+            <div style={{ marginTop: 6, fontSize: 11.5, color: DIM }}>{ready ? sub : 'chargement…'}</div>
           </div>
         )
         const head = (t: string) => <div style={{ fontSize: 13, fontWeight: 700, color: INK, margin: '6px 0 10px' }}>{t}</div>
         return (<>
-          <CrmInbox scope={teamScope} accounts={followedAccounts()} igstats={igstats} entries={resEntries} phonesDown={devices.length - onlineN} onPhones={() => goTab('phones')}
+          <CrmInbox scope={teamScope} loading={!dataReady} reading={statsProg} accounts={followedAccounts()} igstats={igstats} entries={resEntries} phonesDown={devices.length - onlineN} onPhones={() => goTab('phones')}
             onOpen={(seg, market) => { try { localStorage.setItem('sf-irt-crm-seg', seg); localStorage.setItem('sf-irt-res-view', JSON.stringify('crm')); localStorage.setItem('sf-irt-res-mkt', JSON.stringify(market ?? '')) } catch { /* noop */ } goTab('resultats') }} />
           {head('Aujourd’hui')}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginBottom: 20 }}>
-            {kpi('iPhones en ligne', <>{onlineN}<span style={{ fontSize: 15, color: DIM, fontWeight: 500 }}> / {devices.length}</span></>, teamGroups(team).length ? `${teamGroups(team).length} groupe(s)` : 'aucun groupe', onlineN === devices.length && devices.length ? '#4ADE80' : GOLD, 'phones', devices.length ? onlineN / devices.length : 0)}
+            {kpi('iPhones en ligne', <>{onlineN}<span style={{ fontSize: 15, color: DIM, fontWeight: 500 }}> / {devices.length}</span></>, teamGroups(team).length ? `${teamGroups(team).length} groupe(s)` : 'aucun groupe', onlineN === devices.length && devices.length ? '#4ADE80' : GOLD, 'phones', devices.length ? onlineN / devices.length : 0, dataReady || devices.length > 0)}
             {kpi('Comptes Instagram', accs.length, `${createdAccts.filter(a => a.ok).length} créé(s) par ScaleFlow`, INK, 'igaccounts')}
             {kpi('Abonnés (total)', read.length ? big(sum(x => x.followers ?? 0)) : '—', read.length ? `${read.length} compte(s) avec des stats` : 'stats pas encore relues', INK, 'resultats')}
             {kpi('Reels publiés (24 h)', read.length ? sum(x => x.reels24 ?? 0) : '—', read.length ? `${big(sum(x => x.views24 ?? 0))} vues` : 'vus sur Instagram', '#4ADE80', 'resultats')}
@@ -2218,7 +2258,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
       )}
       {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setLaunchMode('repeat'); setStorySub(false); goTab('posting') }} />}
-      {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={loading && !devices.length}
+      {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={!dataReady} reading={statsProg}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={followedAccounts()} entries90={resEntries} byName={myName} onLaunch={launchOn} onLink={setLink}
         onRefreshStats={() => refreshIgStats(true)} />}

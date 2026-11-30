@@ -55,7 +55,16 @@ export function parseBrain(text: string | null, btns: Btn[], W: number, H: numbe
   const b = btns.find(x => x.id === Number(j.id))
   if (!b) return null
   const n = norm(b.text)
-  if (FORBIDDEN.test(n) && !(o.allowPhotos && PHOTO_OK.test(n))) return null
+  const texts = btns.map(x => norm(x.text))
+  // Demande d'accès aux PHOTOS, à la caméra ou au micro à l'écran : l'IA ne la refuse JAMAIS (« Don't Allow », « Limit
+  // Access… », « Select Photos… », « None ») — vu le 30/11/2026 : un refus vidait la galerie d'Instagram et tous les
+  // posts suivants de l'iPhone rataient. Ces alertes sont réglées par les règles du moteur.
+  const mediaAlert = (texts.includes('full') && texts.includes('access')) || (texts.includes('would') && texts.some(t => /^(photo|photos|library|camera|microphone)$/.test(t)))
+  if (mediaAlert && /^(dont|dontallow|limit|limitaccess|select|selectphotos|none)$/.test(n)) return null
+  // consigne « rends l'accès aux photos » (allowPhotos) : « Enable library access » / « Allow access » permis sur un écran
+  // qui parle de photos, jamais sur une demande de notifications / contacts / localisation / suivi
+  const photoCtx = texts.some(t => /^(photos?|library)$/.test(t)) && !texts.some(t => /^(notifications?|contacts|location|tracking|track)$/.test(t))
+  if (FORBIDDEN.test(n) && !(o.allowPhotos && (PHOTO_OK.test(n) || (photoCtx && /^(allow|enable|allowaccess)$/.test(n))))) return null
   // « OK » d'une alerte de permission iOS (« … Would Like to Access Your Contacts ») = accepter → refusé
   const permission = btns.some(x => /would|access your|notifications|contacts|location|track/i.test(x.text))
   if (n === 'ok' && permission) return null
@@ -73,6 +82,7 @@ export async function askBrain(shot: string, words: { text: string; cx: number; 
     'You drive an iPhone running Instagram, one tap at a time. Look at the screenshot and the numbered list of texts read on screen (with their x,y position in pixels).',
     `GOAL: ${goal}`,
     'RULES (never break them): skip every optional step (Skip, Not now, Cancel, Later, No thanks, Next when it only advances). NEVER allow contacts, notifications, location or tracking (choose "Don\'t Allow" / "Not now"). NEVER follow accounts, never delete, never log out, never pay or subscribe, never change settings, never post anything unless the goal says so.',
+    'A permission alert about the Photo Library, the Camera or the Microphone is NOT yours to refuse: never tap "Don\'t Allow", "Limit Access" or "Select Photos" on it (answer wait, the app answers it itself).',
     'If you see a human verification / captcha / "confirm you\'re human", an account ban/suspension or an error you cannot fix: answer stop.',
     'Reply with ONE JSON object only: {"action":"tap","id":<number from the list>,"reason":"..."} or {"action":"back","reason":"..."} (top-left back arrow / close X) or {"action":"wait","reason":"..."} (loading) or {"action":"done","reason":"..."} (goal reached) or {"action":"stop","reason":"..."}.',
   ].join('\n')

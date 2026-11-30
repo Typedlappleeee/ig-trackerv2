@@ -1120,5 +1120,10 @@
  "hsl({0} 45% 22%)",
  "comptes-{0}.csv",
  "0 1 auto",
- "grp:∅"
+ "grp:∅",
+ "@keyframes sfSkel{0%,100%{opacity:.35}50%{opacity:.85}}",
+ "Instagram has NO access to the photo library of this iPhone (its gallery is empty). Tap the link or button on this screen that enables photo library access (for example \"Enable library access\", \"Allow access\", \"Open settings\", \"Go to settings\") so that the iOS Settings page of Instagram opens. If iOS shows a permission alert, choose \"Allow Full Access\". Never choose \"Limit Access\", \"Select Photos\", \"None\" or \"Don't Allow\". Answer done as soon as the iOS Settings app is on screen. If nothing on this screen can enable photo access, answer stop.",
+ "permission prompt handled by the app",
+ "Open the Instagram ACCOUNT SWITCHER sheet: the list of the accounts logged in on this iPhone, with an \"Add Instagram account\" row. On the Profile tab, tap the account username (with a small arrow) at the very top of the screen. If another page is open (followers / following list, a post, search), go back to the Profile tab first. Never tap \"+\", never log out, never add an account, never follow anyone.",
+ "A permission alert about the Photo Library, the Camera or the Microphone is NOT yours to refuse: never tap \"Don't Allow\", \"Limit Access\" or \"Select Photos\" on it (answer wait, the app answers it itself)."
 ]

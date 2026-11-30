@@ -9,12 +9,13 @@ export type ServerRunStatus = 'scheduled' | 'queued' | 'running' | 'done' | 'fai
 /** Résultat d'une tâche : d = iPhone (id), p = son nom, n = compte, e = erreur, j = n° de la tâche dans le plan de
  *  l'iPhone, t = bouton de publication touché (post peut-être parti → jamais relancé tout seul). */
 export interface RunResult { d: string; p?: string; n: string; ok: boolean; e?: string; j?: number; t?: boolean }
-/** iPhones EN PANNE d'une session (hors ligne, verrouillé, écran qui ne répond plus) d'après les résultats par tâche :
+/** iPhones EN PANNE d'une session (hors ligne, verrouillé, écran qui ne répond plus, Instagram sans accès aux photos)
+ *  d'après les résultats par tâche :
  *  un par iPhone, pour l'alerte rouge de la session. Un échec de publication ordinaire n'en fait pas partie. Pure. */
 export function phoneAlerts(results: RunResult[] | undefined): { phone: string; why: string }[] {
   const out = new Map<string, string>()
   for (const r of results ?? []) {
-    if (r.ok || !r.e || !/^(iPhone injoignable|iPhone verrouillé|écran de l’iPhone ne répond pas)/.test(r.e)) continue
+    if (r.ok || !r.e || !/^(iPhone injoignable|iPhone verrouillé|écran de l’iPhone ne répond pas|Instagram n’a pas accès aux photos)/.test(r.e)) continue
     const name = r.p || r.d
     if (!out.has(name)) out.set(name, r.e)
   }

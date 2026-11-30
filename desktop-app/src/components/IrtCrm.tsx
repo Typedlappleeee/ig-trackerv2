@@ -28,6 +28,39 @@ const seg = (on: boolean): CSSProperties => ({ height: 28, padding: '0 11px', bo
 function lsGet(k: string, d: string): string { try { return localStorage.getItem(k) ?? d } catch { return d } }
 function lsSet(k: string, v: string) { try { localStorage.setItem(k, v) } catch { /* noop */ } }
 const mLabel = (m: Market | null) => m ? MARKETS.find(x => x.k === m)?.label ?? m.toUpperCase() : 'Sans marché'
+
+// ── Chargement : jamais un chiffre provisoire ───────────────────────────────────────────────────────────────────
+// Tant que les données partagées (stats, résultats, réglages) ne sont pas arrivées, on montre des blocs gris à la place
+// des chiffres. Avant, la page affichait les chiffres gardés par le navigateur puis d'autres 2 secondes plus tard.
+const PULSE = '@keyframes sfSkel{0%,100%{opacity:.35}50%{opacity:.85}}'
+const bar = (w: string | number, h = 11): CSSProperties => ({ display: 'inline-block', width: w, height: h, borderRadius: 6, background: 'rgba(255,255,255,0.08)', animation: 'sfSkel 1.2s ease-in-out infinite' })
+export function CrmSkeleton({ rows = 6, label = 'Chargement des comptes et de leurs stats…' }: { rows?: number; label?: string }) {
+  return (
+    <div aria-busy="true" style={{ borderRadius: 14, border: `1px solid ${EDGE}`, background: '#0E0E10', overflow: 'hidden' }}>
+      <style>{PULSE}</style>
+      <div style={{ padding: '11px 14px', fontSize: 12.5, color: MUTED }}>{label}</div>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} style={{ display: 'flex', gap: 14, alignItems: 'center', padding: '11px 14px', borderTop: `1px solid ${EDGE}` }}>
+          <span style={{ ...bar(28, 28), borderRadius: 99, flex: 'none' }} />
+          <span style={bar(`${24 - (i % 3) * 4}%`)} />
+          <span style={{ ...bar('auto'), flex: 1 }} />
+          <span style={bar(46)} />
+        </div>
+      ))}
+    </div>
+  )
+}
+/** Relecture des stats Instagram en cours : les chiffres bougent au fur et à mesure, on le dit. */
+export function ReadingNote({ r }: { r?: { done: number; total: number } | null }) {
+  if (!r) return null
+  return (
+    <span title="Les chiffres se mettent à jour au fur et à mesure de la lecture" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: GOLD }}>
+      <style>{PULSE}</style>
+      <span aria-hidden="true" style={{ animation: 'sfSkel 1.2s ease-in-out infinite' }}>↻</span>
+      {`Lecture des stats Instagram : ${r.done} / ${r.total} compte(s)…`}
+    </span>
+  )
+}
 const since = (t: number) => ago(new Date(t).toISOString()).replace(/^il y a /, '')
 const HUES = [12, 38, 150, 190, 215, 262, 300, 335]
 const hue = (s: string) => HUES[[...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length]
@@ -61,7 +94,9 @@ export interface CrmProps {
   igstats: Record<string, IgStat>
   entries: IrtResultEntry[] | null  // résultats des automatisations (90 jours)
   byName?: string | null
-  busy?: boolean; error?: string | null; loading?: boolean
+  busy?: boolean; error?: string | null
+  loading?: boolean                                   // données partagées pas encore arrivées : blocs gris, aucun chiffre
+  reading?: { done: number; total: number } | null    // relecture des stats en cours
   onRefresh?: () => void
   onLaunch?: (kind: 'reel' | 'story' | 'warmup', accs: { device: string; name: string }[]) => void
   onLink?: (device: string, name: string, url: string) => void   // lien CTA du compte modifié depuis sa fiche
@@ -195,9 +230,9 @@ export default function IrtCrm(p: CrmProps) {
           const on = segK === s.k, n = counts[s.k]
           return (
             <div key={s.k} role="button" className="pol-card" title={s.hint} onClick={() => setSegment(s.k)}
-              style={{ padding: '10px 12px', borderRadius: 12, cursor: 'pointer', opacity: n || on || s.k === 'all' ? 1 : 0.45, border: `1px solid ${on ? `${s.color}AA` : EDGE}`, background: on ? `${s.color}14` : '#0E0E10' }}>
+              style={{ padding: '10px 12px', borderRadius: 12, cursor: 'pointer', opacity: n || on || s.k === 'all' || p.loading ? 1 : 0.45, border: `1px solid ${on ? `${s.color}AA` : EDGE}`, background: on ? `${s.color}14` : '#0E0E10' }}>
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 6 }}>
-                <span style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1, color: n ? s.color : DIM, fontVariantNumeric: 'tabular-nums' }}>{n}</span>
+                <span style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1, color: n && !p.loading ? s.color : DIM, fontVariantNumeric: 'tabular-nums' }}>{p.loading ? '…' : n}</span>
                 <span style={{ fontSize: 14 }}>{s.icon}</span>
               </div>
               <div style={{ marginTop: 3, fontSize: 11.5, fontWeight: on ? 600 : 500, color: on ? INK : MUTED, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.label}</div>
@@ -207,7 +242,7 @@ export default function IrtCrm(p: CrmProps) {
       </div>
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-        <span style={{ fontSize: 13, fontWeight: 600, color: INK }}>{`${visible.length} compte(s)`}</span>
+        <span style={{ fontSize: 13, fontWeight: 600, color: INK }}>{p.loading ? 'Chargement…' : `${visible.length} compte(s)`}</span>
         <span style={{ fontSize: 12, color: DIM }}>Grouper par</span>
         <div style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
           <button onClick={() => setGroup('phone')} style={seg(groupBy === 'phone')}>iPhone</button>
@@ -215,14 +250,14 @@ export default function IrtCrm(p: CrmProps) {
           <button onClick={() => setGroup('none')} style={seg(groupBy === 'none')}>Aucun</button>
         </div>
         {groupBy !== 'none' && groups.length > 1 && <button style={{ ...BTN, height: 28, fontSize: 12 }} onClick={() => setClosed(closed.size ? new Set() : new Set(groups.map(g => g.key)))}>{closed.size ? 'Tout déplier' : 'Tout replier'}</button>}
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: DIM }}>{lastRead ? `Stats lues ${ago(lastRead)}` : 'Stats jamais lues'}</span>
-        <button style={BTN} onClick={exportCsv} disabled={!visible.length} title="Télécharger les comptes affichés pour un tableur">⬇ Exporter</button>
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 12, color: DIM }}>{p.reading ? <ReadingNote r={p.reading} /> : p.loading ? null : lastRead ? `Stats lues ${ago(lastRead)}` : 'Stats jamais lues'}</span>
+        <button style={BTN} onClick={exportCsv} disabled={!visible.length || p.loading} title="Télécharger les comptes affichés pour un tableur">⬇ Exporter</button>
         {p.onRefresh && <button style={{ ...BTN, opacity: p.busy ? 0.6 : 1, cursor: p.busy ? 'wait' : 'pointer' }} disabled={p.busy} onClick={() => p.onRefresh?.()}>{p.busy ? 'Lecture…' : '↻ Relire les stats'}</button>}
       </div>
       {p.error && <div style={{ margin: '0 0 10px', padding: '9px 12px', borderRadius: 10, border: '1px solid rgba(248,113,113,0.3)', background: 'rgba(248,113,113,0.06)', color: BAD, fontSize: 12.5 }}>⚠ Stats non relues : <span data-no-tr>{p.error}</span></div>}
 
       {/* Comptes cochés : une action en un clic */}
-      {picked.length > 0 && (
+      {picked.length > 0 && !p.loading && (
         <div style={{ position: 'sticky', top: 8, zIndex: 5, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 10px', padding: '9px 12px', borderRadius: 12, border: '1px solid rgba(233,196,106,0.45)', background: '#1B1810', boxShadow: '0 14px 30px -18px rgba(0,0,0,.9)' }}>
           <span style={{ fontSize: 13, fontWeight: 700, color: GOLD }}>{`${picked.length} compte(s) coché(s)`}</span>
           {p.onLaunch && <>
@@ -235,7 +270,7 @@ export default function IrtCrm(p: CrmProps) {
         </div>
       )}
 
-      {!visible.length ? (
+      {p.loading ? <CrmSkeleton rows={8} /> : !visible.length ? (
         <div style={{ padding: 26, borderRadius: 14, border: `1px dashed ${FIELD_EDGE}`, color: MUTED, fontSize: 13, textAlign: 'center' }}>{rows.length ? (segK === 'problem' || segK === 'watch' ? '✓ Aucun compte dans ce cas : tout va bien.' : 'Aucun compte dans ce segment.') : p.loading ? 'Chargement…' : 'Aucun compte iRemoTech détecté.'}</div>
       ) : (
         <div style={{ borderRadius: 14, border: `1px solid ${EDGE}`, background: '#0E0E10', overflowX: 'auto' }}>
@@ -366,7 +401,7 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink }: { r
 
 /** Accueil : « À traiter aujourd'hui » (les segments qui demandent une action, du plus urgent au moins urgent) et un
  *  résumé par marché. Un clic ouvre le suivi des comptes sur le bon segment ou le bon marché. */
-export function CrmInbox(p: Pick<CrmProps, 'scope' | 'accounts' | 'igstats' | 'entries'> & { onOpen: (seg: SegKey, market?: Market | null) => void; phonesDown?: number; onPhones?: () => void }) {
+export function CrmInbox(p: Pick<CrmProps, 'scope' | 'accounts' | 'igstats' | 'entries' | 'loading' | 'reading'> & { onOpen: (seg: SegKey, market?: Market | null) => void; phonesDown?: number; onPhones?: () => void }) {
   const { rows } = useCrmRows(p)
   const counts = useMemo(() => segmentCounts(rows), [rows])
   const markets = useMemo(() => groupRows(rows, 'market', mLabel), [rows])
@@ -383,12 +418,20 @@ export function CrmInbox(p: Pick<CrmProps, 'scope' | 'accounts' | 'igstats' | 'e
     </div>
   )
   const stat = (icon: string, v: React.ReactNode, title: string, color = MUTED) => <span title={title} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5, color, fontVariantNumeric: 'tabular-nums' }}><span style={{ fontSize: 12 }}>{icon}</span>{v}</span>
+  // données partagées pas encore arrivées : pas de compteurs provisoires (ils changeaient 2 secondes plus tard)
+  if (p.loading) return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 14, marginBottom: 20, alignItems: 'start' }}>
+      <CrmSkeleton rows={3} label="🧭 À traiter aujourd’hui — chargement…" />
+      <CrmSkeleton rows={3} label="🌍 Par marché — chargement…" />
+    </div>
+  )
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 14, marginBottom: 20, alignItems: 'start' }}>
       <div className="pol-card" style={{ borderRadius: 14, border: `1px solid ${EDGE}`, background: 'linear-gradient(180deg, #131316 0%, #101012 100%)', overflow: 'hidden' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px' }}>
           <span style={{ fontSize: 14, fontWeight: 700, color: INK }}>🧭 À traiter aujourd’hui</span>
           <span style={{ fontSize: 12, color: DIM }}>{`${rows.length} compte(s) suivis`}</span>
+          <ReadingNote r={p.reading} />
           <button style={{ ...BTN, height: 28, fontSize: 12, marginLeft: 'auto' }} onClick={() => p.onOpen('all')}>Tous les comptes ›</button>
         </div>
         {(p.phonesDown ?? 0) > 0 && row('🚨', 'iPhones hors ligne', 'leurs comptes ne peuvent pas être faits', p.phonesDown!, BAD, p.onPhones)}

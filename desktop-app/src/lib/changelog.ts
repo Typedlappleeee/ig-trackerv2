@@ -12,6 +12,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30q',
+    date: '2026-11-30',
+    title: { fr: 'iPhones neufs : l’accès aux photos est accordé tout seul · stats qui ne changent plus après l’affichage', en: 'New iPhones: photo access is granted automatically · stats no longer change after they show' },
+    items: {
+      fr: [
+        'Posting sur un iPhone neuf : la fenêtre iOS « autoriser l’accès aux photos » est maintenant reconnue à ses boutons et « Allow Full Access » est tapé tout de suite (avant, ScaleFlow tapait « Continue » en boucle derrière la fenêtre et le post ratait). Les demandes d’accès à la caméra et au micro sont acceptées aussi.',
+        'L’IA de secours ne peut plus refuser l’accès aux photos : ces fenêtres sont réglées par ScaleFlow avant qu’elle regarde l’écran. Avant, elle tapait « Don’t Allow », Instagram ne voyait plus aucune vidéo et tous les posts suivants de l’iPhone rataient.',
+        'Galerie d’Instagram vide (accès aux photos refusé) : ScaleFlow tente de le rendre par les Réglages de l’iPhone. Si ça ne marche pas, l’iPhone s’arrête au bout de 2 essais avec une alerte rouge qui dit quoi faire (Réglages › Instagram › Photos › Accès complet), au lieu de perdre 8 minutes par post.',
+        'Fini les « Next » tapés 12 fois à l’aveugle : si l’écran ne change plus, ScaleFlow s’arrête ; il ne tape plus rien sur l’écran d’accueil ni dans une autre app (un tap ouvrait Apple Music).',
+        'Liste des comptes introuvable : deux secours de plus (appui long sur l’onglet Profil, puis l’IA). Quand iRemoTech refuse les captures d’écran, le journal en donne la raison au lieu de « iPhone jailbreaké ? ».',
+        'Stats : les chiffres ne s’affichent qu’une fois toutes les données arrivées (un court « chargement » à la place). Avant, la page montrait des « 0 » ou d’anciens chiffres, puis les bons 2 secondes plus tard. Quand les stats Instagram sont en cours de relecture, c’est écrit (« Lecture des stats : 16 / 300 »).',
+      ],
+      en: [
+        'Posting on a new iPhone: the iOS “allow photo access” window is now recognised by its buttons and “Allow Full Access” is tapped right away (before, ScaleFlow kept tapping “Continue” behind the window and the post failed). Camera and microphone requests are accepted too.',
+        'The backup AI can no longer refuse photo access: ScaleFlow answers these windows before the AI looks at the screen. Before, it tapped “Don’t Allow”, Instagram could no longer see any video and every following post on that iPhone failed.',
+        'Empty Instagram gallery (photo access denied): ScaleFlow tries to restore it through the iPhone’s Settings. If that fails, the iPhone stops after 2 tries with a red alert saying what to do (Settings › Instagram › Photos › Full Access), instead of losing 8 minutes per post.',
+        'No more “Next” tapped 12 times blindly: if the screen stops changing, ScaleFlow stops; it no longer taps anything on the home screen or in another app (a tap used to open Apple Music).',
+        'Account list not found: two more fallbacks (long press on the Profile tab, then the AI). When iRemoTech refuses screen captures, the log gives the reason instead of “jailbroken iPhone?”.',
+        'Stats: figures only show once all the data has arrived (a short “loading” instead). Before, the page showed zeros or old figures, then the right ones 2 seconds later. When Instagram stats are being re-read, it says so (“Reading stats: 16 / 300”).',
+      ],
+    },
+  },
+  {
     id: '2026-11-30p',
     date: '2026-11-30',
     title: { fr: 'Lancements et Serveur plus simples : menus déroulants, plusieurs iPhones détectés à la fois', en: 'Simpler launches and Server: drop-down menus, several iPhones detected at once' },

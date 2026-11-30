@@ -61,7 +61,7 @@ vi.mock('./supabase', () => ({ supabase: {} }))
 vi.mock('./iremotech', () => ({
   snapshot: async () => { const id = `data:sim/${++shotN}`; shots.set(id, { ...phone }); return id },
   sendAction: async (_k: string, _d: string, a: Parameters<typeof act>[0]) => { act(a); return true },
-  deviceIp: async () => null, deviceStopped: () => false,
+  deviceIp: async () => null, deviceStopped: () => false, lastSnapError: () => null,
 }))
 vi.mock('./ocr', () => ({
   ocrWords: async (shot: string, _c: unknown, o?: { invert?: boolean }) => o?.invert ? [] : wordsOf(shots.get(shot)!),
