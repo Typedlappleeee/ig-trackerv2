@@ -3,6 +3,7 @@
 // SQL : supabase/migrations/20261125_irt_server.sql · serveur : public/irt-worker/ (install.sh, worker.mjs).
 import { supabase } from './supabase'
 import { planTotal, planTitle, type ServerPlan } from './irtServerSession'
+import { nextRun, routineTitle, type RoutineDef, type RoutineState } from './irtRoutine'
 
 export type ServerRunStatus = 'scheduled' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 /** Résultat d'une tâche : d = iPhone (id), p = son nom, n = compte, e = erreur, j = n° de la tâche dans le plan de
@@ -40,7 +41,7 @@ export async function enqueueServerRun(s: Scope, plan: ServerPlan, title: string
 export async function listServerRuns(s: Scope, limit = 12): Promise<ServerRun[] | null> {
   const { data, error } = await supabase.from('irt_server_runs')
     .select('id,kind,title,status,cancel_requested,progress,error,created_by_name,created_at,started_at,finished_at,worker_id')
-    .eq('space', s.orgId ?? `u:${s.userId}`).order('created_at', { ascending: false }).limit(limit)
+    .eq('space', s.orgId ?? `u:${s.userId}`).in('status', ['scheduled', 'queued', 'running', 'done', 'failed', 'cancelled']).order('created_at', { ascending: false }).limit(limit)
   if (error) return missing(error.message) ? null : []
   return (data ?? []) as ServerRun[]
 }
@@ -127,4 +128,34 @@ export function phoneProgress(lines: string[]): PhoneProgress[] {
     m.set(phone, p)
   }
   return [...m.values()]
+}
+
+// ── Routines : lancements qui se répètent (lignes `status` = 'routine', recette dans `plan`, état dans `progress`) ─────
+export interface Routine { id: string; title: string | null; def: RoutineDef; state: RoutineState; created_by_name: string | null; created_at: string }
+export async function saveRoutine(s: Scope, def: RoutineDef, byName: string | null): Promise<{ ok: boolean; next?: number | null; error?: string }> {
+  const next = nextRun(def, Date.now())
+  if (!next) return { ok: false, error: 'aucune heure valide (ex. 14:00)' }
+  const { error } = await supabase.from('irt_server_runs').insert({
+    org_id: s.orgId, user_id: s.userId, kind: def.kind, title: routineTitle(def), devices: [], plan: def, created_by_name: byName,
+    status: 'routine', progress: { enabled: true, next: new Date(next).toISOString(), last: null, lastError: null, fired: 0 },
+  })
+  if (error) return { ok: false, error: missing(error.message) ? 'tables du serveur absentes : colle le SQL 20261125_irt_server.sql dans Supabase' : error.message }
+  return { ok: true, next }
+}
+export async function listRoutines(s: Scope): Promise<Routine[]> {
+  const { data } = await supabase.from('irt_server_runs').select('id,title,plan,progress,created_by_name,created_at').eq('space', s.orgId ?? `u:${s.userId}`).eq('status', 'routine').order('created_at', { ascending: false }).limit(50)
+  return ((data ?? []) as { id: string; title: string | null; plan: RoutineDef; progress: RoutineState | null; created_by_name: string | null; created_at: string }[])
+    .filter(r => r.plan && r.plan.routine).map(r => ({ id: r.id, title: r.title, def: r.plan, state: r.progress ?? {}, created_by_name: r.created_by_name, created_at: r.created_at }))
+}
+/** Met en pause / relance une routine (le prochain passage est recalculé à la reprise). */
+export async function setRoutineEnabled(r: Routine, enabled: boolean): Promise<void> {
+  const next = enabled ? nextRun(r.def, Date.now()) : null
+  await supabase.from('irt_server_runs').update({ progress: { ...r.state, enabled, next: next ? new Date(next).toISOString() : null, lastError: null } }).eq('id', r.id).eq('status', 'routine')
+}
+/** Un passage tout de suite (le serveur le prend dans les 20 s), sans changer le rythme. */
+export async function fireRoutineNow(r: Routine): Promise<void> {
+  await supabase.from('irt_server_runs').update({ progress: { ...r.state, enabled: true, next: new Date().toISOString(), lastError: null } }).eq('id', r.id).eq('status', 'routine')
+}
+export async function deleteRoutine(r: Routine): Promise<void> {
+  await supabase.from('irt_server_runs').update({ status: 'deleted', finished_at: new Date().toISOString() }).eq('id', r.id).eq('status', 'routine')
 }

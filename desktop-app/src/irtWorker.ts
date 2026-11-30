@@ -5,7 +5,10 @@
 // serveur (window.w*). Un programme serveur plus ancien n'a pas les nouvelles fonctions : elles sont alors ignorées.
 import { claudeStatus } from './lib/claude'
 import { setVisionBrainClaude } from './lib/visionBrain'
-import { runServerPhone, type ServerPhone, type ServerOpts, type ServerVid, type ServerKind } from './lib/irtServerSession'
+import { runServerPhone, planTitle, locToServer, type ServerPhone, type ServerOpts, type ServerVid, type ServerKind } from './lib/irtServerSession'
+import { nextRun, buildRoutinePlan, type RoutineDef, type BankRowLite } from './lib/irtRoutine'
+import { generateMarketCaptions, pickCity } from './lib/captionMarkets'
+import { generateMarketCtas } from './lib/ctaMarkets'
 
 type Bridge = {
   wlog: (runId: string, line: string) => Promise<void>
@@ -56,6 +59,28 @@ w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: Ser
 // Claude en renfort sur les écrans inconnus / erreurs, comme dans la page (relais /api/claude, clé ajoutée par le serveur)
 ;(window as unknown as { __SF_WORKER: boolean }).__SF_WORKER = true
 void claudeStatus().then(st => setVisionBrainClaude(st.enabled))
+// ── Routines : prochain passage, et plan d'un passage (les données viennent du programme serveur : fonctions wr*) ──
+type RoutineBridge = {
+  wrbank?: (folder: string) => Promise<BankRowLite[]>
+  wrconts?: (dev: string) => Promise<string[]>
+  wrteam?: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string> }>
+  wrbusy?: () => Promise<string[]>
+}
+const rb = window as unknown as RoutineBridge & { irtRoutineNext: unknown; irtBuildRoutine: unknown }
+rb.irtRoutineNext = (def: RoutineDef, from: number) => nextRun(def, from)
+rb.irtBuildRoutine = async (def: RoutineDef) => {
+  const plan = await buildRoutinePlan(def, {
+    bank: f => rb.wrbank!(f), containers: d => rb.wrconts!(d), team: () => rb.wrteam!(), busy: () => rb.wrbusy!(),
+    city: m => locToServer(pickCity(m)),
+    // textes générés avec le prompt gardé dans la routine (posé dans le navigateur du serveur le temps de la génération)
+    texts: async (kind, market, prompt, n) => {
+      const k = `${kind === 'cta' ? 'sf-cta-prompt' : 'sf-cap-prompt'}-${market}`
+      try { if (prompt && prompt.trim()) localStorage.setItem(k, prompt); else localStorage.removeItem(k) } catch { /* noop */ }
+      return kind === 'cta' ? generateMarketCtas('', market, n) : generateMarketCaptions('', market, n)
+    },
+  })
+  return { plan, title: planTitle(plan) }
+}
 w.irtVersion = typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev'
 w.irtKinds = ['reel', 'carousel', 'story', 'setup', 'warmup']
 w.irtReady = true

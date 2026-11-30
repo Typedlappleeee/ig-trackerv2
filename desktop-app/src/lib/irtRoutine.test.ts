@@ -1,0 +1,61 @@
+import { describe, it, expect } from 'vitest'
+import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, type RoutineDef, type RoutineEnv, type BankRowLite } from './irtRoutine'
+
+const opts = { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }
+const vid = (id: string, title: string, used = 0): BankRowLite => ({ id, title, storage_path: `v/${id}.mp4`, file_url: null, used_count: used })
+const env = (rows: BankRowLite[], over: Partial<RoutineEnv> = {}): RoutineEnv => ({
+  bank: async () => rows, containers: async () => ['@a', '@b'], team: async () => ({ posted: {}, links: {} }), busy: async () => [],
+  texts: async (_k, _m, _p, n) => Array.from({ length: n }, (_, i) => `texte ${i}`), city: () => null, rnd: () => 0.5, ...over,
+})
+
+describe('routines : heures', () => {
+  it('nettoie les heures', () => { expect(cleanTimes(['14:00', '9h30', '25:00', '14:00', 'x'])).toEqual(['09:30', '14:00']) })
+  it('prochain passage dans le fuseau de la personne (Paris, hiver = UTC+1)', () => {
+    const def = { times: ['14:00', '19:30'], days: [], tz: 'Europe/Paris' }
+    const from = Date.parse('2026-11-30T12:30:00Z')                       // 13 h 30 à Paris
+    expect(new Date(nextRun(def, from)!).toISOString()).toBe('2026-11-30T13:00:00.000Z')   // 14 h à Paris
+    expect(new Date(nextRun(def, Date.parse('2026-11-30T13:00:00Z'))!).toISOString()).toBe('2026-11-30T18:30:00.000Z')   // strictement après
+    expect(new Date(nextRun(def, Date.parse('2026-11-30T19:00:00Z'))!).toISOString()).toBe('2026-12-01T13:00:00.000Z')   // lendemain
+  })
+  it('respecte les jours choisis et l’heure d’été', () => {
+    // lundi 30/11/2026 ; routine seulement le mercredi (3)
+    expect(new Date(nextRun({ times: ['09:00'], days: [3], tz: 'Europe/Paris' }, Date.parse('2026-11-30T12:00:00Z'))!).toISOString()).toBe('2026-12-02T08:00:00.000Z')
+    // été : Paris = UTC+2
+    expect(new Date(nextRun({ times: ['14:00'], days: [], tz: 'Europe/Paris' }, Date.parse('2026-07-01T00:00:00Z'))!).toISOString()).toBe('2026-07-01T12:00:00.000Z')
+    expect(nextRun({ times: [], days: [], tz: 'Europe/Paris' }, 0)).toBeNull()
+  })
+  it('texte du rythme', () => {
+    expect(describeRhythm({ times: ['19:30', '14:00'], days: [] })).toBe('Tous les jours à 14:00 et 19:30')
+    expect(describeRhythm({ times: ['09:00'], days: [3, 1] })).toBe('lun., mer. à 09:00')
+  })
+})
+
+describe('routines : plan d’un passage', () => {
+  const def: RoutineDef = { routine: true, kind: 'reel', phones: [{ dev: 'd1', name: 'STEVIE1', containers: null }], times: ['14:00'], days: [], tz: 'Europe/Paris', folder: 'Kenza', perAcct: 1, captions: { mode: 'ai', market: 'fr', location: false }, opts }
+  it('Reels : tous les comptes de l’iPhone, vidéos jamais publiées, pas celles déjà prises ni la même vidéo d’origine', async () => {
+    const rows = [vid('1', 'kenz 1 · v1'), vid('2', 'kenz 1 · v2'), vid('3', 'kenz 2 · v1'), vid('4', 'kenz 3', 2), vid('5', 'kenz 5')]
+    const plan = await buildRoutinePlan(def, env(rows, { busy: async () => ['5'], team: async () => ({ posted: { 'd1::@a': ['kenz 2'] }, links: {} }) }))
+    expect(plan.kind).toBe('reel')
+    const jobs = plan.phones[0].jobs
+    expect(jobs.map(j => j.container)).toEqual(['@a', '@b'])
+    const ids = jobs.flatMap(j => j.vids.map(v => v.id))
+    expect(ids).not.toContain('4'); expect(ids).not.toContain('5')            // déjà publiée / déjà prise
+    expect(jobs[0].vids[0].title.startsWith('kenz 2')).toBe(false)           // @a a déjà posté « kenz 2 »
+    expect(jobs.every(j => j.caption.startsWith('texte'))).toBe(true)
+  })
+  it('pas assez de vidéos → erreur claire, rien n’est lancé', async () => {
+    await expect(buildRoutinePlan({ ...def, perAcct: 3 }, env([vid('1', 'a'), vid('2', 'b')]))).rejects.toThrow(/il faut 6 vidéo\(s\).*il n’en reste que 2/)
+  })
+  it('warm-up : un passage par compte, sans média', async () => {
+    const plan = await buildRoutinePlan({ ...def, kind: 'warmup', folder: undefined, phones: [{ dev: 'd1', name: 'S', containers: ['@x'] }] }, env([]))
+    expect(plan).toMatchObject({ kind: 'warmup', phones: [{ dev: 'd1', jobs: [{ container: '@x', vids: [] }] }] })
+  })
+  it('Story CTA : lien de l’équipe, jamais l’original d’une photo spoofée, compte sans lien sauté', async () => {
+    const img = (id: string, title: string): BankRowLite => ({ id, title, storage_path: `p/${id}.jpg`, file_url: null, used_count: 0 })
+    const rows = [img('o', 'photo'), img('c1', 'photo · copie 1'), img('c2', 'photo · copie 2')]
+    const plan = await buildRoutinePlan({ ...def, kind: 'story', story: { links: {}, defaultLink: '', texts: { mode: 'list', list: ['clique'] } } },
+      env(rows, { containers: async () => ['@a'], team: async () => ({ posted: {}, links: { 'd1::@a': 'https://l.ink/a' } }) }))
+    const j = plan.phones[0].jobs[0]
+    expect(j.link).toBe('https://l.ink/a'); expect(j.caption).toBe('clique'); expect(j.vids[0].id).not.toBe('o')
+  })
+})

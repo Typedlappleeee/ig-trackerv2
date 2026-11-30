@@ -1,0 +1,164 @@
+// iRemoTech sur SERVEUR — ROUTINES : un lancement qui se répète tout seul (« tous les jours à 14 h, 1 Reel sur tous les
+// comptes de STEVIE1 »). La routine garde la RECETTE (iPhones, comptes, dossier de la Banque, descriptions, options,
+// jours et heures) ; à chaque heure prévue, le programme serveur fabrique un plan neuf (vidéos jamais publiées, nouvelles
+// descriptions) et le met dans la file comme une session normale.
+// Stockage : une ligne de `irt_server_runs` avec `status` = 'routine' (aucun SQL) — `plan` = la recette (RoutineDef),
+// `progress` = { enabled, next, last, lastError, fired }.
+import type { Market } from './captionMarkets'
+import type { ServerPlan, ServerOpts, ServerJob, ServerVid, ServerLoc } from './irtServerSession'
+
+export type RoutineKind = 'reel' | 'story' | 'warmup'
+export interface RoutinePhone { dev: string; name: string; containers: string[] | null }   // null = tous les comptes de l'iPhone au moment du lancement
+export interface RoutineText { mode: 'list' | 'ai'; list?: string[]; market?: Market; prompt?: string }
+export interface RoutineDef {
+  routine: true
+  kind: RoutineKind
+  phones: RoutinePhone[]
+  times: string[]              // « HH:MM », heure locale de `tz`
+  days: number[]               // 0 = dimanche … 6 = samedi ; vide = tous les jours
+  tz: string                   // fuseau de la personne qui a créé la routine (ex. Europe/Paris)
+  folder?: string              // dossier de la Banque (Reels / Story) — médias rangés directement dedans
+  perAcct?: number             // posts par compte à chaque passage (Reels)
+  captions?: RoutineText & { location?: boolean }
+  story?: { links: Record<string, string>; defaultLink: string; texts: RoutineText }
+  opts: ServerOpts
+}
+export interface RoutineState { enabled?: boolean; next?: string | null; last?: string | null; lastError?: string | null; fired?: number }
+
+const pad = (n: number) => String(n).padStart(2, '0')
+/** Décalage (ms) du fuseau `tz` par rapport à UTC à l'instant `at`. */
+function tzOffset(at: number, tz: string): number {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(at)).map(x => [x.type, x.value]))
+    return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) - Math.floor(at / 1000) * 1000
+  } catch { return 0 }
+}
+/** Instant UTC d'une date / heure locale de `tz`. */
+function zonedToUtc(y: number, m: number, d: number, hh: number, mm: number, tz: string): number {
+  const guess = Date.UTC(y, m, d, hh, mm)
+  const a = guess - tzOffset(guess, tz)
+  return guess - tzOffset(a, tz)   // 2e passe : changement d'heure
+}
+/** Heures valides, triées, sans doublon (« 14:00 »). Pure. */
+export function cleanTimes(times: string[]): string[] {
+  return [...new Set(times.map(t => { const m = /^\s*(\d{1,2})[:h](\d{2})\s*$/.exec(t); if (!m) return ''; const h = Number(m[1]), mi = Number(m[2]); return h < 24 && mi < 60 ? `${pad(h)}:${pad(mi)}` : '' }).filter(Boolean))].sort()
+}
+/** Prochain passage STRICTEMENT après `from` (ms). null = aucune heure valide. Pure. */
+export function nextRun(def: Pick<RoutineDef, 'times' | 'days' | 'tz'>, from: number): number | null {
+  const times = cleanTimes(def.times)
+  if (!times.length) return null
+  const local = new Date(from + tzOffset(from, def.tz))   // « horloge murale » du fuseau, lue en UTC
+  for (let add = 0; add < 9; add++) {
+    const day = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + add))
+    if (def.days.length && !def.days.includes(day.getUTCDay())) continue
+    for (const t of times) {
+      const [hh, mm] = t.split(':').map(Number)
+      const at = zonedToUtc(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hh, mm, def.tz)
+      if (at > from) return at
+    }
+  }
+  return null
+}
+const DAY = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.']
+/** « Tous les jours à 14:00 et 19:30 » / « lun., mer. à 09:00 ». Pure. */
+export function describeRhythm(def: Pick<RoutineDef, 'times' | 'days'>): string {
+  const times = cleanTimes(def.times).join(' et ')
+  const days = !def.days.length || def.days.length === 7 ? 'Tous les jours' : [...def.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAY[d]).join(', ')
+  return `${days} à ${times || '—'}`
+}
+export const ROUTINE_LABEL: Record<RoutineKind, string> = { reel: 'Reels', story: 'Story CTA', warmup: 'Warm-up' }
+/** Titre d'une routine. Pure. */
+export function routineTitle(def: RoutineDef): string {
+  const what = def.kind === 'reel' ? `${def.perAcct ?? 1} Reel(s) par compte` : def.kind === 'story' ? 'Story CTA' : 'Warm-up'
+  return `${what} · ${def.phones.map(p => p.name).join(', ')}`
+}
+
+// ── Fabrication du plan au moment du passage ────────────────────────────────────────────────────────────────────
+export interface BankRowLite { id: string; title: string | null; storage_path: string | null; file_url: string | null; used_count?: number | null; notes?: string | null; tags?: string[] | null }
+export interface RoutineEnv {
+  /** médias rangés DIRECTEMENT dans le dossier (non supprimés) */
+  bank: (folder: string) => Promise<BankRowLite[]>
+  /** comptes / containers connus de l'iPhone */
+  containers: (dev: string) => Promise<string[]>
+  /** vidéos d'origine déjà publiées par compte (`dev::compte` → titres de base) et liens CTA de l'équipe */
+  team: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string> }>
+  /** médias déjà pris par une session en attente / en cours (jamais donnés deux fois) */
+  busy: () => Promise<string[]>
+  /** n textes générés (descriptions ou CTA) pour un marché, avec le prompt de la routine */
+  texts: (kind: 'caption' | 'cta', market: Market, prompt: string | undefined, n: number) => Promise<string[]>
+  /** lieu au hasard du marché (sérialisé) */
+  city: (market: Market) => ServerLoc | null
+  rnd?: () => number
+}
+const isVideo = (r: BankRowLite) => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(r.storage_path ?? r.file_url ?? '')
+const isImage = (r: BankRowLite) => /\.(jpe?g|png|webp|heic)(\?|$)/i.test(r.storage_path ?? r.file_url ?? '')
+const SENTINELS = ['__sf_folder__', '__sf_drive_folder__']
+const baseOf = (t: string | null) => (t ?? '').split(' · ')[0].trim().toLowerCase()
+const extOf = (r: BankRowLite, fallback: string) => { const e = ((r.storage_path ?? r.file_url ?? '').split('?')[0].split('.').pop() ?? '').toLowerCase().replace(/[^a-z0-9]/g, ''); return ['mp4', 'mov', 'jpg', 'jpeg', 'png', 'webp', 'heic'].includes(e) ? e : fallback }
+const toVid = (r: BankRowLite, fallback: string): ServerVid => ({ id: r.id, title: r.title ?? 'media', filename: `${r.title || 'media'}.${extOf(r, fallback)}`, storage_path: r.storage_path, file_url: r.file_url })
+
+/** Plan d'un passage de la routine. Lève une erreur claire quand il ne peut pas être fabriqué (pas assez de vidéos…). */
+export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promise<ServerPlan> {
+  const rnd = env.rnd ?? Math.random
+  const shuffle = <T,>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
+  // comptes de chaque iPhone : la sélection gardée, sinon tous ceux connus à cet instant
+  const phones: { dev: string; name: string; targets: string[] }[] = []
+  for (const p of def.phones) {
+    const targets = p.containers ?? await env.containers(p.dev)
+    const list = [...new Set(targets.filter(Boolean))]
+    if (list.length) phones.push({ dev: p.dev, name: p.name, targets: list })
+  }
+  if (!phones.length) throw new Error('aucun compte connu sur les iPhones de la routine (relance « Détecter »)')
+
+  if (def.kind === 'warmup') {
+    return { kind: 'warmup', opts: def.opts, phones: phones.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map(c => ({ container: c, vids: [], caption: '' })) })) }
+  }
+
+  if (!def.folder) throw new Error('la routine n’a pas de dossier de la Banque')
+  const [rows, team, busy] = [await env.bank(def.folder), await env.team(), new Set(await env.busy())]
+  const media = rows.filter(r => !SENTINELS.includes(r.notes ?? '') && (r.storage_path || r.file_url) && !busy.has(r.id))
+
+  if (def.kind === 'story') {
+    // Story CTA : jamais l'original d'une photo spoofée (seulement ses copies), jamais un média déjà publié
+    const pool0 = media.filter(r => isVideo(r) || isImage(r))
+    const copyBases = new Set(pool0.filter(r => / · copie \d+/i.test(r.title ?? '')).map(r => baseOf(r.title)))
+    const pool = shuffle(pool0.filter(r => (r.used_count ?? 0) === 0 && !(r.tags ?? []).includes('spoof-src') && !(!(r.title ?? '').includes(' · ') && copyBases.has(baseOf(r.title)))))
+    const st = def.story ?? { links: {}, defaultLink: '', texts: { mode: 'list' as const, list: [] } }
+    const jobsN = phones.reduce((n, p) => n + p.targets.length, 0)
+    if (pool.length < jobsN) throw new Error(`il faut ${jobsN} média(s) jamais publié(s) dans « ${def.folder} », il n’en reste que ${pool.length}`)
+    const texts = st.texts.mode === 'ai' && st.texts.market ? shuffle(await env.texts('cta', st.texts.market, st.texts.prompt, jobsN)) : []
+    const list = st.texts.list ?? []
+    const out = phones.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map((c): ServerJob | null => {
+      const link = team.links[`${p.dev}::${c}`] || st.links[`${p.dev}::${c}`] || st.defaultLink
+      if (!link) return null   // compte sans lien CTA : sauté
+      const v = pool.pop()!
+      return { container: c, vids: [toVid(v, isVideo(v) ? 'mp4' : 'jpg')], caption: st.texts.mode === 'ai' ? (texts.pop() ?? '') : (list.length ? list[Math.floor(rnd() * list.length)] : ''), link }
+    }).filter((j): j is ServerJob => !!j) })).filter(p => p.jobs.length)
+    if (!out.length) throw new Error('aucun compte de la routine n’a de lien CTA')
+    return { kind: 'story', opts: def.opts, phones: out }
+  }
+
+  // Reels : seulement des vidéos jamais publiées ; un compte ne reçoit jamais deux versions de la même vidéo d'origine
+  const per = Math.max(1, Math.min(10, def.perAcct ?? 1))
+  const queue = shuffle(media.filter(r => isVideo(r) && (r.used_count ?? 0) === 0))
+  const need = phones.reduce((n, p) => n + p.targets.length, 0) * per
+  if (queue.length < need) throw new Error(`il faut ${need} vidéo(s) jamais publiée(s) dans « ${def.folder} », il n’en reste que ${queue.length}`)
+  const cap = def.captions ?? { mode: 'list' as const, list: [] }
+  const ai = cap.mode === 'ai' && cap.market ? shuffle(await env.texts('caption', cap.market, cap.prompt, need)) : []
+  if (cap.mode === 'ai' && ai.length < need) throw new Error(`descriptions : ${ai.length} générée(s) sur ${need}`)
+  const capList = cap.list ?? []
+  const used: Record<string, Set<string>> = Object.fromEntries(Object.entries(team.posted).map(([k, v]) => [k, new Set(v)]))
+  const out = phones.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.flatMap(c => Array.from({ length: per }, (): ServerJob => {
+    const own = used[`${p.dev}::${c}`] ?? (used[`${p.dev}::${c}`] = new Set())
+    let i = queue.length - 1
+    while (i >= 0 && own.has(baseOf(queue[i].title))) i--
+    const v = i >= 0 ? queue.splice(i, 1)[0] : queue.pop()!
+    own.add(baseOf(v.title))
+    return {
+      container: c, vids: [toVid(v, 'mp4')],
+      caption: cap.mode === 'ai' ? (ai.pop() ?? '') : (capList.length ? capList[Math.floor(rnd() * capList.length)] : ''),
+      location: cap.mode === 'ai' && cap.location && cap.market ? env.city(cap.market) : null,
+    }
+  })) }))
+  return { kind: 'reel', opts: def.opts, phones: out }
+}

@@ -1100,5 +1100,14 @@
  "Windows",
  "Linux",
  "underline dotted",
- "REEL ×2"
+ "REEL ×2",
+ "en-US",
+ "{0} Reel(s) par compte",
+ "aucun compte connu sur les iPhones de la routine (relance « Détecter »)",
+ "la routine n’a pas de dossier de la Banque",
+ "il faut {0} média(s) jamais publié(s) dans « {1} », il n’en reste que {2}",
+ "aucun compte de la routine n’a de lien CTA",
+ "il faut {0} vidéo(s) jamais publiée(s) dans « {1} », il n’en reste que {2}",
+ "descriptions : {0} générée(s) sur {1}",
+ "\"head detect\" \"sets sets\" \"chips chips\" \"add add\""
 ]

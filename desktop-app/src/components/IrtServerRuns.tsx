@@ -6,8 +6,10 @@
 import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, relaunchFailed, listWorkers, phoneProgress, failedJobs, runStats,
-  type ServerRun, type ServerLog, type WorkerInfo,
+  listRoutines, setRoutineEnabled, fireRoutineNow, deleteRoutine,
+  type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
+import { describeRhythm, ROUTINE_LABEL } from '@/lib/irtRoutine'
 import { confirmDialog, toast } from '@/lib/ui'
 
 const INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', EDGE = 'rgba(255,255,255,0.07)', OK = '#4ADE80', BAD = '#F87171', BLUE = '#60A5FA', GOLD = '#E9C46A'
@@ -47,14 +49,16 @@ type Filter = 'all' | 'live' | 'scheduled' | 'done' | 'bad'
 const FILTERS: { k: Filter; l: string }[] = [{ k: 'all', l: 'Toutes' }, { k: 'live', l: 'En cours' }, { k: 'scheduled', l: 'Programmées' }, { k: 'done', l: 'Terminées' }, { k: 'bad', l: 'Interrompues' }]
 const inFilter = (r: ServerRun, f: Filter) => f === 'all' ? true : f === 'live' ? r.status === 'running' || r.status === 'queued' : f === 'scheduled' ? r.status === 'scheduled' : f === 'done' ? r.status === 'done' : r.status === 'failed' || r.status === 'cancelled'
 
-export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = false, byName = null, onOpenServer }: {
+export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = false, byName = null, onOpenServer, onNewRoutine }: {
   scope: { orgId: string | null; userId: string }; refreshKey: number; limit?: number
   full?: boolean                    // page « Serveur » complète
   byName?: string | null            // nom affiché de la personne (relances)
   onOpenServer?: () => void         // forme compacte : lien « Tout voir » vers la page Serveur
+  onNewRoutine?: () => void         // page Serveur : ouvre l'écran de lancement pour créer une routine
 }) {
   const [runs, setRuns] = useState<ServerRun[] | null | undefined>(undefined)   // undefined = pas encore chargé (rien n'est affiché : pas de flash)
   const [workers, setWorkers] = useState<WorkerInfo[] | null>(null)
+  const [routines, setRoutines] = useState<Routine[]>([])
   const [open, setOpen] = useState<string | null>(null)
   const picked = useRef(false)          // l'utilisateur a choisi lui-même la session ouverte → plus d'ouverture auto
   const [logs, setLogs] = useState<ServerLog[]>([])
@@ -77,7 +81,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
           if (live) setOpen(o => o ?? live.id)
         }
       })
-      if (full) void listWorkers().then(w => { if (alive) setWorkers(w) })
+      if (full) { void listWorkers().then(w => { if (alive) setWorkers(w) }); void listRoutines(scope).then(r => { if (alive) setRoutines(r) }, () => undefined) }
     }
     tick()
     const t = setInterval(tick, 4000)
@@ -246,6 +250,47 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
           ))}
         </div>
       )}
+      {/* ── Routines : lancements qui se répètent tout seuls ── */}
+      <div className="pol-card" style={{ marginBottom: 16, borderRadius: 14, border: `1px solid ${routines.some(r => r.state.enabled !== false) ? 'rgba(233,196,106,0.3)' : EDGE}`, background: 'linear-gradient(180deg, #131316 0%, #101012 100%)', overflow: 'hidden' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px' }}>
+          <span style={{ fontSize: 14, fontWeight: 700, color: INK }}>🔁 Routines</span>
+          <span style={{ fontSize: 12, color: DIM }}>lancements qui se répètent tout seuls, PC éteint</span>
+          {onNewRoutine && <button type="button" style={{ ...btn, marginLeft: 'auto', color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} onClick={onNewRoutine}>＋ Nouvelle routine</button>}
+        </div>
+        {!routines.length && (
+          <div style={{ padding: '14px', borderTop: `1px solid ${EDGE}`, fontSize: 13, color: MUTED, lineHeight: 1.6 }}>
+            Aucune routine. Pour en créer une : ouvre Posting, Story CTA ou Warm-up, choisis tes iPhones et tes réglages comme d’habitude, coche « ☁ Sur le serveur » puis « 🔁 Répéter », choisis les jours et les heures, et clique « Créer la routine ».
+          </div>
+        )}
+        {routines.map(r => {
+          const on = r.state.enabled !== false, d = r.def
+          const accounts = d.phones.map(p => `${p.name} (${p.containers ? `${p.containers.length} compte(s)` : 'tous les comptes'})`).join(' · ')
+          return (
+            <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px', borderTop: `1px solid ${EDGE}`, opacity: on ? 1 : 0.6 }}>
+              <span role="button" title={on ? 'Mettre en pause' : 'Reprendre'} onClick={() => void act(r.id, () => setRoutineEnabled(r, !on))}
+                style={{ flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: on ? 'flex-end' : 'flex-start', width: 38, height: 22, padding: 2, borderRadius: 99, cursor: 'pointer', background: on ? GOLD : 'rgba(255,255,255,0.12)' }}>
+                <span style={{ width: 18, height: 18, borderRadius: 99, background: '#fff' }} />
+              </span>
+              <span style={{ flex: '1 1 320px', minWidth: 0 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>{`${KIND_ICON[d.kind] ?? '☁'} ${ROUTINE_LABEL[d.kind]}${d.kind === 'reel' ? ` · ${d.perAcct ?? 1} par compte` : ''}`}</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, color: GOLD, background: 'rgba(233,196,106,0.12)', border: '1px solid rgba(233,196,106,0.3)' }}>{describeRhythm(d)}</span>
+                </span>
+                <span data-no-tr style={{ display: 'block', marginTop: 3, fontSize: 12, color: MUTED, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[accounts, d.folder ? `📁 ${d.folder}` : null, r.created_by_name].filter(Boolean).join(' · ')}</span>
+                {r.state.lastError && <span data-no-tr style={{ display: 'block', marginTop: 3, fontSize: 12, color: BAD }}>{`⚠ dernier passage : ${r.state.lastError}`}</span>}
+              </span>
+              <span style={{ flex: 'none', textAlign: 'right', fontSize: 12, color: MUTED, lineHeight: 1.5 }}>
+                <span style={{ display: 'block', color: on ? INK : MUTED, fontWeight: 600 }}>{on ? (r.state.next ? `Prochain : ${clock(r.state.next)} · ${inTime(r.state.next)}` : 'Prochain : —') : 'En pause'}</span>
+                <span style={{ display: 'block', color: DIM }}>{r.state.last ? `Dernier : ${ago(r.state.last)} · ${r.state.fired ?? 0} passage(s)` : 'Jamais lancée'}</span>
+              </span>
+              <span style={{ flex: 'none', display: 'flex', gap: 6 }}>
+                <button type="button" style={btn} disabled={busy === r.id} title="Un passage tout de suite, sans changer le rythme" onClick={() => void act(r.id, async () => { await fireRoutineNow(r); toast('Passage demandé : le serveur le lance dans les 20 secondes', 'ok') })}>▶ Maintenant</button>
+                <button type="button" style={{ ...btn, color: BAD }} disabled={busy === r.id} onClick={() => void confirmDialog({ title: 'Supprimer cette routine ?', text: 'Elle ne se lancera plus. Les sessions déjà faites restent dans la liste.', confirmLabel: 'Supprimer', danger: true }).then(y => { if (y) void act(r.id, () => deleteRoutine(r)) })}>✕</button>
+              </span>
+            </div>
+          )
+        })}
+      </div>
       {list}
       <div style={{ marginTop: 10, fontSize: 12, color: DIM }}>Clique une session pour voir ses iPhones, ses comptes et son journal · « ↻ Relancer les ratés » crée une nouvelle session avec seulement ce qui a échoué · <span style={{ color: GOLD }}>partagé avec toute l’agence</span></div>
     </div>

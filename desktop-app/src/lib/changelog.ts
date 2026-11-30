@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30b',
+    date: '2026-11-30',
+    title: { fr: 'Routines : des lancements qui se répètent tout seuls', en: 'Routines: launches that repeat by themselves' },
+    items: {
+      fr: ['🔁 Répéter : sous « ☁ Sur le serveur », coche « Répéter », choisis les jours et les heures (ex. tous les jours à 14:00 et 19:30) et clique « Créer la routine ». Le serveur relance ce lancement tout seul, PC éteint : Reels depuis un dossier de la Banque, Story CTA ou warm-up.', 'À chaque passage, le serveur prend des vidéos jamais publiées du dossier et génère de nouvelles descriptions. Si tous les comptes d’un iPhone sont cochés, la routine suit aussi les comptes ajoutés plus tard.', 'Onglet Serveur › Routines : prochain passage, dernier passage, pause / reprise, « ▶ Maintenant », suppression. Une erreur (ex. plus assez de vidéos) s’affiche sur la routine.', 'Téléphones : une carte par iPhone (groupe, type et marché, comptes, « Détecter » bien visible, ajout à la main), sans les étiquettes d’état qui chargeaient l’écran.'],
+      en: ['🔁 Repeat: under “☁ On the server”, tick “Repeat”, choose the days and times (e.g. every day at 14:00 and 19:30) and click “Create the routine”. The server relaunches it by itself, PC off: Reels from a Bank folder, CTA Story or warm-up.', 'On each run, the server takes never-posted videos from the folder and generates new descriptions. If all the accounts of an iPhone are ticked, the routine also follows accounts added later.', 'Server tab › Routines: next run, last run, pause / resume, “▶ Now”, delete. An error (e.g. not enough videos left) shows on the routine.', 'Phones: one card per iPhone (group, type and market, accounts, a clearly visible “Detect”, manual add), without the status tags that cluttered the screen.'],
+    },
+  },
+  {
     id: '2026-11-30',
     date: '2026-11-30',
     title: { fr: 'iRemoTech : nouvel Accueil, écrans allégés', en: 'iRemoTech: new Home, lighter screens' },

@@ -23,7 +23,8 @@ import { smspoolBuy, smspoolWaitCode, smspoolFinish, smspoolCancel, smspoolPing,
 import IrtAccounts from '@/components/IrtAccounts'
 import IrtResults from '@/components/IrtResults'
 import IrtServerRuns from '@/components/IrtServerRuns'
-import { enqueueServerRun, serversOnline } from '@/lib/irtServer'
+import { enqueueServerRun, serversOnline, saveRoutine } from '@/lib/irtServer'
+import { cleanTimes, describeRhythm, type RoutineDef } from '@/lib/irtRoutine'
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam } from '@/lib/irtTeam'
@@ -315,6 +316,24 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [serverAt, setServerAt] = useState('')
   const serverAtDate = serverAt && Number.isFinite(Date.parse(serverAt)) && Date.parse(serverAt) > Date.now() + 30_000 ? new Date(serverAt) : null
   const myName = (user.user_metadata?.full_name as string | undefined) ?? user.email?.split('@')[0] ?? null
+  // 🔁 Répéter : la session devient une ROUTINE du serveur (mêmes réglages, relancée toute seule aux heures choisies)
+  const [repeatOn, setRepeatOn] = useState(false)
+  const [repeatTimes, setRepeatTimes] = useState(() => { try { return localStorage.getItem('sf-irt-repeat-times') ?? '14:00' } catch { return '14:00' } })
+  const [repeatDays, setRepeatDays] = useState<number[]>([])
+  const repeatClean = cleanTimes(repeatTimes.split(/[,;\s]+/))
+  /** Enregistre la routine (au lieu de lancer). Renvoie false si elle n'a pas pu être créée. */
+  const saveAsRoutine = async (def: Omit<RoutineDef, 'routine' | 'times' | 'days' | 'tz'>, push: (m: string) => void): Promise<boolean> => {
+    const full: RoutineDef = { routine: true, times: repeatClean, days: repeatDays, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Paris', ...def }
+    const r = await saveRoutine({ orgId: currentOrg?.id ?? null, userId: user.id }, full, myName)
+    push(r.ok ? `🔁 Routine créée : ${describeRhythm(full)}. Prochain passage le ${new Date(r.next!).toLocaleString()} — gère-la dans l’onglet Serveur.` : `⚠ Routine non créée : ${r.error}`)
+    if (r.ok) { try { localStorage.setItem('sf-irt-repeat-times', repeatTimes) } catch { /* noop */ } setRepeatOn(false); setSrvRefresh(n => n + 1) }
+    return r.ok
+  }
+  /** iPhones de la routine : tous les comptes de l'iPhone cochés = « tous les comptes » (suivra les comptes ajoutés plus tard). */
+  const routinePhones = (sel: Set<string>, selConts: Record<string, Set<string>>) => [...sel].map(dev => {
+    const all = conts[dev] ?? [], picked = [...(selConts[dev] ?? [])]
+    return { dev, name: (() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })(), containers: picked.length && picked.length === all.length ? null : picked }
+  }).filter(p => p.containers === null || p.containers.length)
   const sendToServer = async (plan: ServerPlan, push: (m: string) => void) => {
     const title = planTitle(plan)
     const r = await enqueueServerRun({ orgId: currentOrg?.id ?? null, userId: user.id }, plan, title, myName, serverAtDate)
@@ -332,6 +351,23 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             <input type="datetime-local" value={serverAt} onChange={e => setServerAt(e.target.value)} style={{ ...inp, colorScheme: 'dark' }} />
             {serverAt && <button type="button" style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => setServerAt('')}>Tout de suite</button>}
             <span style={{ fontSize: 12, color: serverAt && !serverAtDate ? '#F87171' : MUTED }}>{serverAtDate ? `Le serveur lancera la session le ${serverAtDate.toLocaleString()}.` : serverAt ? 'Cette date est déjà passée : la session partira tout de suite.' : 'Laisse vide pour lancer tout de suite.'}</span>
+          </div>
+        )}
+        {serverMode && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8, padding: '10px 13px', borderRadius: 10, border: `1px solid ${repeatOn ? 'rgba(233,196,106,0.4)' : EDGE}`, background: repeatOn ? 'rgba(233,196,106,0.05)' : 'rgba(255,255,255,0.015)' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, fontWeight: 500, color: INK }}>
+              <input type="checkbox" checked={repeatOn} onChange={e => setRepeatOn(e.target.checked)} />🔁 Répéter
+            </label>
+            {repeatOn ? (<>
+              <span style={{ display: 'inline-flex', gap: 3 }}>
+                {([[1, 'L'], [2, 'M'], [3, 'M'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']] as [number, string][]).map(([d, l]) => { const on = !repeatDays.length || repeatDays.includes(d)
+                  return <button key={d} type="button" title="Jours du passage (tous = tous les jours)" onClick={() => setRepeatDays(cur => { const base = cur.length ? cur : [0, 1, 2, 3, 4, 5, 6]; const n = base.includes(d) ? base.filter(x => x !== d) : [...base, d]; return n.length === 7 || !n.length ? [] : n })}
+                    style={{ width: 26, height: 26, borderRadius: 7, cursor: 'pointer', fontSize: 11.5, fontWeight: 700, border: `1px solid ${on ? 'rgba(233,196,106,0.5)' : FIELD_EDGE}`, background: on ? 'rgba(233,196,106,0.16)' : FIELD_BG, color: on ? GOLD : MUTED }}>{l}</button> })}
+              </span>
+              <span style={{ fontSize: 12.5, color: MUTED }}>à</span>
+              <input value={repeatTimes} onChange={e => setRepeatTimes(e.target.value)} placeholder="14:00, 19:30" style={{ ...inp, width: 150 }} />
+              <span style={{ fontSize: 12, color: repeatClean.length ? MUTED : '#F87171' }}>{repeatClean.length ? `${describeRhythm({ times: repeatClean, days: repeatDays })} · vidéos jamais publiées du dossier à chaque passage.` : 'Écris au moins une heure, ex. 14:00 (plusieurs : 14:00, 19:30).'}</span>
+            </>) : <span style={{ fontSize: 12, color: MUTED }}>Ex. tous les jours à 14:00 : le serveur relance ce lancement tout seul (Reels depuis un dossier, Story CTA, warm-up).</span>}
           </div>
         )}
       </div>
@@ -842,6 +878,23 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (kind === 'story') {
       const missing = [...sel].flatMap(dev => [...(selConts[dev] ?? [])].filter(c => !(linkOf(dev, c) || storyLink.trim())))
       if (missing.length) { setLogs([`⚠ ${missing.length} container(s) sans lien CTA — mets un lien par container ou un lien par défaut.`]); return }
+    }
+    if (serverMode && repeatOn) {
+      if (kind === 'carousel') { setLogs(['⚠ « Répéter » ne gère pas encore le carrousel : Reels, Story CTA ou warm-up.']); return }
+      if (src.mode !== 'folder') { setLogs(['⚠ « Répéter » a besoin d’un dossier de la Banque comme source (pas le pool à la main) : chaque passage y prend des vidéos jamais publiées.']); return }
+      if (!repeatClean.length) { setLogs(['⚠ « Répéter » : écris au moins une heure, ex. 14:00.']); return }
+      if (kind !== 'story' && capMode !== 'ai' && !captions.length) { setLogs(['⚠ « Répéter » : écris au moins une légende, ou passe la description en « Auto par marché ».']); return }
+      setLogs([])
+      const links: Record<string, string> = {}
+      if (kind === 'story') for (const dev of sel) for (const c of selConts[dev] ?? []) { const l = linkOf(dev, c); if (l) links[`${dev}::${c}`] = l }
+      await saveAsRoutine({
+        kind, phones: routinePhones(sel, selConts), folder: src.folder, perAcct,
+        opts: { airplaneOn, gapMin, gapScroll, parallel, storyUnique, trash: kind === 'story' ? storyOnce : reelOnce },
+        ...(kind === 'story'
+          ? { story: { links, defaultLink: storyLink.trim(), texts: ctaMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: ctaPrompt(capMarket) } : { mode: 'list' as const, list: captions } } }
+          : { captions: capMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: marketPrompt(capMarket), location: capLocation } : { mode: 'list' as const, list: captions } }),
+      }, m => setLogs(l => [...l, m]))
+      return
     }
     setRunning(true); setLogs([])
     const key = irt.key
@@ -1484,6 +1537,13 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const total = byPhone.reduce((n, p) => n + p.conts.length, 0)
     const R = startRun('farm', `Warm-up iRemoTech · ${total} compte(s)`, total); setRunId(R.id)
     const L = startIrtLog(teamScope, 'warmup')
+    if (serverMode && repeatOn) {
+      R.finish(); setRunning(false); setRunId(null)
+      if (!repeatClean.length) { setLogs(['⚠ « Répéter » : écris au moins une heure, ex. 14:00.']); return }
+      const selM: Record<string, Set<string>> = Object.fromEntries(byPhone.map(p => [p.dev, new Set(p.conts)]))
+      await saveAsRoutine({ kind: 'warmup', phones: routinePhones(new Set(byPhone.map(p => p.dev)), selM), opts: { airplaneOn, gapMin: 0, gapScroll: false, parallel, warmup: cfg } }, m => setLogs(l => [...l, m]))
+      return
+    }
     if (serverMode) {
       const plan: ServerPlan = {
         kind: 'warmup', opts: { airplaneOn, gapMin: 0, gapScroll: false, parallel, warmup: cfg },
@@ -1558,7 +1618,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Cocher un iPhone coche tous ses containers ; on décoche ensuite ceux qu'on ne veut pas.
   const onlineN = devices.filter(isDeviceOn).length
   const phonePicker = (opts?: { manage?: boolean; jbOnly?: boolean }) => (
-    <Step n={1} title="Où ?" sub={totalJobs ? `${sel.size} iPhone${sel.size > 1 ? 's' : ''} · ${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))} sélectionné(s)` : 'Choisis les iPhones et leurs comptes / containers'}
+    <Step n={opts?.manage ? 0 : 1} title={opts?.manage ? 'iPhones et comptes' : 'Où ?'} sub={opts?.manage ? 'Une carte par iPhone : son groupe, son marché, ses comptes. « Détecter » relit les comptes directement sur l’iPhone.' : totalJobs ? `${sel.size} iPhone${sel.size > 1 ? 's' : ''} · ${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))} sélectionné(s)` : 'Choisis les iPhones et leurs comptes / containers'}
       right={<span style={{ display: 'flex', gap: 6 }}>
         <button style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => setKeyOpen(o => !o)}>⚙ Clé iRemoTech</button>
         <button style={{ ...btn, height: 28, fontSize: 12 }} disabled={loading} title={`Clé iRemoTech utilisée : …${(irt.key ?? '').slice(-4)}`} onClick={() => load(false)}>{loading ? 'Actualisation…' : `↻ Actualiser (${devices.length})`}</button>
@@ -1659,7 +1719,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             )}
             {!opts?.manage && (grpFilter || mktFilter) && list.length > 0 && <button style={{ ...btn, height: 28, fontSize: 12, marginLeft: 'auto' }} onClick={() => pickAll(list.filter(isDeviceOn).map(d => d.public_id))}>Cocher ces iPhones ({list.filter(isDeviceOn).length})</button>}
           </div>
-          {opts?.manage && <div style={{ fontSize: 12, color: DIM, marginBottom: 10 }}>Groupe et marché de chaque iPhone : partagés avec toute l’équipe. Le marché de l’iPhone sert aux descriptions, à la localisation et aux bios de ses comptes (sauf marché propre à un compte).</div>}
+          {opts?.manage && <div style={{ fontSize: 12, color: DIM, marginBottom: 12 }}>Groupe et marché de chaque iPhone : partagés avec toute l’équipe. Le marché de l’iPhone sert aux descriptions, à la localisation et aux bios de ses comptes (sauf marché propre à un compte).</div>}
           {!list.length && <div style={{ fontSize: 13, color: MUTED, padding: '6px 2px' }}>{base.length ? 'Aucun iPhone ne correspond. Détecte les comptes / containers dans « Téléphones » ou « Comptes Instagram ».' : 'Aucun iPhone.'}</div>}
       {!opts?.manage && list.some(d => (conts[d.public_id] ?? []).some(c => c.startsWith('@'))) && (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', margin: '0 0 10px', fontSize: 11.5, color: DIM }}>
@@ -1669,15 +1729,17 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           ))}
         </div>
       )}
-      <div style={{ display: 'flex', flexDirection: 'column', borderRadius: 10, border: list.length ? `1px solid ${EDGE}` : 'none', overflow: 'hidden' }}>
+      <div style={opts?.manage ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 460px), 1fr))', gap: 12, alignItems: 'start' } : { display: 'flex', flexDirection: 'column', borderRadius: 10, border: list.length ? `1px solid ${EDGE}` : 'none', overflow: 'hidden' }}>
         {(() => { contOrder.current = list.flatMap(d => (conts[d.public_id] ?? []).map(c => [d.public_id, c] as [string, string])); return null })()}
         {list.map(d => {
           const id = d.public_id, on = sel.has(id), live = isDeviceOn(d)
           const list = conts[id] ?? [], picked = selConts[id] ?? new Set<string>()
           const kind = kindOf(id), unit = kind === 'normal' ? 'compte' : 'container'
           return (
-            <div key={id} className="pol-row" style={{ borderTop: `1px solid ${EDGE}`, background: on ? 'rgba(233,196,106,0.05)' : '#0E0E10', boxShadow: on ? 'inset 3px 0 0 #E9C46A' : 'none', padding: '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 8, opacity: live || on ? 1 : 0.6 }}>
-              <div onClick={() => togglePhone(id)} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', flex: '0 1 440px', minWidth: 240, flexWrap: 'wrap', rowGap: 6 }}>
+            <div key={id} className={opts?.manage ? 'pol-card' : 'pol-row'} style={opts?.manage
+              ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gridTemplateAreas: '"head detect" "sets sets" "chips chips" "add add"', gap: 10, alignItems: 'center', padding: 14, borderRadius: 14, border: `1px solid ${on ? 'rgba(233,196,106,0.45)' : EDGE}`, background: on ? 'rgba(233,196,106,0.04)' : '#0E0E10', opacity: live || on ? 1 : 0.6 }
+              : { borderTop: `1px solid ${EDGE}`, background: on ? 'rgba(233,196,106,0.05)' : '#0E0E10', boxShadow: on ? 'inset 3px 0 0 #E9C46A' : 'none', padding: '12px 14px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 8, opacity: live || on ? 1 : 0.6 }}>
+              <div onClick={() => togglePhone(id)} style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', flex: '0 1 440px', minWidth: 240, flexWrap: 'wrap', rowGap: 6, ...(opts?.manage ? { gridArea: 'head', minWidth: 0 } : {}) }}>
                 <span title={on ? 'Tout décocher' : 'Tout cocher'} style={{ display: 'grid', placeItems: 'center', width: 18, height: 18, borderRadius: 5, background: on ? GOLD : 'transparent', color: '#0A0A0B', fontSize: 11, fontWeight: 700, border: on ? `1px solid ${GOLD}` : '1px solid rgba(255,255,255,0.2)', flex: 'none' }}>{on ? (list.length && picked.size < list.length ? '–' : '✓') : ''}</span>
                 <span style={{ minWidth: 140, flex: '1 1 auto' }}>
                   <span title={deviceLabel(d)} style={{ display: 'block', fontSize: 14, fontWeight: 600, color: INK, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.25 }}>{deviceLabel(d)}</span>
@@ -1692,7 +1754,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                 {!opts?.manage && team.markets[id] && <span style={{ flex: 'none', fontSize: 12 }} title={MARKETS.find(m => m.k === team.markets[id])?.label}>{MARKETS.find(m => m.k === team.markets[id])?.label.split(' ')[0]}</span>}
               </div>
               {opts?.manage && (
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }} onClick={e => e.stopPropagation()}>
+                <div style={{ gridArea: 'sets', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.02)', border: `1px solid ${EDGE}` }} onClick={e => e.stopPropagation()}>
                   <select value={team.groups[id] ?? ''} onChange={e => { if (e.target.value === '＋') { pendingGroupPhone.current = id; setNewGroup('') } else setPhoneGroup(id, e.target.value) }} style={{ ...inp, height: 28, fontSize: 12, cursor: 'pointer', maxWidth: 160 }}>
                     <option value="" style={{ background: FIELD_BG }}>📁 Sans groupe</option>
                     {teamGroups(team).map(g => <option key={g} value={g} style={{ background: FIELD_BG }}>📁 {g}</option>)}
@@ -1709,7 +1771,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                 </div>
               )}
               {list.length > 0 ? (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: '1 1 320px', minWidth: 0 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, flex: '1 1 320px', minWidth: 0, ...(opts?.manage ? { gridArea: 'chips' } : {}) }}>
                   {list.map(c => {
                     const cp = on && picked.has(c)
                     return (
@@ -1734,7 +1796,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                             return <span title={cf.exact ? `Connecté sur l’iPhone depuis ${cf.days} jour(s)` : `Connecté sur l’iPhone depuis au moins ${cf.days} jour(s) (date exacte inconnue)`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                               {isNewB && <span style={{ ...TAG, color: '#93C5FD', background: 'rgba(96,165,250,0.16)' }}>NEW</span>}
                               <span style={{ fontSize: 10.5, fontWeight: 600, color: isNewB ? DIM : col }}>{txt}</span></span> })()}
-                          {(() => { const { all, day } = resOf(id, c)
+                          {(() => { if (opts?.manage) return null
+                            const { all, day } = resOf(id, c)
                             const story = Math.max(day?.by.story.lastOk ?? 0, (team.lastStory[`${id}::${c}`] ?? 0) > Date.now() - 864e5 ? team.lastStory[`${id}::${c}`] : 0)
                             const b: [string, string, string][] = []
                             if (all?.by.setup.lastOk) b.push(['SETUP', `Setup fait le ${new Date(all.by.setup.lastOk).toLocaleString()}`, '#86EFAC'])
@@ -1759,15 +1822,15 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                     )
                   })}
                 </div>
-              ) : <div style={{ fontSize: 12.5, color: MUTED, flex: '1 1 320px' }}>Pas encore détecté : « 🔍 Détecter » lit les containers (jailbreak) ou les comptes Instagram (iPhone normal).</div>}
+              ) : <div style={{ fontSize: 12.5, color: MUTED, flex: '1 1 320px', ...(opts?.manage ? { gridArea: 'chips', padding: '10px 12px', borderRadius: 10, border: `1px dashed ${FIELD_EDGE}` } : {}) }}>Pas encore détecté : « 🔍 Détecter » lit les containers (jailbreak) ou les comptes Instagram (iPhone normal).</div>}
               {!opts?.manage && list.length > 0 && (
                 <button style={{ ...btn, height: 28, fontSize: 13, padding: '0 9px', marginLeft: 'auto' }} disabled={running || !!detecting || !live} title="Relire les comptes / containers de cet iPhone (un compte ajouté ? clique ici)" onClick={() => void detectOne(id)}>{detecting === id ? '…' : '↻'}</button>
               )}
               {(opts?.manage || !list.length) && (
-                <button style={{ ...btn, height: 28, fontSize: 12, padding: '0 10px', marginLeft: 'auto' }} disabled={running || !!detecting || !live} title={kind === 'normal' ? 'Ouvre Instagram → Profil → liste des comptes, et lit les comptes connectés' : 'Lit les containers Crane (ou, sur un iPhone normal, les comptes Instagram connectés)'} onClick={() => void detectOne(id)}>{detecting === id ? 'Détection…' : '🔍 Détecter'}</button>
+                <button style={{ ...btn, height: 30, fontSize: 12, padding: '0 12px', marginLeft: 'auto', ...(opts?.manage ? { gridArea: 'detect', marginLeft: 0, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' } : {}) }} disabled={running || !!detecting || !live} title={kind === 'normal' ? 'Ouvre Instagram → Profil → liste des comptes, et lit les comptes connectés' : 'Lit les containers Crane (ou, sur un iPhone normal, les comptes Instagram connectés)'} onClick={() => void detectOne(id)}>{detecting === id ? 'Détection…' : '🔍 Détecter'}</button>
               )}
               {opts?.manage && (
-                <div style={{ display: 'flex', gap: 6 }}>
+                <div style={{ gridArea: 'add', display: 'flex', gap: 6 }}>
                   <input value={newC[id] ?? ''} onChange={e => setNewC(v => ({ ...v, [id]: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter') addC(id) }} placeholder={kind === 'normal' ? 'Ajouter à la main (ex. @compte)' : 'Ajouter à la main (ex. 6, ou @compte)'} style={{ ...inp, height: 28, flex: 1, minWidth: 0, fontSize: 12 }} />
                   <button style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => addC(id)}>Ajouter</button>
                 </div>
@@ -2044,7 +2107,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       </>)}
 
       {/* ─────────────── ONGLET POSTING ─────────────── */}
-      {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} />}
+      {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setServerMode(true); setRepeatOn(true); setStorySub(false); goTab('posting') }} />}
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={loading && !devices.length}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const cf = connOf(d.public_id, c); const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d' } }))}
@@ -2197,7 +2260,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             📱 Scroller pendant la pause <span style={{ color: DIM, fontSize: 11.5 }}>(activité naturelle sur le compte avant son post, évite le flag robot)</span>
           </label>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} ${postType === 'carousel' ? `carrousel${totalJobs > 1 ? 's' : ''} de ${carCount} photos` : `Reel${totalJobs > 1 ? 's' : ''}`} (${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))}) sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={postType === 'carousel' ? (onServer ? `Envoyer ${totalJobs * sessMax} carrousel(s) au serveur` : `Lancer ${totalJobs * sessMax} carrousel(s)`) : onServer ? `Envoyer ${totalJobs * sessMax} Reel(s) au serveur` : `Lancer ${totalJobs * sessMax} Reel(s)`} disabled={!totalJobs || (postType === 'carousel' ? (photoSrc.mode === 'folder' ? !photoSrc.folder : photoPool.length < carCount) : (reelSrc.mode === 'folder' ? !reelSrc.folder : !reelPool.length)) || running} running={running} onClick={() => run(postType === 'carousel' ? 'carousel' : 'reel')} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} ${postType === 'carousel' ? `carrousel${totalJobs > 1 ? 's' : ''} de ${carCount} photos` : `Reel${totalJobs > 1 ? 's' : ''}`} (${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))}) sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={postType === 'carousel' ? (onServer ? `Envoyer ${totalJobs * sessMax} carrousel(s) au serveur` : `Lancer ${totalJobs * sessMax} carrousel(s)`) : onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer ${totalJobs * sessMax} Reel(s) au serveur` : `Lancer ${totalJobs * sessMax} Reel(s)`} disabled={!totalJobs || (postType === 'carousel' ? (photoSrc.mode === 'folder' ? !photoSrc.folder : photoPool.length < carCount) : (reelSrc.mode === 'folder' ? !reelSrc.folder : !reelPool.length)) || running} running={running} onClick={() => run(postType === 'carousel' ? 'carousel' : 'reel')} />
         {LogPanel()}
         {serverRuns}
       </>)}
@@ -2324,7 +2387,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           })()}
           </>}
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} Stor${totalJobs > 1 ? 'ies' : 'y'} sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} storyAirplane /></>} label={onServer ? `Envoyer ${totalJobs} Story(s) au serveur` : `Lancer ${totalJobs} Story(s)`} disabled={!totalJobs || (storySrc.mode === 'folder' ? !storySrc.folder : !storyPool.length) || running} running={running} onClick={() => run('story')} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} Stor${totalJobs > 1 ? 'ies' : 'y'} sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} storyAirplane /></>} label={onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer ${totalJobs} Story(s) au serveur` : `Lancer ${totalJobs} Story(s)`} disabled={!totalJobs || (storySrc.mode === 'folder' ? !storySrc.folder : !storyPool.length) || running} running={running} onClick={() => run('story')} />
         {serverRuns}
         {LogPanel()}
       </>)}
@@ -2365,7 +2428,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           )}
           <p style={{ margin: '8px 0 0', fontSize: 11, color: DIM }}>Chaque session est aléatoire (durée, temps de visionnage, reels likés) pour rester crédible.</p>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à chauffer sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} accountMode /></>} label={onServer ? `Envoyer le warm-up au serveur (${totalJobs})` : `Lancer le warm-up (${totalJobs})`} disabled={!totalJobs || running} running={running} onClick={runWarmup} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à chauffer sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} accountMode /></>} label={onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer le warm-up au serveur (${totalJobs})` : `Lancer le warm-up (${totalJobs})`} disabled={!totalJobs || running} running={running} onClick={runWarmup} />
         {serverRuns}
         {LogPanel()}
       </>)}
@@ -2749,7 +2812,7 @@ function LaunchBar({ n, summary, options, label, disabled, running, onClick }: {
 function StepHead({ n, title, sub, right }: { n: number; title: string; sub?: string; right?: ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-      <span style={{ flex: 'none', display: 'grid', placeItems: 'center', width: 28, height: 28, borderRadius: 9, background: 'linear-gradient(180deg, rgba(233,196,106,0.22), rgba(233,196,106,0.08))', color: GOLD, fontSize: 13, fontWeight: 800, border: '1px solid rgba(233,196,106,0.38)', boxShadow: '0 4px 14px -6px rgba(233,196,106,0.5)' }}>{n}</span>
+      <span style={{ flex: 'none', display: 'grid', placeItems: 'center', width: 28, height: 28, borderRadius: 9, background: 'linear-gradient(180deg, rgba(233,196,106,0.22), rgba(233,196,106,0.08))', color: GOLD, fontSize: 13, fontWeight: 800, border: '1px solid rgba(233,196,106,0.38)', boxShadow: '0 4px 14px -6px rgba(233,196,106,0.5)' }}>{n || '📱'}</span>
       <div style={{ flex: '1 1 200px', minWidth: 0 }}>
         <div style={{ fontSize: 16, fontWeight: 700, color: INK, letterSpacing: '-0.02em' }}>{title}</div>
         {sub && <div style={{ fontSize: 12.5, color: MUTED, marginTop: 2, lineHeight: 1.45 }}>{sub}</div>}

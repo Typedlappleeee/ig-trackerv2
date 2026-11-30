@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '4'
+const VERSION = '5'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -234,6 +234,82 @@ async function recoverStale() {
   await db.from('irt_server_runs').update({ status: 'failed', error: msg, finished_at: now() }).eq('status', 'running').lt('heartbeat_at', new Date(Date.now() - 10 * 60_000).toISOString())
 }
 
+// ── Routines : lancements qui se répètent (lignes status = 'routine' ; recette dans plan, état dans progress) ────────────
+// À l'heure prévue, la page moteur fabrique un plan neuf (vidéos jamais publiées, nouvelles descriptions) et il part dans
+// la file comme une session normale. La prise est atomique (deux serveurs ne lancent jamais le même passage).
+let routinePg = null, routineRow = null, firing = false
+async function routinePage() {
+  if (routinePg && !routinePg.isClosed()) return routinePg
+  const c = await browser()
+  const page = await c.newPage()
+  await page.route('**/api/claude', route => route.continue({ headers: { ...route.request().headers(), 'x-sf-worker-key': KEY } }))
+  const scoped = q => routineRow.org_id ? q.eq('org_id', routineRow.org_id) : q.eq('user_id', routineRow.user_id).is('org_id', null)
+  await page.exposeFunction('wrbank', async folder => {
+    const { data } = await scoped(db.from('content_bank').select('id,title,storage_path,file_url,used_count,notes,tags').eq('folder', folder).is('deleted_at', null)).limit(5000)
+    return data ?? []
+  })
+  await page.exposeFunction('wrconts', async dev => {
+    const { data } = await db.from('iremotech_device_meta').select('containers').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', dev).maybeSingle()
+    return Array.isArray(data?.containers) ? data.containers.filter(x => typeof x === 'string') : []
+  })
+  await page.exposeFunction('wrteam', async () => {
+    const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', '__sf_team__').maybeSingle()
+    const t = data?.accounts && typeof data.accounts === 'object' ? data.accounts : {}
+    return { posted: t.posted && typeof t.posted === 'object' ? t.posted : {}, links: t.links && typeof t.links === 'object' ? t.links : {} }
+  })
+  await page.exposeFunction('wrbusy', async () => {
+    // médias déjà dans une session en attente / programmée / en cours de l'espace : jamais donnés deux fois
+    const { data } = await db.from('irt_server_runs').select('plan').eq('space', routineRow.space).in('status', ['queued', 'scheduled', 'running'])
+    return (data ?? []).flatMap(r => (r.plan?.phones ?? []).flatMap(p => (p.jobs ?? []).flatMap(j => (j.vids ?? []).map(v => v.id))))
+  })
+  await page.goto(`${ORIGIN}/irt-worker.html?v=${Date.now()}`, { waitUntil: 'load' })
+  await page.waitForFunction(() => window.irtReady === true, null, { timeout: 120000 })
+  routinePg = page
+  return page
+}
+let routinesAt = 0
+async function fireRoutines() {
+  if (firing || Date.now() - routinesAt < 20_000) return
+  firing = true; routinesAt = Date.now()
+  try {
+    const { data } = await db.from('irt_server_runs').select('*').eq('status', 'routine')
+    for (const r of data ?? []) {
+      const st = r.progress || {}
+      if (st.enabled === false || !r.plan?.routine) continue
+      if (st.next && Date.parse(st.next) > Date.now()) continue
+      const page = await routinePage()
+      if (!(await page.evaluate(() => typeof window.irtBuildRoutine === 'function'))) continue   // moteur publié trop ancien
+      const nx = await page.evaluate(([d, f]) => window.irtRoutineNext(d, f), [r.plan, Date.now()])
+      const nextIso = nx ? new Date(nx).toISOString() : null
+      const due = st.next || null
+      // prise atomique : on avance « next » seulement si personne ne l'a déjà fait
+      let q = db.from('irt_server_runs').update({ progress: { ...st, next: nextIso, ...(due ? { last: now() } : {}), lastError: null } }).eq('id', r.id).eq('status', 'routine')
+      q = due ? q.eq('progress->>next', due) : q.is('progress->>next', null)
+      const { data: got } = await q.select('id')
+      if (!got?.length || !due) continue   // pas d'heure connue : seulement calculée, rien à lancer
+      const setState = patch => db.from('irt_server_runs').update({ progress: { ...st, next: nextIso, last: now(), ...patch } }).eq('id', r.id).eq('status', 'routine')
+      // serveur éteint à l'heure prévue : un passage en retard de plus de 3 h est sauté (pas de rafale au redémarrage)
+      if (Date.now() - Date.parse(due) > 3 * 3600_000) { await setState({ lastError: 'passage sauté : le serveur était éteint à l’heure prévue' }); continue }
+      try {
+        routineRow = r
+        const out = await page.evaluate(d => window.irtBuildRoutine(d), r.plan)
+        const total = (out.plan.phones ?? []).reduce((n, p) => n + (p.jobs?.length ?? 0), 0)
+        const { error } = await db.from('irt_server_runs').insert({
+          org_id: r.org_id, user_id: r.user_id, kind: out.plan.kind, title: `🔁 ${out.title}`, devices: out.plan.phones.map(p => p.dev), plan: out.plan,
+          created_by_name: r.created_by_name, status: 'queued', progress: { total, done: 0, ok: 0, routine: r.id },
+        })
+        if (error) throw new Error(error.message)
+        await setState({ lastError: null, fired: (st.fired || 0) + 1 })
+        log(`routine ${r.id} : session lancée (${out.title})`)
+      } catch (e) {
+        const msg = String(e instanceof Error ? e.message : e).replace(/^.*?Error: /, '').slice(0, 300)
+        await setState({ lastError: msg })
+        log(`routine ${r.id} : ${msg}`)
+      }
+    }
+  } catch (e) { log('routines :', String(e)) } finally { firing = false }
+}
+
 log(`Serveur iRemoTech ScaleFlow ${WORKER_ID} · site ${ORIGIN} · ${MAX_RUNS} session(s) max`)
 await recoverStale()
 await heartbeat()
@@ -251,6 +327,7 @@ setInterval(async () => {
 for (;;) {
   try {
     await promoteScheduled().catch(() => undefined)
+    void fireRoutines()
     if (active.size < MAX_RUNS) {
       const { data, error } = await db.rpc('irt_claim_run', { p_worker: WORKER_ID })
       if (error) log('file des sessions :', error.message)
