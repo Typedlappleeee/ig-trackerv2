@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
 vi.mock('./iremotech', () => ({ snapshot: vi.fn(), sendAction: vi.fn(), deviceIp: vi.fn() }))
-import { storyGalleryPick, addLinkScreen, linkStickerPoint, okAboveSettingsLink, iosToggleOn, findStickerBox, stickerInCorner, stickerDrag, stickerDomain, bareLink, createSheetShown, trialRow, toggleLit } from './iremotechVision'
+import { storyGalleryPick, addLinkScreen, linkStickerPoint, okAboveSettingsLink, iosToggleOn, findStickerBox, stickerInCorner, stickerDrag, stickerDomain, bareLink, createSheetShown, trialRow, toggleLit, lockScreenShown } from './iremotechVision'
 
 // Relevés réels (iPhone 406×720, 21/11/2026, TEST QUENTIN NOJB)
 const W = 406, H = 720
@@ -304,5 +304,24 @@ describe('Reel d’essai (Trial)', () => {
     expect(toggleLit([grey, grey, white, white, black])).toBe(false)
     expect(toggleLit([grey, blue, white])).toBe(false)                      // un seul point coloré : pas une preuve
     expect(toggleLit([[230, 60, 60], [230, 60, 60]])).toBe(false)           // rouge : ce n’est pas un interrupteur allumé
+  })
+})
+
+describe('journal du 30/11/2026 (Story CTA sur 10 iPhones)', () => {
+  const t = (text: string, cy = 300) => ({ text, cx: 100, cy })
+  it('écran Add link reconnu à « Customize », même si le tiroir se lit encore derrière', () => {
+    expect(addLinkScreen([t('Stickers'), t('URL'), t('Customize'), t('sticker'), t('text')])).toBe(true)
+    expect(addLinkScreen([t('Customise')])).toBe(true)
+    expect(addLinkScreen([t('URL.')])).toBe(true)
+    expect(addLinkScreen([t('Stickers'), t('GIPHY'), t('URL')])).toBe(false)      // « URL » seul dans le tiroir : pas une preuve
+    expect(addLinkScreen([t('Cancel'), t('Search')])).toBe(false)
+  })
+  it('écran de verrouillage : jour + mois en haut (« Mon Nov 30 »), ou « Press home to unlock »', () => {
+    const H = 720
+    expect(lockScreenShown([t('Mon', 72), t('Nov', 72), t('30', 72), t('Do', 666), t('Not', 666), t('Disturb', 666)], H)).toBe(true)
+    expect(lockScreenShown([t('Press', 690), t('home', 690), t('to', 690), t('unlock', 690)], H)).toBe(true)
+    // accueil : l'icône Calendrier montre un jour et un chiffre, jamais le mois ; les noms d'apps ne comptent pas
+    expect(lockScreenShown([t('MON', 80), t('30', 95), t('Calendar', 130), t('Instagram', 130), t('Maps', 240)], H)).toBe(false)
+    expect(lockScreenShown([t('Mon', 400), t('Nov', 400)], H)).toBe(false)         // pas en haut de l'écran
   })
 })

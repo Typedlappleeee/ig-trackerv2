@@ -157,6 +157,36 @@ export async function touchWorks(key: string, deviceId: string): Promise<boolean
   if (moved) { await sendAction(key, deviceId, { type: 'swipe', x1: Math.round(a.W * 0.15), y1: Math.round(a.H * 0.5), x2: Math.round(a.W * 0.85), y2: Math.round(a.H * 0.5), duration_ms: 350 }); await sleep(1000) }
   return moved
 }
+/** Écran de VERROUILLAGE : la date en haut (jour + mois : « Mon Nov 30 »), ou « Press home / Swipe up to unlock / open ».
+ *  L'accueil n'affiche jamais un jour ET un mois en haut (l'icône Calendrier montre le jour et un chiffre). Pure. */
+export function lockScreenShown(words: { text: string; cy: number }[], H: number): boolean {
+  const top = words.filter(o => o.cy < H * 0.22).map(o => o.text.toLowerCase().replace(/[^a-zéû]/g, ''))
+  const day = top.some(t => /^(mon|tue|wed|thu|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)$/.test(t))
+  const month = top.some(t => /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)$/.test(t))
+  if (day && month) return true
+  const all = words.map(o => o.text.toLowerCase())
+  return (all.includes('unlock') || all.includes('open')) && ((all.includes('press') && all.includes('home')) || (all.includes('swipe') && all.includes('up')))
+}
+/** État de l'iPhone avant (ou pendant) une session : 'offline' = aucune capture d'écran possible (éteint, débranché ou
+ *  hors ligne chez iRemoTech — vu le 30/11/2026 sur SEDRA4 : `device_offline`, chaque compte perdait 5 minutes) ;
+ *  'locked' = resté sur l'écran de verrouillage après un essai de déverrouillage (vu sur SEDRA7 après un redémarrage
+ *  d'iOS en pleine session) ; 'ok' sinon. */
+export async function phoneState(key: string, deviceId: string, hooks?: VisionHooks): Promise<'ok' | 'offline' | 'locked'> {
+  let scr = await readScreenWords(key, deviceId)
+  if (!scr) { await sleep(6000); scr = await readScreenWords(key, deviceId) }
+  if (!scr) { hooks?.log?.('❌ iPhone injoignable : aucune capture d’écran (éteint, débranché ou hors ligne chez iRemoTech) → iPhone sauté'); return 'offline' }
+  if (!lockScreenShown(scr.words, scr.H)) return 'ok'
+  hooks?.log?.('🔒 iPhone sur l’écran de verrouillage → déverrouillage…')
+  await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(2500)
+  scr = await readScreenWords(key, deviceId)
+  if (scr && lockScreenShown(scr.words, scr.H)) {
+    await sendAction(key, deviceId, { type: 'swipe', x1: Math.round(scr.W / 2), y1: scr.H - 2, x2: Math.round(scr.W / 2), y2: Math.round(scr.H * 0.3), duration_ms: 350 }); await sleep(2500)
+    scr = await readScreenWords(key, deviceId)
+  }
+  if (scr && lockScreenShown(scr.words, scr.H)) { hooks?.log?.('❌ iPhone resté verrouillé (code demandé ?) → iPhone sauté : déverrouille-le à la main'); return 'locked' }
+  hooks?.log?.('   ✓ iPhone déverrouillé')
+  return 'ok'
+}
 /** Avant une session : écran qui ne répond pas → recalibrage puis 2e test ; toujours mort → true (iPhone à sauter). */
 export async function touchBroken(key: string, deviceId: string, hooks?: VisionHooks): Promise<boolean> {
   if (await touchWorks(key, deviceId) !== false) return false
@@ -258,6 +288,13 @@ export async function airplaneReset(key: string, deviceId: string, hooks?: Visio
       hooks?.log?.(`   ⚠ toujours en mode avion (barre d’état vide) → OFF renvoyé (${k + 1}/3)`)
       await sendWithRetry(key, deviceId, { type: 'airplane', on: false }, 3)
       await sleep(9000)
+      // 3 renvois sans réseau lu (vu le 30/11/2026 sur SEDRA7 : les posts suivants ont raté) : on attend encore le réseau
+      // jusqu'à 1 minute avant de rouvrir Instagram, et on le dit clairement
+      if (k === 2 && await airplaneOnScreen(key, deviceId) === true) {
+        let back = false
+        for (let w = 0; w < 6 && !back && !hooks?.shouldStop?.(); w++) { await sleep(10000); back = await airplaneOnScreen(key, deviceId) !== true }
+        hooks?.log?.(back ? '   ✓ réseau revenu' : '   ❌ aucun réseau lu après 1 minute : l’iPhone est peut-être resté en mode avion (publication à risque)')
+      }
     }
     // réseau mobile revenu ? (« No Service » / « SOS » dans la barre d'état) — jusqu'à ~40 s
     for (let k = 0; k < 8; k++) {
@@ -896,6 +933,12 @@ export async function dismissIgInfoSheet(key: string, deviceId: string, hooks?: 
         // dernier écran « OK » (souvent sans le mot « ads ») : bouton OK seul dans la moitié basse
         const ok = nx.words.find(o => /^(ok|agree)$/i.test(o.text) && o.cy > nx.H * 0.45) 
         if (ok && !okAfter && !nx.words.some(o => /^subscribe$/i.test(o.text))) { okAfter = true; taps = [{ x: ok.cx, y: ok.cy }] }
+        // « OK » blanc sur bouton bleu NON LU (vu le 30/11/2026 : l'IA tournait en rond, le bouton n'étant pas dans sa
+        // liste) : écran qui parle encore de pub (« ad experience ») → le bouton bleu du bas
+        else if (!ok && !okAfter && nx.words.some(o => /^(ads?|experience)[.,]?$/i.test(o.text)) && !nx.words.some(o => /^subscribe$/i.test(o.text))) {
+          const bb = await findBlueButton(nx.shot, 0.55, 0.98).catch(() => null)
+          if (bb) { okAfter = true; taps = [{ x: bb.cx, y: bb.cy }] }
+        }
       }
     }
     return true
@@ -3401,8 +3444,11 @@ export function storyGalleryPick(words: { text: string; cx: number; cy: number }
 /** Écran « Add link » du sticker lien (et non le tiroir des stickers). Pure. */
 export function addLinkScreen(words: { text: string }[]): boolean {
   const has = (re: RegExp) => words.some(o => re.test(o.text))
+  // « Customize sticker text » n'existe QUE sur l'écran Add link : il suffit, même si le tiroir se lit encore derrière
+  // la feuille (vu le 30/11/2026 sur SEDRA1 : écran ouvert, confirmé par l'IA, mais refusé à cause du mot « Stickers »)
+  if (has(/^customi[sz]e$/i)) return true
   if (has(/^(giphy|stickers)$/i) || has(/^searching/i)) return false
-  return has(/^url:?$/i) || has(/^customize$/i)
+  return has(/^url[:.]?$/i)
 }
 /** Sticker « Link » dans le tiroir après la recherche « link » : le mot lu (sous « Stickers », au-dessus de « GIPHY »),
  *  sinon la puce juste sous l'intitulé « Stickers » (+5,8 % de la hauteur). Pure. */
@@ -3562,7 +3608,18 @@ async function finishStoryFromEditor(key: string, deviceId: string, W: number, H
   // 5. Done (haut-droite) — si absent, on saute juste l'étape et on continue (des fois il n'y en a pas).
   //    Zone [0,04 ; 0,16] : la barre d'état (souvent bleue) était prise pour le bouton.
   // Éditeur de Story déjà affiché (« Your story » / « Close Friends » / « Add a caption » en bas) → pas de Done à chercher
-  const ed0 = await readScreenWords(key, deviceId)
+  // Galerie « Add to story » ENCORE affichée : le tap sur le média n'a pas pris (vu le 30/11/2026 sur SEDRA10 et SEDRA3 :
+  // on cherchait ensuite les stickers sur la galerie → outil Texte ouvert, 1er essai perdu) → média retapé, 2 fois au plus
+  let ed0 = await readScreenWords(key, deviceId)
+  for (let g = 0; g < 2 && ed0; g++) {
+    const pick = storyGalleryPick(ed0.words, ed0.W, ed0.H)
+    if (!pick) break
+    hooks?.log?.('   galerie « Add to story » encore affichée → média retapé')
+    await sendAction(key, deviceId, { type: 'tap', x: Math.round(ed0.W * 0.5), y: pick.y })
+    await sleep(3500)
+    await dismissIgInfoSheet(key, deviceId, hooks)
+    ed0 = await readScreenWords(key, deviceId)
+  }
   // repères : « Your story / Close Friends / Add a caption » en bas, OU la flèche bleue de partage en bas à droite
   // (repérée à l'image, sans lecture : vu en vrai, la lecture ne voyait que « o, =D, 6 » et le repli « bouton bleu Done »
   // tapait au milieu de la Story → outil Texte ouvert → stickers impossibles)

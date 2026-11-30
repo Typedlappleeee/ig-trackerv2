@@ -13,7 +13,8 @@ import { supabase } from '@/lib/supabase'
 import type { OrgState } from '@/lib/data'
 import { useIremotech, listDevices, fetchUsage, uploadMedia, lastUploadError, isDeviceOn, deviceLabel, type IrtDevice, type IrtUsage } from '@/lib/iremotech'
 import { POLISH_CSS } from '@/lib/polish'
-import { onAccountsSeen, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList } from '@/lib/iremotechVision'
+import { PHONE_DOWN } from '@/lib/irtServerSession'
+import { phoneState, onAccountsSeen, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList } from '@/lib/iremotechVision'
 import { addCreatedAccount, loadCreatedAccounts, removeCreatedAccount, clearCreatedAccounts, type CreatedAccount } from '@/lib/irtCreatedAccounts'
 import { addWarmupSession } from '@/lib/irtWarmupHistory'
 import { loadContStates, setContState, containersToFill, type ContStateMap } from '@/lib/irtContState'
@@ -1080,6 +1081,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const runPhone = async (p: typeof byPhone[number]) => {
       const tag = `[${p.name}]`
       const hooks = (m: string) => push(`${tag} ${m}`)
+      // iPhone hors ligne chez iRemoTech ou resté verrouillé : sauté TOUT DE SUITE (sinon chaque compte perd ~5 minutes)
+      { const ps = await phoneState(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() }); if (ps !== 'ok') { for (const job of p.jobs) { fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, PHONE_DOWN[ps]) } return } }
       await recalibrateTouch(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() })
       // écran mort (touches non reçues) : iPhone sauté tout de suite au lieu de rater chaque compte un par un
       if (await touchBroken(key, p.dev, { log: hooks })) { for (const job of p.jobs) { fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, 'écran de l’iPhone ne répond pas aux touches') } return }
@@ -1115,7 +1118,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             push(`${tag} 🔎 compte « ${job.container} » introuvable sur cet iPhone → ${left} post(s) ignoré(s), pas compté(s) comme échec`)
             notFound.add(job.container); R.skip(); stayedIn = null; continue
           }
-          if (!ok) { push(`${tag} ⏭ ${job.container.startsWith('@') ? 'compte' : 'container'} « ${job.container} » non atteint → suivant`); push(`${tag} 🧹 post raté → posting annulé, Instagram fermé (reprise propre)`); await forceCloseForegroundApp(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() }); cleaned = true; unreachable.add(job.container); fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, 'compte non atteint'); stayedIn = null; continue }
+          if (!ok) { push(`${tag} ⏭ ${job.container.startsWith('@') ? 'compte' : 'container'} « ${job.container} » non atteint → suivant`); push(`${tag} 🧹 post raté → posting annulé, Instagram fermé (reprise propre)`); await forceCloseForegroundApp(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() }); cleaned = true; unreachable.add(job.container); fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, 'compte non atteint'); stayedIn = null
+            // compte non atteint parce que l'iPhone est tombé (hors ligne, redémarré → écran de verrouillage) : on arrête là
+            const ps = await phoneState(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() })
+            if (ps !== 'ok') { for (const j of p.jobs.slice(p.jobs.indexOf(job) + 1)) { fail(p.dev, j.container); R.tick(false); L.rec(p.dev, p.name, j.container, false, PHONE_DOWN[ps]) } break }
+            continue }
           await sleep(1200)
         }
         stayedIn = null

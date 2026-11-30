@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const calls: string[] = []
-const state = { open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true as boolean | null, bio: true as boolean | null }, warm: true }
+const state = { phone: 'ok' as 'ok' | 'offline' | 'locked', open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true as boolean | null, bio: true as boolean | null }, warm: true }
 vi.stubGlobal('localStorage', { getItem: () => '1', setItem: () => undefined, removeItem: () => undefined })
 const scan = { status: 'completed', accounts: ['a', 'new1'] as string[], recent: false, statsFor: [] as string[] }
 vi.mock('./supabase', () => ({ supabase: {} }))
@@ -16,7 +16,7 @@ vi.mock('./irtStats', () => ({ fetchIgStats: async (_k: string, us: string[], on
 vi.mock('./pfpGenerator', () => ({ generatePfp: async () => ({ bytes: new Uint8Array([1, 2, 3]) }) }))
 vi.mock('./studioTools', () => ({ runImageSpoof: async (b: Uint8Array) => b, SPOOF_DEVICES: [{ k: 'iphone15' }] }))
 vi.mock('./iremotechVision', () => ({
-  recalibrateTouch: async () => undefined, disableAutoCorrect: async () => true, touchBroken: async () => false,
+  recalibrateTouch: async () => { calls.push('recalibrate') }, disableAutoCorrect: async () => true, touchBroken: async () => false, phoneState: async () => state.phone,
   forceCloseForegroundApp: async () => { calls.push('close') }, airplaneReset: async () => { calls.push('airplane') },
   warmupEditsByVision: async () => undefined,
   openTargetByVision: async (_k: string, _d: string, c: string) => { calls.push(`open ${c}`); return state.open },
@@ -42,7 +42,7 @@ function hooks() {
     uploadBytes: async () => { out.bytes++; return true },
   } }
 }
-beforeEach(() => { calls.length = 0; Object.assign(state, { open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true, bio: true }, warm: true }) })
+beforeEach(() => { calls.length = 0; Object.assign(state, { phone: 'ok', open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true, bio: true }, warm: true }) })
 vi.stubGlobal('fetch', vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(4) })))
 
 describe('sessions serveur', () => {
@@ -150,5 +150,25 @@ describe('scan quotidien (comptes + stats)', () => {
   })
   it('titre de la session', () => {
     expect(planTitle({ kind: 'scan', opts: base, phones: [{ dev: 'd1', name: 'S', jobs: [{ container: 'comptes + stats', vids: [], caption: '' }] }] })).toBe('Scan des comptes + stats · 1 iPhone(s) · 1 lecture(s)')
+  })
+})
+
+describe('iPhone hors ligne ou verrouillé', () => {
+  it('hors ligne chez iRemoTech : sauté tout de suite, chaque compte marqué avec la raison, rien n’est tenté', async () => {
+    state.phone = 'offline'
+    const { out, h } = hooks()
+    const errs: string[] = []
+    await runServerPhone('k', { dev: 'd4', name: 'SEDRA4', jobs: [{ container: '@a', vids: [vid('1', 'p · copie 1')], caption: '', link: 'l.ink/a' }, { container: '@b', vids: [vid('2', 'p · copie 2')], caption: '', link: 'l.ink/b' }] }, base,
+      { ...h, rec: (_d: string, _p: string, n: string, ok: boolean, e?: string) => { errs.push(`${n}:${ok}:${e}`) } }, 'story')
+    expect(calls).toEqual([])                                  // ni recalibrage, ni mode avion, ni Instagram
+    expect(out.ticks).toEqual([false, false])
+    expect(errs).toEqual(['@a:false:iPhone injoignable (hors ligne chez iRemoTech)', '@b:false:iPhone injoignable (hors ligne chez iRemoTech)'])
+  })
+  it('resté verrouillé : même chose, avec sa raison', async () => {
+    state.phone = 'locked'
+    const { out, h } = hooks()
+    const errs: string[] = []
+    await runServerPhone('k', { dev: 'd7', name: 'SEDRA7', jobs: [{ container: '@a', vids: [vid('1', 'v')], caption: '' }] }, base, { ...h, rec: (_d: string, _p: string, _n: string, _ok: boolean, e?: string) => { errs.push(String(e)) } }, 'reel')
+    expect(out.ticks).toEqual([false]); expect(errs).toEqual(['iPhone verrouillé (à déverrouiller à la main)'])
   })
 })

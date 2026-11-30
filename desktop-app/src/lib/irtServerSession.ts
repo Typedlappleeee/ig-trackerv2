@@ -11,7 +11,7 @@ import { fetchIgStats, type IgStat } from './irtStats'
 import { isSpoofCopy } from './bankSpaces'
 import {
   recalibrateTouch, disableAutoCorrect, forceCloseForegroundApp, airplaneReset, warmupEditsByVision, openTargetByVision,
-  warmupByVision, postReelByVision, postStoryByVision, postCarouselByVision, setupProfileByVision, touchBroken,
+  warmupByVision, postReelByVision, postStoryByVision, postCarouselByVision, setupProfileByVision, touchBroken, phoneState,
   claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, type LocTarget,
 } from './iremotechVision'
 import { generatePfp } from './pfpGenerator'
@@ -36,6 +36,8 @@ export interface ServerOpts {
   setupPfp?: boolean          // setup : photo de profil générée
   warmup?: ServerWarmup       // warm-up : durée et rythme
 }
+/** Raison affichée dans Résultats quand un iPhone est sauté. */
+export const PHONE_DOWN = { offline: 'iPhone injoignable (hors ligne chez iRemoTech)', locked: 'iPhone verrouillé (à déverrouiller à la main)' } as const
 export interface ServerPlan { kind: ServerKind; phones: ServerPhone[]; opts: ServerOpts }
 export const KIND_LABEL: Record<ServerKind, string> = { reel: 'Reels', carousel: 'Carrousels', story: 'Story CTA', setup: 'Setup', warmup: 'Warm-up', scan: 'Scan des comptes + stats' }
 
@@ -88,6 +90,9 @@ export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOp
   // scan quotidien : rien n'est touché à l'écran par ScaleFlow (iRemoTech lit les comptes lui-même)
   if (kind === 'scan') { await scanPhone(key, p, h, log); log('🏁 iPhone terminé'); return }
   try {
+    // iPhone hors ligne chez iRemoTech ou resté verrouillé : sauté TOUT DE SUITE (sinon chaque compte perd ~5 minutes)
+    const ps = await phoneState(key, p.dev, vh)
+    if (ps !== 'ok') { for (const [i, j] of p.jobs.entries()) { h.tick(false); rec(j.container, false, PHONE_DOWN[ps], i) } log('🏁 iPhone terminé'); return }
     await recalibrateTouch(key, p.dev, vh)
     // écran qui ne répond plus aux touches : iPhone sauté, avec un message clair (comme dans la page)
     if (await touchBroken(key, p.dev, vh)) { for (const [i, j] of p.jobs.entries()) { h.tick(false); rec(j.container, false, 'écran de l’iPhone ne répond pas aux touches', i) } log('🏁 iPhone terminé'); return }
@@ -145,7 +150,11 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
           log(`🔎 compte « ${job.container} » introuvable sur cet iPhone → ${left} post(s) ignoré(s), pas compté(s) comme échec`)
           notFound.add(job.container); h.skip?.(); stayedIn = null; continue
         }
-        if (r === 'fail') { log(`⏭ ${unit(job.container)} « ${job.container} » non atteint → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; unreachable.add(job.container); h.tick(false); rec(job.container, false, 'compte non atteint', ji); stayedIn = null; continue }
+        if (r === 'fail') { log(`⏭ ${unit(job.container)} « ${job.container} » non atteint → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; unreachable.add(job.container); h.tick(false); rec(job.container, false, 'compte non atteint', ji); stayedIn = null
+          // compte non atteint parce que l'iPhone est tombé (hors ligne, redémarré → écran de verrouillage) : on arrête là
+          const ps = await phoneState(key, p.dev, vh)
+          if (ps !== 'ok') { for (const [i, j] of p.jobs.entries()) if (i > ji) { h.tick(false); rec(j.container, false, PHONE_DOWN[ps], i) } break }
+          continue }
         await sleep(1200)
       }
       stayedIn = null

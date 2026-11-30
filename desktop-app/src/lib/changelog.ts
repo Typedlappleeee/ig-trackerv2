@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30m',
+    date: '2026-11-30',
+    title: { fr: 'iPhones : hors ligne ou verrouillé = sauté tout de suite, Story CTA plus fiable', en: 'iPhones: offline or locked = skipped at once, more reliable CTA Story' },
+    items: {
+      fr: ['Un iPhone hors ligne chez iRemoTech, ou resté sur son écran de verrouillage, est maintenant sauté tout de suite avec la raison écrite dans Résultats. Avant, chaque compte de ce téléphone perdait environ 5 minutes.', 'Écran de verrouillage : ScaleFlow essaie de le déverrouiller avant de sauter le téléphone.', 'Story CTA : si le média n’a pas été ouvert depuis la galerie, il est retapé ; l’écran du lien est reconnu même quand le tiroir des stickers se lit derrière ; l’écran Meta sur la publicité est fermé par son bouton bleu.', 'Mode avion : si le réseau n’est pas revenu, ScaleFlow l’attend jusqu’à 1 minute de plus avant de rouvrir Instagram.'],
+      en: ['An iPhone that is offline at iRemoTech, or stuck on its lock screen, is now skipped at once with the reason written in Results. Before, each account on that phone lost about 5 minutes.', 'Lock screen: ScaleFlow tries to unlock it before skipping the phone.', 'CTA Story: if the media was not opened from the gallery, it is tapped again; the link screen is recognised even when the sticker tray reads behind it; the Meta ads screen is closed with its blue button.', 'Airplane mode: if the network is not back, ScaleFlow waits up to 1 more minute before reopening Instagram.'],
+    },
+  },
+  {
     id: '2026-11-30l',
     date: '2026-11-30',
     title: { fr: 'Résultats : vue « 🏆 Reels » avec miniatures, winners et rapport par marché', en: 'Results: “🏆 Reels” view with thumbnails, winners and report by market' },
