@@ -36,7 +36,7 @@ import { generateBios } from '@/lib/bioMarkets'
 import { generateMarketCtas, ctaPrompt, saveCtaPrompt, DEFAULT_CTA_PROMPTS } from '@/lib/ctaMarkets'
 import { MARKETS, DEFAULT_PROMPTS, marketPrompt, saveMarketPrompt, generateMarketCaptions, topUpReserve, loadTargetMarket, saveTargetMarket, countByMarket, pickCity, type Market } from '@/lib/captionMarkets'
 import { useConnections } from '@/lib/connections'
-import { startIrtLog, loadIrtResults, aggregateResults, type IrtResultEntry } from '@/lib/irtResults'
+import { startIrtLog, loadIrtResults, aggregateResults, startOfToday, shortNum, type IrtResultEntry } from '@/lib/irtResults'
 import { fetchIgStats, staleAccounts, recentlyTried, mergeStats, loadStatsCache, pullIgStats, saveIgStats, liveViral, type IgStat } from '@/lib/irtStats'
 import { listJobs, scanAccountsAndWait, queueAccountScan, stopDevices, releaseDevices, type IrtJob } from '@/lib/iremotech'
 import { claudeStatus } from '@/lib/claude'
@@ -499,7 +499,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
 
   const [running, setRunning] = useState(false)
   // Résultats des automatisations (page « Résultats ») affichés sur chaque compte de TOUTES les sélections :
-  // setup fait, Story CTA / Reels / carrousels / warm-up des dernières 24 h. Relus chaque minute et après un lancement.
+  // setup fait, Story CTA / Reels / carrousels / warm-up du jour. Relus chaque minute et après un lancement.
   const [resEntries, setResEntries] = useState<IrtResultEntry[]>([])
   useEffect(() => {
     let alive = true
@@ -508,7 +508,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     return () => { alive = false; clearInterval(t) }
   }, [teamScope.orgId, user.id, running]) // eslint-disable-line react-hooks/exhaustive-deps
   const res90 = useMemo(() => new Map(aggregateResults(resEntries).map(a => [a.key, a])), [resEntries])
-  const res24 = useMemo(() => new Map(aggregateResults(resEntries, Date.now() - 864e5).map(a => [a.key, a])), [resEntries])
+  // « du jour » = depuis minuit : Reels / CTA / échec repartent de zéro chaque jour (recalculé à chaque relecture, 1 / min)
+  const res24 = useMemo(() => new Map(aggregateResults(resEntries, startOfToday()).map(a => [a.key, a])), [resEntries])
   const resOf = (dev: string, c: string) => ({ all: res90.get(`${dev}::${c.toLowerCase()}`), day: res24.get(`${dev}::${c.toLowerCase()}`) })
   const [runId, setRunId] = useState<string | null>(null)
   // Journal de la dernière session GARDÉ dans le navigateur (relu après un rafraîchissement → « 📋 Copier le journal »)
@@ -1811,7 +1812,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                               <span style={{ fontSize: 10.5, fontWeight: 600, color: isNewB ? DIM : col }}>{txt}</span></span> })()}
                           {(() => { if (opts?.manage) return null
                             const { all, day } = resOf(id, c)
-                            const story = Math.max(day?.by.story.lastOk ?? 0, (team.lastStory[`${id}::${c}`] ?? 0) > Date.now() - 864e5 ? team.lastStory[`${id}::${c}`] : 0)
+                            const story = Math.max(day?.by.story.lastOk ?? 0, (team.lastStory[`${id}::${c}`] ?? 0) >= startOfToday() ? team.lastStory[`${id}::${c}`] : 0)
                             const b: [string, string, string][] = []
                             const today: string[] = []
                             if (story) today.push('CTA ✓')
@@ -1820,11 +1821,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                             void all
                             const ig = c.startsWith('@') ? igstats[c.slice(1).toLowerCase()] : undefined
                             const hot = liveViral(ig)[0]
-                            if (hot) b.push([`🚀 ${Math.round(hot.views / 1000)}k`, `Reel à ${hot.views.toLocaleString('fr-FR')} vues publié ces 48 h`, '#F472B6'])
-                            // échec récent = raté ces 24 h et pas réussi depuis
+                            if (hot) b.push([`🚀 ${hot.views >= 999_500 ? shortNum(hot.views) : `${Math.round(hot.views / 1000)}k`}`, `Reel à ${hot.views.toLocaleString('fr-FR')} vues publié ces 48 h`, '#F472B6'])
+                            // échec du jour = raté aujourd'hui et pas réussi depuis
                             const errs = day ? (['reel', 'story', 'carousel', 'setup', 'warmup'] as const).filter(k => day.by[k].err > 0 && (day.by[k].lastErr ?? 0) > (day.by[k].lastOk ?? 0)).length : 0
-                            if (errs) b.push(['ÉCHEC', 'Échec ces dernières 24 h (détail dans Résultats)', '#F87171'])
-                            return <>{today.length > 0 && <span title="Publié par ScaleFlow ces dernières 24 h" style={{ fontSize: 10.5, fontWeight: 600, color: '#86EFAC' }}>{today.join(' · ')}</span>}{b.map(([t, title, col]) => <span key={t} title={title} style={{ ...TAG, color: col, background: `${col}1F` }}>{t}</span>)}</>
+                            if (errs) b.push(['ÉCHEC', 'Échec aujourd’hui (détail dans Résultats)', '#F87171'])
+                            return <>{today.length > 0 && <span title="Publié par ScaleFlow aujourd’hui (remis à zéro chaque jour à minuit)" style={{ fontSize: 10.5, fontWeight: 600, color: '#86EFAC' }}>{today.join(' · ')}</span>}{b.map(([t, title, col]) => <span key={t} title={title} style={{ ...TAG, color: col, background: `${col}1F` }}>{t}</span>)}</>
                           })()}
                           {(() => { const cs = contStates[id]?.[c]; if (!cs || c.startsWith('@')) return null
                             return <span title={`Vérifié à l’écran le ${new Date(cs.at).toLocaleString()}`} style={{ fontSize: 11, fontWeight: 500, color: cs.state === 'account' ? '#86EFAC' : cs.state === 'empty' ? DIM : cs.state === 'blocked' ? '#F87171' : DIM }}>
@@ -1985,7 +1986,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         const mine = Object.entries(conts).filter(([d]) => kindOf(d) !== 'jb').flatMap(([, l]) => l).filter(c => c.startsWith('@')).map(c => igstats[c.slice(1).toLowerCase()]).filter(Boolean)
         const read = mine.filter(x => !x.missing)
         const sum = (f: (x: IgStat) => number) => read.reduce((n, x) => n + f(x), 0)
-        const big = (n: number) => n >= 10_000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : n.toLocaleString('fr-FR')
+        const big = shortNum
         const ctaN = read.filter(x => x.storyLink).length
         const kpi = (label: string, v: React.ReactNode, sub: string, color = INK, go?: IrtTab, bar?: number) => (
           <div key={label} className="pol-card" role={go ? 'button' : undefined} onClick={go ? () => goTab(go) : undefined} style={{ minWidth: 0, padding: '14px 16px', borderRadius: 14, cursor: go ? 'pointer' : 'default', background: 'linear-gradient(180deg, #141417 0%, #101012 100%)', border: `1px solid ${EDGE}` }}>

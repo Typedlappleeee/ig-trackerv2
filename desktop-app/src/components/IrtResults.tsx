@@ -1,7 +1,7 @@
 // iRemoTech › Résultats : vue claire, compte par compte, de ce qui a RÉUSSI (ou raté) en automatisation —
 // Reels publiés, Story CTA, carrousels, setup, warm-up — sur la période choisie. Données : `post_runs` (irtResults.ts).
 import React, { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { aggregateResults, loadIrtResults, IRT_ACTIONS, type IrtAction, type IrtResultEntry, type ActionStat } from '@/lib/irtResults'
+import { aggregateResults, loadIrtResults, startOfToday, shortNum, IRT_ACTIONS, type IrtAction, type IrtResultEntry, type ActionStat } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
 import { lastStatsError, accountHealth, HEALTH_LABEL, liveViral, type IgStat } from '@/lib/irtStats'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
@@ -12,9 +12,8 @@ const LABEL: Record<IrtAction, string> = { reel: '🎬 Reels', story: '🔗 Stor
 const PERIODS: { k: string; l: string; ms: number }[] = [
   { k: '1', l: 'Aujourd’hui', ms: 0 }, { k: '7', l: '7 jours', ms: 7 * 864e5 }, { k: '30', l: '30 jours', ms: 30 * 864e5 }, { k: '90', l: '90 jours', ms: 90 * 864e5 },
 ]
-const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() }
 
-const fmt = (n: number | null | undefined) => n == null ? '—' : n >= 10_000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : n.toLocaleString('fr-FR')
+const fmt = shortNum
 
 // ── briques visuelles ────────────────────────────────────────────────────────────────────────────────────────────
 const HUES = ['#F472B6', '#60A5FA', '#34D399', '#FBBF24', '#A78BFA', '#FB923C', '#22D3EE', '#F87171']
@@ -121,9 +120,9 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
 
       {view === 'stats' && (
         <IgStatsTable loading={loading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))}
-          ctaDone={new Set(aggregateResults(entries ?? [], Date.now() - 864e5).filter(a => a.by.story.ok > 0).map(a => `${a.device}::${a.name.toLowerCase()}`))}
+          ctaDone={new Set(aggregateResults(entries ?? [], startOfToday()).filter(a => a.by.story.ok > 0).map(a => `${a.device}::${a.name.toLowerCase()}`))}
           sfLast={new Map(aggregateResults(entries ?? []).map(a => [`${a.device}::${a.name.toLowerCase()}`, Math.max(a.by.reel.lastOk ?? 0, a.by.carousel.lastOk ?? 0)] as [string, number]).filter(e => e[1] > 0))}
-          sfReels={new Map(aggregateResults(entries ?? [], Date.now() - 864e5).map(a => [`${a.device}::${a.name.toLowerCase()}`, a.by.reel.ok + a.by.carousel.ok] as [string, number]))}
+          sfReels={new Map(aggregateResults(entries ?? [], startOfToday()).map(a => [`${a.device}::${a.name.toLowerCase()}`, a.by.reel.ok + a.by.carousel.ok] as [string, number]))}
           busy={statsBusy} error={statsErr} onRefresh={onRefreshStats ? async () => { setStatsBusy(true); setStatsErr(null); try { await onRefreshStats(); setStatsErr(lastStatsError) } finally { setStatsBusy(false) } } : undefined} />
       )}
 
@@ -199,12 +198,12 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
   const [filters, setFilters] = useState<StatFilter[]>(() => lsGet('sf-irt-stat-filters', []))
   const [sort, setSort] = useState<StatSort>(() => lsGet('sf-irt-stat-sort', 'viral'))
   const toggle = (k: StatFilter) => setFilters(f => { const n = f.includes(k) ? f.filter(x => x !== k) : [...f, k]; lsSet('sf-irt-stat-filters', n); return n })
-  // CTA faite ces 24 h = Story avec lien vue par HikerAPI OU Story CTA publiée par ScaleFlow ces 24 h
+  // CTA faite = Story avec lien vue par HikerAPI OU Story CTA publiée par ScaleFlow AUJOURD'HUI (remis à zéro à minuit)
   const all = accounts.map(a => {
     const s = igstats[a.name.replace(/^@/, '').toLowerCase()] as IgStat | undefined
     const k = `${a.device}::${a.name.toLowerCase()}`
     const cta = !!s?.storyLink || !!ctaDone?.has(k)
-    // Reels du jour = le plus grand de HikerAPI (vu sur Instagram) et des publications réussies par ScaleFlow ces 24 h
+    // Reels du jour = le plus grand de HikerAPI (vu sur Instagram) et des publications réussies par ScaleFlow aujourd'hui
     const reels = Math.max(s?.reels24 ?? 0, sfReels?.get(k) ?? 0)
     // compte NOUVEAU (< 3 j) : une portée faible est normale (pas encore dans l'algo) → jamais « à surveiller » pour ça
     const h0 = accountHealth(s)
@@ -305,7 +304,7 @@ function IgStatsTable({ igstats, accounts, busy, error, onRefresh, ctaDone, sfRe
                     <td style={{ ...TD, ...NUM, color: MUTED }}>{fmt(s?.following)}</td>
                     <td style={{ ...TD, ...NUM }}><b style={{ color: r.reels ? OK : DIM }}>{r.reels}</b></td>
                     <td style={{ ...TD, ...NUM }}>{s && !s.missing ? fmt(s.views24) : '—'}</td>
-                    <td style={TD}>{s?.storyLink ? <Pill color={OK} title="Story avec sticker lien en ligne">🔗 en ligne</Pill> : r.cta ? <Pill color={OK} title="Story CTA publiée par ScaleFlow ces 24 h">✓ ScaleFlow</Pill> : s?.story ? <Pill color={GOLD} title="Une Story est en ligne, sans sticker lien">📷 sans lien</Pill> : s ? <Pill color={BAD}>✗ pas faite</Pill> : <span style={{ color: DIM }}>—</span>}</td>
+                    <td style={TD}>{s?.storyLink ? <Pill color={OK} title="Story avec sticker lien en ligne">🔗 en ligne</Pill> : r.cta ? <Pill color={OK} title="Story CTA publiée par ScaleFlow aujourd’hui">✓ ScaleFlow</Pill> : s?.story ? <Pill color={GOLD} title="Une Story est en ligne, sans sticker lien">📷 sans lien</Pill> : s ? <Pill color={BAD}>✗ pas faite</Pill> : <span style={{ color: DIM }}>—</span>}</td>
                     <td style={TD}>{v ? <a href={`https://www.instagram.com/reel/${v.code}/`} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}><Pill color="#F472B6">🚀 {fmt(v.views)}{hot.length > 1 ? ` (+${hot.length - 1})` : ''}</Pill></a> : <span style={{ color: DIM }}>—</span>}</td>
                     <td title={r.last ? new Date(r.last).toLocaleString() : undefined} style={{ ...TD, color: lastCol }}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{r.last && <Dot color={lastCol} />}{r.last ? ago(new Date(r.last).toISOString()).replace(/^il y a /, '') : s ? 'aucun' : '—'}</span></td>
                     <td style={{ ...TD, color: DIM, textAlign: 'right' }}>{s ? ago(s.at).replace(/^il y a /, '') : 'jamais'}</td>

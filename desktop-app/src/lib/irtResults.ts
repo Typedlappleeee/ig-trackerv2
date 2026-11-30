@@ -57,6 +57,15 @@ export interface AccountResults {
 }
 const emptyStat = (): ActionStat => ({ ok: 0, err: 0, lastOk: null, lastErr: null })
 
+/** Minuit (heure du navigateur) : les compteurs « du jour » des comptes repartent de zéro chaque jour. */
+export function startOfToday(now = Date.now()): number { const d = new Date(now); d.setHours(0, 0, 0, 0); return d.getTime() }
+/** 12 300 → « 12.3k », 137 000 → « 137k », 1 366 000 → « 1.4M » (jamais « 1366k »). */
+export function shortNum(n: number | null | undefined): string {
+  if (n == null) return '—'
+  if (n >= 999_500) return `${(n / 1e6).toFixed(n >= 99_950_000 ? 0 : 1).replace(/\.0$/, '')}M`
+  if (n >= 10_000) return `${(n / 1000).toFixed(n >= 99_950 ? 0 : 1)}k`
+  return n.toLocaleString('fr-FR')
+}
 /** Regroupe les entrées par compte (iPhone + compte), depuis `since` (ms). Pure. */
 export function aggregateResults(entries: IrtResultEntry[], since = 0): AccountResults[] {
   const map = new Map<string, AccountResults>()

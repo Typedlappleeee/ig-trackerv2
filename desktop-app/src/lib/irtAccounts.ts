@@ -213,7 +213,7 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
 /** 12 300 → « 12,3 k » */
 export function compactNum(n: number | null | undefined): string {
   if (n == null) return '—'
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace('.', ',').replace(',0', '')} M`
+  if (n >= 999_500) return `${(n / 1_000_000).toFixed(1).replace('.', ',').replace(',0', '')} M`
   if (n >= 10_000) return `${Math.round(n / 1000)} k`
   if (n >= 1000) return `${(n / 1000).toFixed(1).replace('.', ',').replace(',0', '')} k`
   return String(n)

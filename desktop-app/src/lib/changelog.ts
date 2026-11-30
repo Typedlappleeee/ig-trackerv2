@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30g',
+    date: '2026-11-30',
+    title: { fr: 'Comptes : compteurs du jour remis à zéro à minuit', en: 'Accounts: daily counters reset at midnight' },
+    items: {
+      fr: ['Sur les comptes, « 5 Reels · CTA ✓ » et l’étiquette ÉCHEC ne comptent plus que la journée en cours : tout repart de zéro à minuit (avant : les dernières 24 h).', 'Les grands nombres de vues s’écrivent en millions : « 1.4M » au lieu de « 1366k ».'],
+      en: ['On accounts, “5 Reels · CTA ✓” and the FAILED tag now only count the current day: everything resets at midnight (before: the last 24 h).', 'Large view counts are written in millions: “1.4M” instead of “1366k”.'],
+    },
+  },
+  {
     id: '2026-11-30f',
     date: '2026-11-30',
     title: { fr: 'Genjutsu : nouveau prompt WAN par défaut', en: 'Genjutsu: new default WAN prompt' },
