@@ -3441,11 +3441,15 @@ export async function enableTrialByVision(key: string, deviceId: string, hooks?:
   hooks?.log?.('🧪 Reel d’essai : interrupteur « Trial »…')
   const tap = (x: number, y: number) => sendAction(key, deviceId, { type: 'tap', x: Math.round(x), y: Math.round(y) })
   type Scr = NonNullable<Awaited<ReturnType<typeof readScreenWords>>>
-  // feuille d'info ouverte par l'interrupteur (« Close » / « Got it » / « OK ») : fermée, jamais « Share »
+  // feuille d'info ouverte par l'interrupteur : « Close » / « Got it » = toujours une feuille (la page de partage n'a pas
+  // ces mots) → fermée d'abord, même si son titre contient « trial » ; « OK » / « Done » seulement sans ligne « Trial ».
+  // Jamais « Share ».
   const closeInfo = async (scr: Scr): Promise<boolean> => {
-    const c = scr.words.find(o => /^(close|ok|done)[.!]?$/i.test(o.text) && o.cy > scr.H * 0.45)
-      ?? scr.words.find(o => /^got$/i.test(o.text) && o.cy > scr.H * 0.45 && scr.words.some(i => /^it[.!]?$/i.test(i.text) && Math.abs(i.cy - o.cy) < 14))
-    if (!c || trialRow(scr.words, scr.W, scr.H)) return false
+    const low = (o: { cy: number }) => o.cy > scr.H * 0.45
+    const strong = scr.words.find(o => /^close[.!]?$/i.test(o.text) && low(o))
+      ?? scr.words.find(o => /^got$/i.test(o.text) && low(o) && scr.words.some(i => /^it[.!]?$/i.test(i.text) && Math.abs(i.cy - o.cy) < 14))
+    const c = strong ?? (trialRow(scr.words, scr.W, scr.H) ? undefined : scr.words.find(o => /^(ok|done)[.!]?$/i.test(o.text) && low(o)))
+    if (!c) return false
     hooks?.log?.(`   fenêtre d’info du Reel d’essai → « ${c.text} »`)
     await tap(c.cx, c.cy); await sleep(1600)
     return true
@@ -3457,12 +3461,12 @@ export async function enableTrialByVision(key: string, deviceId: string, hooks?:
       if (hooks?.shouldStop?.()) return null
       const scr = await readScreenWords(key, deviceId)
       if (!scr) { await sleep(1000); continue }
+      if (closes < 3 && await closeInfo(scr)) { closes++; k--; continue }
       const row = trialRow(scr.words, scr.W, scr.H)
       if (row) return { scr, row }
       const pv = mediaPreviewDone(scr.words, scr.W, scr.H)
       if (pv && closes < 3) { closes++; await tap(pv.x, pv.y); await sleep(1500); k--; continue }
       if (await captionEditorShown(scr) && closes < 3) { closes++; await tapCaptionCheck(key, deviceId, scr.W, scr.H, scr.shot); await sleep(1600); k--; continue }
-      if (await closeInfo(scr) && closes < 3) { closes++; k--; continue }
       const down = k < 3
       await sendAction(key, deviceId, { type: 'swipe', x1: Math.round(scr.W / 2), y1: Math.round((down ? 0.74 : 0.42) * scr.H), x2: Math.round(scr.W / 2), y2: Math.round((down ? 0.42 : 0.74) * scr.H), duration_ms: 500 })
       await sleep(1200)
