@@ -5373,7 +5373,7 @@ export const EN: Dict = {
     ["Ouvrir le Reel sur Instagram", "Open the Reel on Instagram"],
     ["Afficher plus ({0} restants)", "Show more ({0} left)"],
     ["Paliers :", "Tiers:"],
-    ["· miniature pour les Reels les plus vus de chaque compte (≥ 1 000 vues) · clique un Reel pour l’ouvrir sur Instagram", "· thumbnail for each account’s most viewed Reels (≥ 1,000 views) · click a Reel to open it on Instagram"],
+    ["· miniature pour les winners et pour les Reels de moins de 72 h à plus de 1 000 vues · clique un Reel pour l’ouvrir sur Instagram", "· thumbnail for winners and for Reels under 72 h old above 1,000 views · click a Reel to open it on Instagram"],
     ["🏆 Reels", "🏆 Reels"],
     ["introuvable (suspendu, banni ou renommé)", "not found (suspended, banned or renamed)"],
     ["passé en privé", "switched to private"],

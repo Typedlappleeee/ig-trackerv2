@@ -145,7 +145,7 @@ export default function IrtReelsBoard({ accounts, igstats, busy, error, onRefres
         })}
       </div>
       {shown.length > more && <div style={{ textAlign: 'center', marginTop: 14 }}><button onClick={() => setMore(n => n + 120)} style={{ ...FIELD, cursor: 'pointer' }}>{`Afficher plus (${shown.length - more} restants)`}</button></div>}
-      <div style={{ marginTop: 12, fontSize: 12, color: DIM }}>Paliers : <span style={{ color: TIERS[2].color }}>10k+</span> · <span style={{ color: TIERS[1].color }}>50k+</span> · <span style={{ color: TIERS[0].color }}>🏆 100k+</span> · miniature pour les Reels les plus vus de chaque compte (≥ 1 000 vues) · clique un Reel pour l’ouvrir sur Instagram</div>
+      <div style={{ marginTop: 12, fontSize: 12, color: DIM }}>Paliers : <span style={{ color: TIERS[2].color }}>10k+</span> · <span style={{ color: TIERS[1].color }}>50k+</span> · <span style={{ color: TIERS[0].color }}>🏆 100k+</span> · miniature pour les winners et pour les Reels de moins de 72 h à plus de 1 000 vues · clique un Reel pour l’ouvrir sur Instagram</div>
     </div>
   )
 }
