@@ -199,6 +199,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Story CTA : chaque photo du dossier sert UNE fois (supprimée de la Banque après publication) + métadonnées uniques
   // Reels / carrousels : média supprimé de la Banque une fois publié (décoché par défaut)
   // publié = retiré de la Banque (corbeille, 7 j) — ACTIVÉ par défaut (demande de l'équipe, 25/11/2026)
+  // (état déclaré ICI, en haut, avec les autres : un useState placé après un « return » fait planter la page — React #310)
+  // iPhones en panne pendant un lancement sur ce PC (hors ligne, verrouillé) : alerte rouge qui reste affichée
+  const [phoneIssues, setPhoneIssues] = useState<{ name: string; why: string }[]>([])
+  const phoneDown = (name: string, why: string) => { setPhoneIssues(l => l.some(x => x.name === name) ? l : [...l, { name, why }]); toast(`🚨 ${name} : ${why}`, 'bad') }
   // Reel d'essai (« Trial ») : montré d'abord aux non-abonnés — compte professionnel requis, sinon rien n'est publié
   const [reelTrial, setReelTrial] = useState(() => { try { return localStorage.getItem('sf-irt-reel-trial') === '1' } catch { return false } })
   const [reelOnce, setReelOnce] = useState(() => { try { return localStorage.getItem('sf-irt-reel-once2') !== '0' } catch { return true } })
@@ -1855,9 +1859,6 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   )
 
   // Progression : une ligne par iPhone/container (statut + dernière étape), journal détaillé repliable.
-  // iPhones en panne pendant un lancement sur ce PC (hors ligne, verrouillé) : alerte rouge qui reste affichée
-  const [phoneIssues, setPhoneIssues] = useState<{ name: string; why: string }[]>([])
-  const phoneDown = (name: string, why: string) => { setPhoneIssues(l => l.some(x => x.name === name) ? l : [...l, { name, why }]); toast(`🚨 ${name} : ${why}`, 'bad') }
   const LogPanel = () => {
     if (!logs.length && !running) return runHistory.length ? (
       <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
