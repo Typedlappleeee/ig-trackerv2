@@ -28,6 +28,7 @@ export const POLISH_CSS = `
 .sf-pol .pol-tile { transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease; }
 .sf-pol .pol-tile:hover { transform: translateY(-2px); border-color: rgba(233,196,106,.4) !important; box-shadow: 0 16px 34px -20px rgba(233,196,106,.35) !important; filter: none; }
 .sf-pol details > summary::-webkit-details-marker { display: none; }
+.sf-pol details.pol-opts[open] > summary { border-color: rgba(233,196,106,.35) !important; }
 @keyframes polPulse { 0%, 100% { opacity: 1 } 50% { opacity: .45 } }
 .sf-pol .pol-live { animation: polPulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sf-pol *, .sf-pol .pol-live { transition: none !important; animation: none !important; } }

@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-11-30c',
+    date: '2026-11-30',
+    title: { fr: 'iRemoTech : écrans de lancement simplifiés', en: 'iRemoTech: simpler launch screens' },
+    items: {
+      fr: ['Étape « Lancer » : un seul choix « Quand et où ? » — Maintenant sur ce PC, Maintenant sur le serveur, Plus tard, ou Tous les jours. Seul le réglage du choix retenu s’affiche (date, ou jours et heures).', 'Options (iPhones en même temps, nouvelle IP, média unique) repliées sur une ligne qui résume ce qui est actif ; clique « modifier » pour les changer.', 'Choix des iPhones : les filtres (âge, groupe, marché) sont rangés derrière un bouton « Filtres », la légende a disparu, et chaque compte n’affiche plus que NEW, ce qu’il a publié aujourd’hui (« 2 Reels · CTA ✓ »), ÉCHEC et les Reels viraux.', 'Sous le bouton Lancer, seules les sessions serveur en cours, en attente ou finies depuis moins de 30 min restent affichées.'],
+      en: ['“Launch” step: a single “When and where?” choice — Now on this PC, Now on the server, Later, or Every day. Only the setting of the chosen option shows (date, or days and times).', 'Options (iPhones at the same time, new IP, single-use media) folded into one line summarising what is active; click “edit” to change them.', 'iPhone picker: filters (age, group, market) are behind a “Filters” button, the legend is gone, and each account only shows NEW, what it posted today (“2 Reels · CTA ✓”), FAILED and viral Reels.', 'Under the Launch button, only server sessions that are running, waiting or finished less than 30 min ago stay visible.'],
+    },
+  },
+  {
     id: '2026-11-30b',
     date: '2026-11-30',
     title: { fr: 'Routines : des lancements qui se répètent tout seuls', en: 'Routines: launches that repeat by themselves' },

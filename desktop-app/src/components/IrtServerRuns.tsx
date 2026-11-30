@@ -45,6 +45,8 @@ function Gauge({ label, pct }: { label: string; pct: number | null }) {
   )
 }
 
+/** Session encore utile sous un bouton « Lancer » : en cours / en attente / programmée, ou finie depuis moins de 30 min. */
+const fresh = (r: ServerRun) => r.status === 'running' || r.status === 'queued' || r.status === 'scheduled' || (!!r.finished_at && Date.now() - Date.parse(r.finished_at) < 30 * 60_000)
 type Filter = 'all' | 'live' | 'scheduled' | 'done' | 'bad'
 const FILTERS: { k: Filter; l: string }[] = [{ k: 'all', l: 'Toutes' }, { k: 'live', l: 'En cours' }, { k: 'scheduled', l: 'Programmées' }, { k: 'done', l: 'Terminées' }, { k: 'bad', l: 'Interrompues' }]
 const inFilter = (r: ServerRun, f: Filter) => f === 'all' ? true : f === 'live' ? r.status === 'running' || r.status === 'queued' : f === 'scheduled' ? r.status === 'scheduled' : f === 'done' ? r.status === 'done' : r.status === 'failed' || r.status === 'cancelled'
@@ -108,12 +110,11 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
   if (runs === undefined) return full ? <div style={{ padding: 22, color: MUTED, fontSize: 13 }}>Chargement…</div> : null
   if (runs === null) return full ? <div style={{ padding: 22, borderRadius: 14, border: `1px dashed rgba(255,255,255,0.12)`, color: MUTED, fontSize: 13 }}>Les tables du serveur ne sont pas encore créées dans Supabase (SQL 20261125_irt_server.sql).</div> : null
   if (!full) {
-    const recent = runs.filter(r => r.status === 'running' || r.status === 'queued' || r.status === 'scheduled' || Date.now() - Date.parse(r.created_at) < 864e5)
-    if (!recent.length) return null
+    if (!runs.some(fresh)) return null
   }
 
   const act = async (id: string, fn: () => Promise<void>) => { setBusy(id); try { await fn() } finally { setBusy(null); setTickN(n => n + 1) } }
-  const shown = full ? runs.filter(r => inFilter(r, filter)) : runs.filter(r => r.status === 'running' || r.status === 'queued' || r.status === 'scheduled' || Date.now() - Date.parse(r.created_at) < 864e5)
+  const shown = full ? runs.filter(r => inFilter(r, filter)) : runs.filter(fresh)
   const active = runs.filter(r => r.status === 'running' || r.status === 'queued').length
   const st24 = runStats(runs, Date.now() - 864e5)
   const online = (workers ?? []).filter(w => w.online)

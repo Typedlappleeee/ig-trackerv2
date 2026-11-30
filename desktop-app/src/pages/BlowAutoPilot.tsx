@@ -336,38 +336,53 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   }).filter(p => p.containers === null || p.containers.length)
   const sendToServer = async (plan: ServerPlan, push: (m: string) => void) => {
     const title = planTitle(plan)
-    const r = await enqueueServerRun({ orgId: currentOrg?.id ?? null, userId: user.id }, plan, title, myName, serverAtDate)
-    push(!r.ok ? `⚠ Envoi au serveur impossible : ${r.error}` : serverAtDate ? `⏰ Session programmée pour le ${serverAtDate.toLocaleString()} : ${title}. Le serveur la lancera tout seul, tu peux fermer ScaleFlow.` : `☁ Session envoyée au serveur : ${title}. Tu peux fermer ScaleFlow et éteindre ce PC — le journal s’affiche ci-dessous.`)
+    const at = laterOn ? serverAtDate : null
+    const r = await enqueueServerRun({ orgId: currentOrg?.id ?? null, userId: user.id }, plan, title, myName, at)
+    push(!r.ok ? `⚠ Envoi au serveur impossible : ${r.error}` : at ? `⏰ Session programmée pour le ${at.toLocaleString()} : ${title}. Le serveur la lancera tout seul, tu peux fermer ScaleFlow.` : `☁ Session envoyée au serveur : ${title}. Tu peux fermer ScaleFlow et éteindre ce PC — le journal s’affiche ci-dessous.`)
     if (r.ok) setServerAt('')
     if (r.ok && !serverN) push('⚠ Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.')
     setSrvRefresh(n => n + 1)
   }
+  // « Quand et où ? » : UN choix parmi quatre (au lieu d'un interrupteur + des options empilées) ; seul le réglage du
+  // choix retenu s'affiche dessous
+  const [laterOn, setLaterOn] = useState(false)
+  const launchMode: 'pc' | 'now' | 'later' | 'repeat' = !serverMode ? 'pc' : repeatOn ? 'repeat' : laterOn ? 'later' : 'now'
+  const setLaunchMode = (m: typeof launchMode) => { setServerMode(m !== 'pc'); setRepeatOn(m === 'repeat'); setLaterOn(m === 'later') }
   const serverToggle = SERVER_MODE_VISIBLE && serverN !== null
-    ? <div style={{ marginBottom: 10 }}>
-        <Toggle on={serverMode} onClick={() => setServerMode(!serverMode)} label="☁ Sur le serveur (PC éteint)" sub={serverN ? `${serverN} serveur${serverN > 1 ? 's' : ''} en ligne : la session tourne sur le serveur, tu peux fermer ScaleFlow et éteindre ce PC.` : 'Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.'} />
-        {serverMode && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8, padding: '10px 13px', borderRadius: 10, border: `1px solid ${serverAtDate ? 'rgba(196,181,253,0.4)' : EDGE}`, background: serverAtDate ? 'rgba(196,181,253,0.06)' : 'rgba(255,255,255,0.015)' }}>
-            <span style={{ fontSize: 13, fontWeight: 500, color: INK }}>⏰ Programmer</span>
+    ? <div style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 12, fontWeight: 600, color: MUTED, margin: '0 0 7px' }}>Quand et où ?</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 8 }}>
+          {([['pc', '💻', 'Maintenant, sur ce PC', 'ScaleFlow doit rester ouvert'], ['now', '☁', 'Maintenant, sur le serveur', 'Tu peux fermer ScaleFlow'], ['later', '⏰', 'Plus tard', 'À la date et l’heure de ton choix'], ['repeat', '🔁', 'Tous les jours', 'Une routine qui se répète toute seule']] as [typeof launchMode, string, string, string][]).map(([k, icon, title, sub]) => {
+            const on = launchMode === k
+            return (
+              <div key={k} role="button" className="pol-row" onClick={() => setLaunchMode(k)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 11, cursor: 'pointer', border: `1px solid ${on ? 'rgba(233,196,106,0.55)' : EDGE}`, background: on ? 'rgba(233,196,106,0.08)' : 'rgba(255,255,255,0.015)' }}>
+                <span aria-hidden="true" style={{ flex: 'none', width: 16, height: 16, borderRadius: 99, border: `2px solid ${on ? GOLD : 'rgba(255,255,255,0.25)'}`, display: 'grid', placeItems: 'center' }}>{on && <span style={{ width: 7, height: 7, borderRadius: 99, background: GOLD }} />}</span>
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: on ? INK : '#D4D4D8' }}>{icon} {title}</span>
+                  <span style={{ display: 'block', fontSize: 11.5, color: MUTED, marginTop: 1 }}>{sub}</span>
+                </span>
+              </div>
+            )
+          })}
+        </div>
+        {launchMode !== 'pc' && !serverN && <div style={{ marginTop: 8, fontSize: 12, color: '#FCD34D' }}>Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.</div>}
+        {launchMode === 'later' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8, padding: '10px 13px', borderRadius: 10, border: `1px solid ${serverAtDate ? 'rgba(196,181,253,0.4)' : EDGE}`, background: 'rgba(255,255,255,0.015)' }}>
+            <span style={{ fontSize: 13, fontWeight: 500, color: INK }}>Le</span>
             <input type="datetime-local" value={serverAt} onChange={e => setServerAt(e.target.value)} style={{ ...inp, colorScheme: 'dark' }} />
-            {serverAt && <button type="button" style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => setServerAt('')}>Tout de suite</button>}
-            <span style={{ fontSize: 12, color: serverAt && !serverAtDate ? '#F87171' : MUTED }}>{serverAtDate ? `Le serveur lancera la session le ${serverAtDate.toLocaleString()}.` : serverAt ? 'Cette date est déjà passée : la session partira tout de suite.' : 'Laisse vide pour lancer tout de suite.'}</span>
+            <span style={{ fontSize: 12, color: serverAt && !serverAtDate ? '#F87171' : MUTED }}>{serverAtDate ? `Le serveur lancera la session le ${serverAtDate.toLocaleString()}.` : serverAt ? 'Cette date est déjà passée : la session partira tout de suite.' : 'Choisis la date et l’heure du lancement.'}</span>
           </div>
         )}
-        {serverMode && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8, padding: '10px 13px', borderRadius: 10, border: `1px solid ${repeatOn ? 'rgba(233,196,106,0.4)' : EDGE}`, background: repeatOn ? 'rgba(233,196,106,0.05)' : 'rgba(255,255,255,0.015)' }}>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, fontWeight: 500, color: INK }}>
-              <input type="checkbox" checked={repeatOn} onChange={e => setRepeatOn(e.target.checked)} />🔁 Répéter
-            </label>
-            {repeatOn ? (<>
-              <span style={{ display: 'inline-flex', gap: 3 }}>
-                {([[1, 'L'], [2, 'M'], [3, 'M'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']] as [number, string][]).map(([d, l]) => { const on = !repeatDays.length || repeatDays.includes(d)
-                  return <button key={d} type="button" title="Jours du passage (tous = tous les jours)" onClick={() => setRepeatDays(cur => { const base = cur.length ? cur : [0, 1, 2, 3, 4, 5, 6]; const n = base.includes(d) ? base.filter(x => x !== d) : [...base, d]; return n.length === 7 || !n.length ? [] : n })}
-                    style={{ width: 26, height: 26, borderRadius: 7, cursor: 'pointer', fontSize: 11.5, fontWeight: 700, border: `1px solid ${on ? 'rgba(233,196,106,0.5)' : FIELD_EDGE}`, background: on ? 'rgba(233,196,106,0.16)' : FIELD_BG, color: on ? GOLD : MUTED }}>{l}</button> })}
-              </span>
-              <span style={{ fontSize: 12.5, color: MUTED }}>à</span>
-              <input value={repeatTimes} onChange={e => setRepeatTimes(e.target.value)} placeholder="14:00, 19:30" style={{ ...inp, width: 150 }} />
-              <span style={{ fontSize: 12, color: repeatClean.length ? MUTED : '#F87171' }}>{repeatClean.length ? `${describeRhythm({ times: repeatClean, days: repeatDays })} · vidéos jamais publiées du dossier à chaque passage.` : 'Écris au moins une heure, ex. 14:00 (plusieurs : 14:00, 19:30).'}</span>
-            </>) : <span style={{ fontSize: 12, color: MUTED }}>Ex. tous les jours à 14:00 : le serveur relance ce lancement tout seul (Reels depuis un dossier, Story CTA, warm-up).</span>}
+        {launchMode === 'repeat' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8, padding: '10px 13px', borderRadius: 10, border: '1px solid rgba(233,196,106,0.35)', background: 'rgba(233,196,106,0.04)' }}>
+            <span style={{ display: 'inline-flex', gap: 3 }}>
+              {([[1, 'L'], [2, 'M'], [3, 'M'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']] as [number, string][]).map(([d, l]) => { const on = !repeatDays.length || repeatDays.includes(d)
+                return <button key={d} type="button" title="Jours du passage (tous = tous les jours)" onClick={() => setRepeatDays(cur => { const base = cur.length ? cur : [0, 1, 2, 3, 4, 5, 6]; const n = base.includes(d) ? base.filter(x => x !== d) : [...base, d]; return n.length === 7 || !n.length ? [] : n })}
+                  style={{ width: 26, height: 26, borderRadius: 7, cursor: 'pointer', fontSize: 11.5, fontWeight: 700, border: `1px solid ${on ? 'rgba(233,196,106,0.5)' : FIELD_EDGE}`, background: on ? 'rgba(233,196,106,0.16)' : FIELD_BG, color: on ? GOLD : MUTED }}>{l}</button> })}
+            </span>
+            <span style={{ fontSize: 12.5, color: MUTED }}>à</span>
+            <input value={repeatTimes} onChange={e => setRepeatTimes(e.target.value)} placeholder="14:00, 19:30" style={{ ...inp, width: 150 }} />
+            <span style={{ fontSize: 12, color: repeatClean.length ? MUTED : '#F87171' }}>{repeatClean.length ? `${describeRhythm({ times: repeatClean, days: repeatDays })} · vidéos jamais publiées du dossier à chaque passage.` : 'Écris au moins une heure, ex. 14:00 (plusieurs : 14:00, 19:30).'}</span>
           </div>
         )}
       </div>
@@ -475,6 +490,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     return () => clearTimeout(t)
   }, [capMode, conns.groq, claudeOn])
   const [showEmptyPhones, setShowEmptyPhones] = useState(false)
+  const [showFilters, setShowFilters] = useState(() => { try { return localStorage.getItem('sf-irt-show-filters') === '1' } catch { return false } })
   const [importText, setImportText] = useState('')
   const [showLog, setShowLog] = useState(false)   // journal détaillé déplié
   const [keyOpen, setKeyOpen] = useState(false)   // formulaire de la clé iRemoTech
@@ -1620,8 +1636,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const phonePicker = (opts?: { manage?: boolean; jbOnly?: boolean }) => (
     <Step n={opts?.manage ? 0 : 1} title={opts?.manage ? 'iPhones et comptes' : 'Où ?'} sub={opts?.manage ? 'Une carte par iPhone : son groupe, son marché, ses comptes. « Détecter » relit les comptes directement sur l’iPhone.' : totalJobs ? `${sel.size} iPhone${sel.size > 1 ? 's' : ''} · ${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))} sélectionné(s)` : 'Choisis les iPhones et leurs comptes / containers'}
       right={<span style={{ display: 'flex', gap: 6 }}>
-        <button style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => setKeyOpen(o => !o)}>⚙ Clé iRemoTech</button>
-        <button style={{ ...btn, height: 28, fontSize: 12 }} disabled={loading} title={`Clé iRemoTech utilisée : …${(irt.key ?? '').slice(-4)}`} onClick={() => load(false)}>{loading ? 'Actualisation…' : `↻ Actualiser (${devices.length})`}</button>
+        <button style={{ ...btn, height: 28, fontSize: 12 }} disabled={loading} title={`Clé iRemoTech utilisée : …${(irt.key ?? '').slice(-4)}`} onClick={() => load(false)}>{loading ? '…' : '↻'}</button>
         <button style={{ ...btn, height: 28, fontSize: 12 }} disabled={!devices.length} onClick={() => { const on = devices.filter(isDeviceOn).map(d => d.public_id); setSel(new Set(on)); setSelConts(sc => { const n = { ...sc }; for (const id of on) n[id] = new Set(conts[id] ?? []); return n }) }}>Tous les iPhones en ligne</button>
         {sel.size > 0 && <button style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => { setSel(new Set()); setSelConts({}) }}>Effacer</button>}
       </span>}>
@@ -1633,7 +1648,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           <span style={{ color: MUTED, textDecoration: 'underline dotted' }}>ⓘ un iPhone manque ?</span>
         </summary>
         <div style={{ marginTop: 6, padding: '9px 12px', borderRadius: 10, background: 'rgba(255,255,255,0.025)', border: `1px solid ${EDGE}`, lineHeight: 1.5 }}>
-          La liste est actualisée toutes les 15 s. Si un iPhone manque, vérifie qu’il est rattaché à cette clé dans le tableau de bord iRemoTech (API Access), ou mets une clé plus récente avec « ⚙ Clé iRemoTech ».
+          La liste est actualisée toutes les 15 s. Si un iPhone manque, vérifie qu’il est rattaché à cette clé dans le tableau de bord iRemoTech (API Access), ou mets une clé plus récente.
+          <div style={{ marginTop: 8 }}><button style={{ ...btn, height: 28, fontSize: 12 }} onClick={() => setKeyOpen(o => !o)}>⚙ Changer la clé iRemoTech</button></div>
         </div>
       </details>
       {syncOff && devices.length > 0 && (
@@ -1658,9 +1674,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         return (<>
           <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
             <input value={pickQ} onChange={e => setPickQ(e.target.value)} placeholder="Rechercher un iPhone ou un compte…" style={{ ...inp, flex: '1 1 220px', minWidth: 0 }} />
+            {!opts?.manage && <button style={{ ...btn, height: 32, fontSize: 12, ...(showFilters || grpFilter || mktFilter ? { color: GOLD, borderColor: 'rgba(233,196,106,0.45)', background: 'rgba(233,196,106,0.1)' } : {}) }} onClick={() => setShowFilters(v => { try { localStorage.setItem('sf-irt-show-filters', v ? '0' : '1') } catch { /* noop */ } return !v })}>{`Filtres${grpFilter || mktFilter ? ' (actifs)' : ''} ${showFilters ? '▴' : '▾'}`}</button>}
             {!opts?.manage && emptyN > 0 && <button style={{ ...btn, height: 32, fontSize: 12 }} onClick={() => setShowEmptyPhones(v => !v)}>{showEmptyPhones ? 'Masquer' : 'Afficher'} les iPhones pas encore détectés ({emptyN})</button>}
           </div>
-          {!opts?.manage && (() => {
+          {!opts?.manage && showFilters && (() => {
             // Âge des comptes : combien ont été ajoutés il y a < 1 j / < 3 j / < 7 j ; un clic coche exactement ceux-là
             // (« + de 7 j » = comptes plus anciens, les plus sûrs pour poster)
             const accs = filled.flatMap(d => (conts[d.public_id] ?? []).map(c => ({ id: d.public_id, c, t: ageOf(d.public_id, c) })))
@@ -1694,6 +1711,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
               </div>
             )
           })()}
+          {(opts?.manage || showFilters || !!grpFilter || !!mktFilter) && (
           <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ fontSize: 12, color: DIM, marginRight: 2 }}>Groupe</span>
             <button style={chip(!grpFilter)} onClick={() => setGrpFilter('')}>Tous</button>
@@ -1719,16 +1737,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             )}
             {!opts?.manage && (grpFilter || mktFilter) && list.length > 0 && <button style={{ ...btn, height: 28, fontSize: 12, marginLeft: 'auto' }} onClick={() => pickAll(list.filter(isDeviceOn).map(d => d.public_id))}>Cocher ces iPhones ({list.filter(isDeviceOn).length})</button>}
           </div>
+          )}
           {opts?.manage && <div style={{ fontSize: 12, color: DIM, marginBottom: 12 }}>Groupe et marché de chaque iPhone : partagés avec toute l’équipe. Le marché de l’iPhone sert aux descriptions, à la localisation et aux bios de ses comptes (sauf marché propre à un compte).</div>}
           {!list.length && <div style={{ fontSize: 13, color: MUTED, padding: '6px 2px' }}>{base.length ? 'Aucun iPhone ne correspond. Détecte les comptes / containers dans « Téléphones » ou « Comptes Instagram ».' : 'Aucun iPhone.'}</div>}
-      {!opts?.manage && list.some(d => (conts[d.public_id] ?? []).some(c => c.startsWith('@'))) && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', margin: '0 0 10px', fontSize: 11.5, color: DIM }}>
-          <span>Étiquettes :</span>
-          {([['NEW', '#93C5FD', 'moins de 3 jours'], ['SETUP', '#86EFAC', 'profil fait'], ['CTA', '#4ADE80', 'Story CTA du jour'], ['REEL ×2', '#4ADE80', 'Reels publiés (24 h)'], ['WARM', '#FDBA74', 'warm-up fait'], ['ÉCHEC', '#F87171', 'raté récemment']] as [string, string, string][]).map(([t, c, l]) => (
-            <span key={t} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span data-no-tr style={{ ...TAG, color: c, background: `${c}1F` }}>{t}</span>{l}</span>
-          ))}
-        </div>
-      )}
       <div style={opts?.manage ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 460px), 1fr))', gap: 12, alignItems: 'start' } : { display: 'flex', flexDirection: 'column', borderRadius: 10, border: list.length ? `1px solid ${EDGE}` : 'none', overflow: 'hidden' }}>
         {(() => { contOrder.current = list.flatMap(d => (conts[d.public_id] ?? []).map(c => [d.public_id, c] as [string, string])); return null })()}
         {list.map(d => {
@@ -1800,17 +1811,17 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                             const { all, day } = resOf(id, c)
                             const story = Math.max(day?.by.story.lastOk ?? 0, (team.lastStory[`${id}::${c}`] ?? 0) > Date.now() - 864e5 ? team.lastStory[`${id}::${c}`] : 0)
                             const b: [string, string, string][] = []
-                            if (all?.by.setup.lastOk) b.push(['SETUP', `Setup fait le ${new Date(all.by.setup.lastOk).toLocaleString()}`, '#86EFAC'])
-                            if (story) b.push(['CTA', `Story CTA publiée ces dernières 24 h (${new Date(story).toLocaleTimeString()})`, '#4ADE80'])
-                            if (day?.by.reel.ok) b.push([`REEL ×${day.by.reel.ok}`, `${day.by.reel.ok} Reel(s) publié(s) ces dernières 24 h`, '#4ADE80'])
-                            if (day?.by.carousel.ok) b.push([`CARR. ×${day.by.carousel.ok}`, `${day.by.carousel.ok} carrousel(s) publié(s) ces dernières 24 h`, '#4ADE80'])
-                            if (day?.by.warmup.ok) b.push(['WARM', `Warm-up fait ces dernières 24 h (${day.by.warmup.ok})`, '#FDBA74'])
+                            const today: string[] = []
+                            if (story) today.push('CTA ✓')
+                            if (day?.by.reel.ok) today.unshift(`${day.by.reel.ok} Reel${day.by.reel.ok > 1 ? 's' : ''}`)
+                            if (day?.by.carousel.ok) today.push(`${day.by.carousel.ok} carr.`)
+                            void all
                             const ig = c.startsWith('@') ? igstats[c.slice(1).toLowerCase()] : undefined
                             if (ig?.viral48?.length) b.push([`🚀 ${Math.round(ig.viral48[0].views / 1000)}k`, `Reel à ${ig.viral48[0].views.toLocaleString('fr-FR')} vues publié ces 48 h`, '#F472B6'])
                             // échec récent = raté ces 24 h et pas réussi depuis
                             const errs = day ? (['reel', 'story', 'carousel', 'setup', 'warmup'] as const).filter(k => day.by[k].err > 0 && (day.by[k].lastErr ?? 0) > (day.by[k].lastOk ?? 0)).length : 0
                             if (errs) b.push(['ÉCHEC', 'Échec ces dernières 24 h (détail dans Résultats)', '#F87171'])
-                            return b.map(([t, title, col]) => <span key={t} title={title} style={{ ...TAG, color: col, background: `${col}1F` }}>{t}</span>)
+                            return <>{today.length > 0 && <span title="Publié par ScaleFlow ces dernières 24 h" style={{ fontSize: 10.5, fontWeight: 600, color: '#86EFAC' }}>{today.join(' · ')}</span>}{b.map(([t, title, col]) => <span key={t} title={title} style={{ ...TAG, color: col, background: `${col}1F` }}>{t}</span>)}</>
                           })()}
                           {(() => { const cs = contStates[id]?.[c]; if (!cs || c.startsWith('@')) return null
                             return <span title={`Vérifié à l’écran le ${new Date(cs.at).toLocaleString()}`} style={{ fontSize: 11, fontWeight: 500, color: cs.state === 'account' ? '#86EFAC' : cs.state === 'empty' ? DIM : cs.state === 'blocked' ? '#F87171' : DIM }}>
@@ -2107,7 +2118,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       </>)}
 
       {/* ─────────────── ONGLET POSTING ─────────────── */}
-      {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setServerMode(true); setRepeatOn(true); setStorySub(false); goTab('posting') }} />}
+      {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setLaunchMode('repeat'); setStorySub(false); goTab('posting') }} />}
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={loading && !devices.length}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const cf = connOf(d.public_id, c); const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d' } }))}
@@ -2781,16 +2792,26 @@ function OptionsCard({ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, paral
   forceAirplane?: boolean
   storyAirplane?: boolean
 }) {
+  const sum = [parallel ? 'iPhones en même temps' : 'un iPhone à la fois', storyAirplane || forceAirplane || airplaneOn ? 'nouvelle IP entre chaque compte' : 'sans changement d’IP', ...(!accountMode && uniqueUse ? ['chaque média une seule fois'] : [])]
   return (
+    <details className="pol-opts">
+      <summary style={{ cursor: 'pointer', listStyle: 'none', display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', borderRadius: 10, border: `1px solid ${EDGE}`, background: 'rgba(255,255,255,0.015)', fontSize: 12.5, color: MUTED }}>
+        <span style={{ fontWeight: 600, color: INK }}>⚙ Options</span>
+        <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{sum.join(' · ')}</span>
+        <span style={{ color: DIM }}>modifier ▾</span>
+      </summary>
+      <div style={{ marginTop: 8 }}>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 8 }}>
-      <Toggle on={parallel} onClick={() => setParallel(v => !v)} label="iPhones en même temps" sub="Beaucoup plus rapide avec plusieurs iPhones" />
-      {storyAirplane
-        ? <Toggle on onClick={() => {}} label="Nouvelle IP avant chaque compte" sub="Mode avion toujours activé pour les Stories CTA" />
-        : forceAirplane
-        ? <Toggle on onClick={() => {}} label="Nouvelle IP avant chaque container" sub="Mode avion toujours activé pour la création" />
-        : <Toggle on={airplaneOn} onClick={() => setAirplaneOn(v => !v)} label="Nouvelle IP entre chaque compte" sub="Mode avion entre deux containers" />}
-      {!accountMode && <Toggle on={uniqueUse} onClick={() => setUniqueUse(v => !v)} label="Chaque média une seule fois" sub="Pas de doublon tant qu’il en reste" />}
-    </div>
+        <Toggle on={parallel} onClick={() => setParallel(v => !v)} label="iPhones en même temps" sub="Beaucoup plus rapide avec plusieurs iPhones" />
+        {storyAirplane
+          ? <Toggle on onClick={() => {}} label="Nouvelle IP avant chaque compte" sub="Mode avion toujours activé pour les Stories CTA" />
+          : forceAirplane
+          ? <Toggle on onClick={() => {}} label="Nouvelle IP avant chaque container" sub="Mode avion toujours activé pour la création" />
+          : <Toggle on={airplaneOn} onClick={() => setAirplaneOn(v => !v)} label="Nouvelle IP entre chaque compte" sub="Mode avion entre deux containers" />}
+        {!accountMode && <Toggle on={uniqueUse} onClick={() => setUniqueUse(v => !v)} label="Chaque média une seule fois" sub="Pas de doublon tant qu’il en reste" />}
+      </div>
+        </div>
+    </details>
   )
 }
 
