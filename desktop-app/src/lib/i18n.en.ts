@@ -4635,6 +4635,10 @@ export const EN: Dict = {
     "Une nouvelle session refait tout ce qui n’a pas été fait. Les posts réussis ne sont jamais refaits. Le post qui était en cours sur chaque iPhone au moment de la coupure n’est pas relancé : il est peut-être parti, vérifie ces comptes.": "A new session redoes everything that wasn't done. Successful posts are never redone. The post that was in progress on each iPhone when it stopped is not rerun: it may have gone out, check those accounts.",
     "il ne reste que des tâches à vérifier à la main": "only tasks to check by hand are left",
     "tout a déjà été fait": "everything has already been done",
+    "↻ reprise lancée": "↻ resume started",
+    "Supprimer cette session de la liste": "Delete this session from the list",
+    "Supprimer cette session ?": "Delete this session?",
+    "Elle disparaît de la liste. Les posts déjà publiés ne sont pas touchés.": "It disappears from the list. Posts already published are not affected.",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

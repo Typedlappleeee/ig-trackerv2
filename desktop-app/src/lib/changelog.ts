@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01j',
+    date: '2026-12-01',
+    title: { fr: 'Serveur : supprimer une session de la liste', en: 'Server: delete a session from the list' },
+    items: {
+      fr: [
+        'Page Serveur : bouton ✕ sur chaque session finie (terminée, interrompue ou arrêtée) pour la retirer de la liste. Les posts déjà publiés ne sont pas touchés.',
+        'Une session déjà reprise affiche « ↻ reprise lancée » et n’a plus de bouton « Reprendre » : impossible de la reprendre deux fois.',
+      ],
+      en: [
+        'Server page: a ✕ button on each finished session (done, interrupted or stopped) removes it from the list. Posts already published are not affected.',
+        'A session already resumed shows “↻ resume started” and no longer has a “Resume” button: it can’t be resumed twice.',
+      ],
+    },
+  },
+  {
     id: '2026-12-01i',
     date: '2026-12-01',
     title: { fr: 'Serveur : reprendre une session interrompue', en: 'Server: resume an interrupted session' },

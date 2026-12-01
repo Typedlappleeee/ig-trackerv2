@@ -5,7 +5,7 @@
 // Visible par toute l'agence. Les résultats par compte vont aussi dans la page Résultats.
 import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, relaunchFailed, resumeInterrupted, listWorkers, phoneProgress, failedJobs, runStats,
+  listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, relaunchFailed, resumeInterrupted, deleteServerRun, listWorkers, phoneProgress, failedJobs, runStats,
   listRoutines, setRoutineEnabled, setRoutineOpt, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
@@ -131,7 +131,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
     const { retry, check } = failedJobs(p.results)
     const finished = r.status === 'done' || r.status === 'failed' || r.status === 'cancelled'
     // interrompue (serveur redémarré) ou arrêtée avant la fin : « Reprendre » relance tout ce qui n'a pas été fait
-    const resumable = (r.status === 'failed' || r.status === 'cancelled') && total > 0 && done < total
+    const resumable = (r.status === 'failed' || r.status === 'cancelled') && total > 0 && done < total && !p.resumedAt
     const late = r.status === 'scheduled' && p.runAt && Date.parse(p.runAt) < Date.now() - 120_000
     const when = r.status === 'scheduled' && p.runAt ? `${clock(p.runAt)} · ${inTime(p.runAt)}`
       : r.started_at ? (r.finished_at ? `${clock(r.started_at)} · ${dur(Date.parse(r.finished_at) - Date.parse(r.started_at))}` : `depuis ${dur(Date.now() - Date.parse(r.started_at))}`) : ago(r.created_at)
@@ -156,10 +156,13 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
                 const chk = out.check?.length ? ` · à vérifier (post en cours à la coupure) : ${out.check.slice(0, 6).map(c => `${c.container} (${c.phone})`).join(', ')}${out.check.length > 6 ? '…' : ''}` : ''
                 toast(out.ok ? `Reprise lancée : ${out.n} tâche(s)${chk}` : `Reprise impossible : ${out.error}${chk}`, out.ok ? 'ok' : 'bad')
               }) }) }}>{`↻ Reprendre (${total - done} restante(s))`}</button>}
-            {finished && !resumable && retry.length > 0 && <button type="button" style={{ ...btn, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} disabled={busy === r.id}
+            {p.resumedAt && <span style={{ fontSize: 11.5, fontWeight: 600, color: DIM }}>↻ reprise lancée</span>}
+            {finished && !resumable && !p.resumedAt && retry.length > 0 && <button type="button" style={{ ...btn, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} disabled={busy === r.id}
               title="Nouvelle session avec seulement les tâches ratées. Celles dont le bouton de publication a été touché ne sont jamais relancées (le post est peut-être parti)."
               onClick={e => { e.stopPropagation(); void act(r.id, async () => { const out = await relaunchFailed(scope, r, byName); toast(out.ok ? `${out.n} tâche(s) relancée(s) sur le serveur` : `Relance impossible : ${out.error}`, out.ok ? 'ok' : 'bad') }) }}>{`↻ Relancer les ${retry.length} raté(s)`}</button>}
             {(live || r.status === 'scheduled') && !r.cancel_requested && <button type="button" style={{ ...btn, color: BAD }} onClick={e => { e.stopPropagation(); void confirmDialog(r.status === 'running' ? { title: 'Arrêter cette session ?', text: 'Le post en cours se termine, puis le serveur s’arrête.', confirmLabel: 'Arrêter', danger: true } : { title: 'Annuler cette session ?', text: 'Elle n’a pas encore commencé : rien ne sera lancé.', confirmLabel: 'Annuler la session', danger: true }).then(y => { if (y) void act(r.id, () => cancelServerRun(r)) }) }}>{r.status === 'running' ? '■ Arrêter' : '✕ Annuler'}</button>}
+            {finished && <button type="button" title="Supprimer cette session de la liste" aria-label="Supprimer cette session de la liste" style={{ ...btn, color: DIM, padding: '0 9px' }} disabled={busy === r.id}
+              onClick={e => { e.stopPropagation(); void confirmDialog({ title: 'Supprimer cette session ?', text: 'Elle disparaît de la liste. Les posts déjà publiés ne sont pas touchés.', confirmLabel: 'Supprimer', danger: true }).then(y => { if (y) void act(r.id, () => deleteServerRun(r)) }) }}>✕</button>}
             <span style={{ fontSize: 12, color: DIM }}>{isOpen ? '▴' : '▾'}</span>
           </span>
           {total > 0 && r.status !== 'scheduled' && (

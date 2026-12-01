@@ -23,7 +23,7 @@ export function phoneAlerts(results: RunResult[] | undefined): { phone: string; 
 }
 export interface ServerRun {
   id: string; kind?: string | null; title: string | null; status: ServerRunStatus; cancel_requested: boolean
-  progress: { total?: number; done?: number; ok?: number; results?: RunResult[]; runAt?: string }; error: string | null
+  progress: { total?: number; done?: number; ok?: number; results?: RunResult[]; runAt?: string; resumedAt?: string }; error: string | null
   created_by_name: string | null; created_at: string; started_at: string | null; finished_at: string | null; worker_id: string | null
 }
 export interface ServerLog { id: number; at: string; line: string }
@@ -147,7 +147,14 @@ export async function resumeInterrupted(s: Scope, r: ServerRun, byName: string |
   const { plan, check } = resumePlan(plan0, r.progress?.results, startedPhones(plan0, lines))
   if (!plan) return { ok: false, error: check.length ? 'il ne reste que des tâches à vérifier à la main' : 'tout a déjà été fait', check }
   const out = await enqueueServerRun(s, plan, `↻ Reprise · ${planTitle(plan)}`, byName)
+  // l'ancienne session est marquée « reprise lancée » : plus de bouton « Reprendre » (jamais deux reprises = doubles posts)
+  if (out.ok) await supabase.from('irt_server_runs').update({ progress: { ...(r.progress ?? {}), resumedAt: new Date().toISOString() } }).eq('id', r.id)
   return out.ok ? { ok: true, n: planTotal(plan), check } : { ok: false, error: out.error, check }
+}
+/** Retire une session finie de la liste (statut `deleted`, aucun DELETE accordé ; son journal reste). Jamais une session
+ *  en cours, en attente ou programmée : l'arrêter d'abord. */
+export async function deleteServerRun(r: ServerRun): Promise<void> {
+  await supabase.from('irt_server_runs').update({ status: 'deleted' }).eq('id', r.id).in('status', ['done', 'failed', 'cancelled'])
 }
 /** Relance les tâches ratées d'une session terminée, dans une nouvelle session. */
 export async function relaunchFailed(s: Scope, r: ServerRun, byName: string | null): Promise<{ ok: boolean; n?: number; error?: string }> {
