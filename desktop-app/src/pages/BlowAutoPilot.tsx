@@ -498,9 +498,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     editTeam(t => { for (const k of keys) delete t.links[k] })
   }
 
+  // les 3 options des écrans de lancement sont cochées par défaut (demande du propriétaire, 01/12/2026)
   const [airplaneOn, setAirplaneOn] = useState(true)
-  const [uniqueUse, setUniqueUse] = useState(false)
-  const [parallel, setParallel] = useState(false)
+  const [uniqueUse, setUniqueUse] = useState(true)
+  const [parallel, setParallel] = useState(true)
   const [sim5Key, setSim5Key] = useState(() => { try { return localStorage.getItem('sf-5sim-key') ?? '' } catch { return '' } })
   const [heroKey, setHeroKey] = useState(() => { try { return localStorage.getItem('sf-herosms-key') ?? '' } catch { return '' } })
   const [smsProvider, setSmsProvider] = useState<'5sim' | 'herosms' | 'smspool'>(() => { try { return (localStorage.getItem('sf-sms-provider') as '5sim' | 'herosms' | 'smspool') || '5sim' } catch { return '5sim' } })

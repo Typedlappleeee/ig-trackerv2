@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01e',
+    date: '2026-12-01',
+    title: { fr: 'Options de lancement cochées par défaut', en: 'Launch options ticked by default' },
+    items: {
+      fr: ['Posting, Story CTA, warm-up… : « iPhones en même temps », « Nouvelle IP avant chaque compte » et « Chaque média une seule fois » sont cochés dès l’ouverture. Tu peux toujours les décocher.'],
+      en: ['Posting, CTA Story, warm-up…: “iPhones at the same time”, “New IP before each account” and “Each media only once” are ticked from the start. You can still untick them.'],
+    },
+  },
+  {
     id: '2026-12-01d',
     date: '2026-12-01',
     title: { fr: 'Statut Instagram : message plus clair si le compte manque sur iRemoTech', en: 'Instagram status: clearer message when the account is missing on iRemoTech' },
