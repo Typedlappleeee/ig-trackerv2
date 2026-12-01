@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01d',
+    date: '2026-12-01',
+    title: { fr: 'Statut Instagram : message plus clair si le compte manque sur iRemoTech', en: 'Instagram status: clearer message when the account is missing on iRemoTech' },
+    items: {
+      fr: ['Quand iRemoTech ne connaît pas le compte sur cet iPhone, la fiche explique quoi faire et donne un lien direct vers la page de l’iPhone sur iRemoTech, pour l’y ajouter.'],
+      en: ['When iRemoTech doesn’t know the account on this iPhone, the sheet explains what to do and gives a direct link to the iPhone’s page on iRemoTech, to add it there.'],
+    },
+  },
+  {
     id: '2026-12-01c',
     date: '2026-12-01',
     title: { fr: 'Statut Instagram : lecture à la demande', en: 'Instagram status: read on demand' },

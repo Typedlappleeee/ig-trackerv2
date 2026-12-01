@@ -104,7 +104,7 @@ export interface CrmProps {
   statusRun?: StatusRun                                           // lectures en cours / finies, clé « iPhone::@compte »
 }
 /** Lecture du statut demandée à la main, par compte (clé « iPhone::@compte ») : en attente, en cours, finie (message). */
-export type StatusRun = Record<string, { s: 'wait' | 'run' | 'ok' | 'err'; msg?: string }>
+export type StatusRun = Record<string, { s: 'wait' | 'run' | 'ok' | 'err'; msg?: string; url?: string }>   // url = page de l'iPhone sur iRemoTech (compte à y ajouter)
 
 /** Données communes au tableau et au bloc « À traiter » de l'accueil : lignes prêtes et notes à jour. */
 export function useCrmRows({ scope, accounts, igstats, entries }: Pick<CrmProps, 'scope' | 'accounts' | 'igstats' | 'entries'>) {
@@ -390,6 +390,9 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
           {run?.s === 'run' && <span style={{ fontSize: 12, color: GOLD }}>iRemoTech pilote l’iPhone, environ 2 min : n’y touche pas</span>}
           {run?.s === 'wait' && <span style={{ fontSize: 12, color: MUTED }}>un autre compte de cet iPhone passe d’abord</span>}
           {run?.s === 'err' && <span data-no-tr style={{ fontSize: 12, color: BAD }}>{run.msg}</span>}
+        </div>}
+        {run?.s === 'err' && run.url && <div style={{ margin: '-2px 0 8px', fontSize: 12, color: MUTED, lineHeight: 1.5 }}>
+          Ajoute ce compte sur la page de l’iPhone dans iRemoTech (même nom que sur Instagram), puis relance la lecture. <a href={run.url} target="_blank" rel="noreferrer" style={{ color: GOLD, fontWeight: 600 }}>Ouvrir l’iPhone sur iRemoTech ↗</a>
         </div>}
         {!r.ig ? <div style={{ fontSize: 12.5, color: DIM }}>Pas encore lu : le scan quotidien du serveur le lit pour chaque compte.</div> : <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>

@@ -2052,7 +2052,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       for (const name of names) {
         const id = k(dev, name), u = name.slice(1).toLowerCase()
         setStatusRun(m => ({ ...m, [id]: { s: 'run' } }))
-        let res: { s: 'ok' | 'err'; msg: string }
+        let res: { s: 'ok' | 'err'; msg: string; url?: string }
         try {
           const r = await accountStatusAndWait(key, dev, u)
           const st = r.job?.status === 'completed' ? Object.values(statusFromJobs([r.job]))[0] : undefined
@@ -2060,7 +2060,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           const reason = String(r.job?.failure?.reason ?? '')
           res = st ? { s: 'ok', msg: statusLine(st) }
             : r.recent ? { s: 'err', msg: 'lu trop récemment pour iRemoTech, réessaie plus tard' }
-            : r.code === 'account_not_found' ? { s: 'err', msg: 'inconnu d’iRemoTech sur cet iPhone (à ajouter dans son tableau de bord)' }
+            : r.code === 'account_not_found' ? { s: 'err', msg: 'pas enregistré sur cet iPhone dans le tableau de bord iRemoTech (ou sous un autre nom)', url: String(devices.find(d => d.public_id === dev)?.dashboard_url ?? '') || undefined }
             : r.busy ? { s: 'err', msg: 'pas fini à temps : iPhone utilisé pendant la lecture ?' }
             : { s: 'err', msg: r.job ? STATUS_FAIL[reason] ?? (reason || r.job.status) : r.error ?? 'sans réponse' }
         } catch (e) { res = { s: 'err', msg: e instanceof Error ? e.message : String(e) } }

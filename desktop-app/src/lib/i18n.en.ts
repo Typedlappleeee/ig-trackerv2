@@ -4625,6 +4625,9 @@ export const EN: Dict = {
     "lu trop récemment pour iRemoTech, réessaie plus tard": "read too recently for iRemoTech, try again later",
     "inconnu d’iRemoTech sur cet iPhone (à ajouter dans son tableau de bord)": "unknown to iRemoTech on this iPhone (add it in its dashboard)",
     "pas fini à temps : iPhone utilisé pendant la lecture ?": "not finished in time: iPhone used during the read?",
+    "Ajoute ce compte sur la page de l’iPhone dans iRemoTech (même nom que sur Instagram), puis relance la lecture.": "Add this account on the iPhone's page in iRemoTech (same name as on Instagram), then read again.",
+    "Ouvrir l’iPhone sur iRemoTech ↗": "Open the iPhone on iRemoTech ↗",
+    "pas enregistré sur cet iPhone dans le tableau de bord iRemoTech (ou sous un autre nom)": "not registered on this iPhone in the iRemoTech dashboard (or under another name)",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6154,5 +6157,6 @@ export const EN: Dict = {
     ["· {0} signalé(s) par Instagram", "· {0} flagged by Instagram"],
     ["Signalé par Instagram : {0}", "Flagged by Instagram: {0}"],
     ["Lecture du statut de {0} compte(s) : environ 2 min par compte, ne touche pas aux iPhones concernés", "Reading the status of {0} account(s): about 2 min per account, don't touch these iPhones"],
+    ["⚠ @{0} : pas enregistré sur cet iPhone dans le tableau de bord iRemoTech (ou sous un autre nom) → à y ajouter", "⚠ @{0}: not registered on this iPhone in the iRemoTech dashboard (or under another name) → add it there"],
   ],
 }

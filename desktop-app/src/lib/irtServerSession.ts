@@ -392,7 +392,7 @@ async function statusPhone(key: string, p: ServerPhone, users: string[], h: Serv
       continue
     }
     if (r.recent) { log(`   · @${u} : lu trop récemment pour iRemoTech${known[u] ? ' → dernier statut gardé' : ''}`); if (known[u]) h.status?.({ [u]: known[u] }); continue }
-    if (r.code === 'account_not_found') { log(`   ⚠ @${u} : inconnu d’iRemoTech sur cet iPhone (à ajouter dans son tableau de bord)`); continue }
+    if (r.code === 'account_not_found') { log(`   ⚠ @${u} : pas enregistré sur cet iPhone dans le tableau de bord iRemoTech (ou sous un autre nom) → à y ajouter`); continue }
     if (r.busy) { log(`   ⚠ @${u} : pas lu, iPhone utilisé pendant la lecture → comptes suivants laissés (iRemoTech réessaie de son côté)`); break }
     const reason = String(r.job?.failure?.reason ?? '')
     const why = r.job ? (r.job.status === 'completed' ? 'statut illisible' : STATUS_FAIL[reason] ?? (reason || r.job.status)) : r.error ?? 'sans réponse'

@@ -195,7 +195,7 @@ describe('scan quotidien (comptes + stats)', () => {
     r = await runStatus(['@a', '@b', '@c'])
     expect(scan.statusFor).toEqual(['a', 'b'])                         // « a » inconnu → suivant ; « b » iPhone utilisé → arrêt
     expect(r.got.status).toEqual([])
-    expect(r.got.logs.some(l => l.includes('@a : inconnu d’iRemoTech sur cet iPhone'))).toBe(true)
+    expect(r.got.logs.some(l => l.includes('@a : pas enregistré sur cet iPhone dans le tableau de bord iRemoTech'))).toBe(true)
   })
   it('lecture refusée car trop rapprochée : le dernier statut connu est gardé', async () => {
     scan.accounts = ['a']
