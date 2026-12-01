@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01n',
+    date: '2026-12-01',
+    title: { fr: 'Serveur : vidéo disparue de la Banque remplacée toute seule', en: 'Server: a video missing from the Bank is replaced automatically' },
+    items: {
+      fr: ['Sur le serveur, si la vidéo prévue pour un compte a disparu de la Banque (supprimée, ou déjà prise ailleurs), une autre vidéo jamais publiée du même dossier est prise à sa place au lieu de sauter le compte. Story CTA : seulement des copies spoofées.'],
+      en: ['On the server, if the video planned for an account has disappeared from the Bank (deleted, or already used elsewhere), another never-posted video from the same folder is used instead of skipping the account. Story CTA: spoofed copies only.'],
+    },
+  },
+  {
     id: '2026-12-01m',
     date: '2026-12-01',
     title: { fr: 'Clavier iOS : correction automatique enfin coupée sur tous les iPhones', en: 'iOS keyboard: auto-correction now turned off on every iPhone' },

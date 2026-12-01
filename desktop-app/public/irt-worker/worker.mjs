@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '8'
+const VERSION = '9'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -99,6 +99,53 @@ async function irtRelay(route) {
 
 // ── Une session ───────────────────────────────────────────────────────────────────────────────────────────
 const active = new Map() // runId → true
+// ── Média de remplacement (journal du 01/12/2026, LINAGER7 : « kenz 127 · v1 · copie 2 » introuvable → post sauté) ──
+// Le fichier prévu a disparu de la Banque (supprimé, ou publié et purgé par une autre session) : on prend un autre média
+// du MÊME dossier, jamais publié (used_count 0), du même type (vidéo / photo ; Story : copies spoofées seulement), absent
+// des sessions en cours ou programmées de l'espace et pas déjà pris par une session de ce serveur, et dont le fichier
+// répond vraiment. null = rien de sûr → la tâche est sautée comme avant.
+const VID_RE = /\.(mp4|mov|m4v|webm)(\?|$)/i, IMG_RE = /\.(jpe?g|png|webp|heic)(\?|$)/i
+const subTaken = new Set()
+async function substituteMedia(run, v, kind, avoid) {
+  if (!v || !v.id) return null
+  const scoped = q => run.org_id ? q.eq('org_id', run.org_id) : q.eq('user_id', run.user_id).is('org_id', null)
+  const planIds = (plan) => (plan?.phones ?? []).flatMap(p => (p.jobs ?? []).flatMap(j => (j.vids ?? []).map(x => x.id)))
+  // dossier : celui du média disparu (ligne encore là, même à la corbeille), sinon celui d'un autre média de la session
+  let found = false, folder = null
+  for (const id of [v.id, ...planIds(run.plan)].slice(0, 12)) {
+    const { data } = await db.from('content_bank').select('folder').eq('id', id).maybeSingle()
+    if (data) { found = true; folder = data.folder ?? null; break }
+  }
+  if (!found) return null
+  const taken = new Set([v.id, ...(avoid ?? []), ...planIds(run.plan)])
+  const { data: active } = await scoped(db.from('irt_server_runs').select('plan')).in('status', ['queued', 'running', 'scheduled'])
+  for (const r of active ?? []) for (const id of planIds(r.plan)) taken.add(id)
+  let q = scoped(db.from('content_bank').select('id,title,storage_path,file_url,used_count')).is('deleted_at', null).limit(500)
+  q = folder == null ? q.is('folder', null) : q.eq('folder', folder)
+  const { data: rows } = await q
+  const wantVid = VID_RE.test(v.storage_path ?? v.file_url ?? v.filename ?? '')
+  const base = t => String(t ?? '').split(' · ')[0].trim().toLowerCase()
+  const cands = (rows ?? []).filter(r => !taken.has(r.id) && !subTaken.has(r.id) && !(Number(r.used_count) > 0)
+    && !String(r.title ?? '').startsWith('__sf_')
+    && (wantVid ? VID_RE : IMG_RE).test(r.storage_path ?? r.file_url ?? '')
+    && (kind !== 'story' || / · copie \d+/i.test(r.title ?? '')))
+  for (let i = cands.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [cands[i], cands[j]] = [cands[j], cands[i]] }
+  cands.sort((a, b) => Number(base(a.title) === base(v.title)) - Number(base(b.title) === base(v.title)))   // autre vidéo d'origine d'abord
+  for (const r of cands.slice(0, 6)) {
+    subTaken.add(r.id)
+    let url = r.file_url ?? null
+    if (r.storage_path) { const { data } = await db.storage.from('content').createSignedUrl(r.storage_path, 3600); url = data?.signedUrl ?? null }
+    if (!url) continue
+    const alive = await fetch(url, { headers: { Range: 'bytes=0-0' } }).then(x => { try { x.body?.cancel?.() } catch { /* rien */ } return x.ok }, () => false)
+    if (!alive) continue
+    const ext = ((r.storage_path ?? r.file_url ?? '').toLowerCase().split(/[?#]/)[0].split('.').pop() || '').replace(/[^a-z0-9]/g, '')
+    const good = ['mp4', 'mov', 'jpg', 'jpeg', 'png', 'webp', 'heic'].includes(ext) ? ext : (wantVid ? 'mp4' : 'jpg')
+    const title = r.title || 'media'
+    return { id: r.id, title, filename: `${title}.${good}`, storage_path: r.storage_path ?? null, file_url: r.file_url ?? null }
+  }
+  return null
+}
+
 async function apiKeyFor(run) {
   const read = async (table, col, val) => {
     const { data } = await db.from(table).select('iremotech_config').eq(col, val).maybeSingle()
@@ -214,6 +261,8 @@ async function runSession(run) {
       const { data } = await db.from('content_bank').select('used_count').eq('id', mediaId).maybeSingle()
       await db.from('content_bank').update({ used_count: (data?.used_count ?? 0) + 1 }).eq('id', mediaId)
     })
+    // fichier prévu disparu de la Banque → un autre média jamais publié du même dossier (voir substituteMedia)
+    await page.exposeFunction('wsubst', async (_id, v, kind, avoid) => { try { return await substituteMedia(run, v, kind, avoid) } catch { return null } })
     await page.exposeFunction('wtick', (_id, good) => { done++; if (good) ok++ })
     await page.exposeFunction('wskip', () => { total = Math.max(done, total - 1) })
     await page.exposeFunction('wtrash', async (_id, mediaId) => { await db.from('content_bank').update({ deleted_at: now() }).eq('id', mediaId) })

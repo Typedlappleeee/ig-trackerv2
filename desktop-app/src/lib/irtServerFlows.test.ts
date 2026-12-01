@@ -238,3 +238,39 @@ describe('iPhone hors ligne ou verrouillé', () => {
     expect(out.ticks).toEqual([false]); expect(errs).toEqual(['iPhone verrouillé (à déverrouiller à la main)'])
   })
 })
+
+describe('média disparu de la Banque (journal du 01/12/2026, LINAGER7)', () => {
+  const run = async (sub: ((v: { id: string }, k: string, avoid: string[]) => Promise<ReturnType<typeof vid> | null>) | undefined) => {
+    vi.useFakeTimers()
+    const { out, h } = hooks()
+    const asked: string[] = []
+    const p = runServerPhone('k', { dev: 'd1', name: 'LINAGER7', jobs: [{ container: '@a', vids: [vid('1', 'kenz 127 · v1 · copie 2')], caption: 'c' }] }, base, {
+      ...h, mediaUrl: async (v: { id: string }) => v.id === '1' ? null : 'https://x/ok.mp4',
+      ...(sub ? { substitute: async (v: { id: string }, k: string, avoid: string[]) => { asked.push(`${v.id}:${k}:${avoid.join(',')}`); return sub(v, k, avoid) } } : {}),
+    }, 'reel')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    return { out, asked }
+  }
+  it('remplacé par un autre média jamais publié du même dossier : publié, compteur sur le remplaçant', async () => {
+    const { out, asked } = await run(async () => vid('7', 'kenz 130 · v1 · copie 1'))
+    expect(asked).toEqual(['1:reel:1'])
+    expect(calls).toContain('reel')
+    expect(out.bumped).toEqual(['7'])
+    expect(out.ticks).toEqual([true])
+  })
+  it('aucun remplaçant sûr (ou ancien programme serveur) : tâche sautée comme avant, rien de publié', async () => {
+    for (const sub of [async () => null, undefined]) {
+      calls.length = 0
+      const { out } = await run(sub)
+      expect(calls).not.toContain('reel')
+      expect(out.bumped).toEqual([])
+      expect(out.ticks).toEqual([false])
+    }
+  })
+  it('remplaçant lui aussi disparu : 2 remplacements au plus, puis la tâche est sautée', async () => {
+    const { out, asked } = await run(async () => vid('1', 'toujours absent'))
+    expect(asked.length).toBe(2)
+    expect(out.ticks).toEqual([false])
+  })
+})

@@ -14,6 +14,7 @@ type Bridge = {
   wlog: (runId: string, line: string) => Promise<void>
   wstop: (runId: string) => Promise<boolean>
   wmedia: (runId: string, v: ServerVid) => Promise<string | null>
+  wsubst?: (runId: string, v: ServerVid, kind: ServerKind, avoid: string[]) => Promise<ServerVid | null>
   wbump: (runId: string, id: string) => Promise<void>
   wtick: (runId: string, ok: boolean) => Promise<void>
   wskip?: (runId: string) => Promise<void>
@@ -42,6 +43,7 @@ w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: Ser
       log: m => { void w.wlog(runId, m) },
       shouldStop: () => stopFlags.get(runId) === true,
       mediaUrl: v => w.wmedia(runId, v),
+      substitute: w.wsubst ? (v, k, avoid) => w.wsubst!(runId, v, k, avoid) : undefined,
       bumpUsed: id => { void w.wbump(runId, id) },
       tick: ok => { void w.wtick(runId, ok) },
       skip: () => { void w.wskip?.(runId) },

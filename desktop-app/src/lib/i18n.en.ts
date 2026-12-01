@@ -6196,5 +6196,6 @@ export const EN: Dict = {
     ["Pas reprogrammée : {0}", "Not rescheduled: {0}"],
     ["fenêtre « {0} » → Share{1}{2}", "“{0}” sheet → Share{1}{2}"],
     ["(bouton bleu {0}, {1})", "(blue button {0}, {1})"],
+    ["🔁 {0} → remplacé par « {1} » (même dossier, jamais publié)", "🔁 {0} → replaced with “{1}” (same folder, never posted)"],
   ],
 }

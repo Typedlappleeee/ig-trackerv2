@@ -58,6 +58,8 @@ export interface ServerHooks {
   shouldStop: () => boolean
   /** lien de téléchargement du média (lien signé de la Banque, fourni par le serveur) */
   mediaUrl: (v: ServerVid) => Promise<string | null>
+  /** fichier prévu disparu de la Banque → autre média jamais publié du même dossier (programme serveur VERSION 9+) */
+  substitute?: (v: ServerVid, kind: ServerKind, avoid: string[]) => Promise<ServerVid | null>
   /** scan quotidien : nouvelle liste des comptes de l'iPhone, et stats Instagram lues (enregistrées par le serveur) */
   accounts?: (dev: string, list: string[]) => void
   stats?: (batch: Record<string, IgStat>) => void
@@ -172,25 +174,43 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
         } else { log(`⏳ pause ${Math.round(ms / 6000) / 10} min avant le post…`); const end = Date.now() + ms; while (Date.now() < end && !h.shouldStop()) await sleep(1000) }
         if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
       }
-      // médias → iPhone (carrousel : ordre INVERSE, la 1re photo = la plus récente)
-      let injected = true, why = ''
-      for (const [i, v] of [...job.vids].reverse().entries()) {
+      // médias → iPhone (carrousel : ordre INVERSE, la 1re photo = la plus récente). Fichier prévu disparu de la Banque
+      // (supprimé, ou publié et purgé par une autre session) → remplacé par un autre média jamais publié du même dossier,
+      // à la même place (2 fois max par tâche) ; sans remplaçant sûr, la tâche est sautée comme avant.
+      let injected = true, why = '', subs = 0
+      const order = [...job.vids].reverse()
+      for (let i = 0; i < order.length; i++) {
+        const v = order[i]
+        let missing = false
         const url = await h.mediaUrl(v)
-        if (!url) { injected = false; why = `fichier « ${v.title} » absent du stockage de la Banque`; break }
-        log(`⬆ injection ${job.vids.length > 1 ? `de la photo ${job.vids.length - i}/${job.vids.length}` : 'du média'}…`)
-        // Story : métadonnées uniques pour les PHOTOS (micro-recadrage + EXIF réécrit) ; les vidéos partent telles quelles
-        const isVid = /\.(mp4|mov|m4v|webm)$/i.test(v.storage_path ?? v.file_url ?? v.filename)
-        if (kind === 'story' && opts.storyUnique && !isVid && h.uploadBytes) {
-          try {
-            const src = new Uint8Array(await (await fetch(url)).arrayBuffer())
-            const iphones = SPOOF_DEVICES.filter(d => /iphone/i.test(d.k))
-            const spoofed = await runImageSpoof(src, { seed: Math.random() * 1e6, intensity: 'subtle', device: iphones[Math.floor(Math.random() * iphones.length)]?.k ?? null })
-            if (!await h.uploadBytes(p.dev, spoofed, imgName())) { injected = false; why = 'envoi refusé par iRemoTech'; break }
+        if (!url) { missing = true; why = `fichier « ${v.title} » absent du stockage de la Banque` }
+        else {
+          log(`⬆ injection ${job.vids.length > 1 ? `de la photo ${job.vids.length - i}/${job.vids.length}` : 'du média'}…`)
+          // Story : métadonnées uniques pour les PHOTOS (micro-recadrage + EXIF réécrit) ; les vidéos partent telles quelles
+          const isVid = /\.(mp4|mov|m4v|webm)$/i.test(v.storage_path ?? v.file_url ?? v.filename)
+          if (kind === 'story' && opts.storyUnique && !isVid && h.uploadBytes) {
+            try {
+              const src = new Uint8Array(await (await fetch(url)).arrayBuffer())
+              const iphones = SPOOF_DEVICES.filter(d => /iphone/i.test(d.k))
+              const spoofed = await runImageSpoof(src, { seed: Math.random() * 1e6, intensity: 'subtle', device: iphones[Math.floor(Math.random() * iphones.length)]?.k ?? null })
+              if (!await h.uploadBytes(p.dev, spoofed, imgName())) { injected = false; why = 'envoi refusé par iRemoTech'; break }
+              continue
+            } catch { log('   (métadonnées uniques impossibles sur ce fichier → original)') }
+          }
+          if (await uploadMedia(key, p.dev, url, v.filename)) {
+            if (job.vids.length > 1) await sleep(2500) // dates distinctes → ordre de la galerie garanti
             continue
-          } catch { log('   (métadonnées uniques impossibles sur ce fichier → original)') }
+          }
+          const e = lastUploadError(p.dev) ?? ''
+          missing = /fetch média 4\d\d|média 4\d\d/.test(e)
+          why = missing ? `fichier « ${v.title} » introuvable dans la Banque (supprimé ?)` : `envoi refusé par iRemoTech${e ? ` (${e})` : ''}`
         }
-        if (!await uploadMedia(key, p.dev, url, v.filename)) { injected = false; const e = lastUploadError(p.dev) ?? ''; why = /fetch média 4\d\d|média 4\d\d/.test(e) ? `fichier « ${v.title} » introuvable dans la Banque (supprimé ?)` : `envoi refusé par iRemoTech${e ? ` (${e})` : ''}`; break }
-        if (job.vids.length > 1) await sleep(2500) // dates distinctes → ordre de la galerie garanti
+        const alt = missing && subs < 2 && h.substitute ? await h.substitute(v, kind, job.vids.map(x => x.id)).catch(() => null) : null
+        if (!alt) { injected = false; break }
+        subs++
+        log(`🔁 ${why} → remplacé par « ${alt.title} » (même dossier, jamais publié)`)
+        job.vids[job.vids.indexOf(v)] = alt
+        order[i] = alt; i--   // même place : on recommence avec le remplaçant
       }
       if (!injected) { log(`❌ ${why || 'média introuvable ou injection refusée'} → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; h.tick(false); rec(job.container, false, why || 'média introuvable ou injection refusée', ji); continue }
       log('⏳ 10 s (indexation)…')
