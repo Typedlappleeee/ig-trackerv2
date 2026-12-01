@@ -32,6 +32,8 @@ import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fm
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
+import { autoLink, cleanDomain } from '@/lib/irtLinks'
+import { cachedCta, pullCta, saveCta } from '@/lib/irtLinksStore'
 import { setVisionBrain, setVisionBrainClaude } from '@/lib/visionBrain'
 import { runImageSpoof, runVideoMetaSpoof, SPOOF_DEVICES } from '@/lib/studioTools'
 import { API_ORIGIN } from '@/lib/scaleflowLink'
@@ -213,6 +215,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Comptes en pastilles COMPACTES dans les écrans de lancement (avec 300 comptes la liste était interminable) : NEW,
   // 🎬 n, 🔗, ⚠ — le détail en toutes lettres au survol, ou avec « Détails »
   const [chipDense, setChipDense] = useState(() => { try { return localStorage.getItem('sf-irt-chip-dense') !== '0' } catch { return true } })
+  // Story CTA : liste « lien de chaque compte » dépliée ou non (null = automatique : dépliée seulement s'il manque un lien)
+  const [linksOpen, setLinksOpen] = useState<boolean | null>(null)
   // iPhones en panne pendant un lancement sur ce PC (hors ligne, verrouillé) : alerte rouge qui reste affichée
   const [phoneIssues, setPhoneIssues] = useState<{ name: string; why: string }[]>([])
   const phoneDown = (name: string, why: string) => { setPhoneIssues(l => l.some(x => x.name === name) ? l : [...l, { name, why }]); toast(`🚨 ${name} : ${why}`, 'bad') }
@@ -243,6 +247,26 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const slow = setTimeout(() => { if (alive) setTeamReady(true) }, 6_000)   // réseau lent : on n'attend pas sans fin
     return () => { alive = false; clearInterval(t); clearTimeout(slow) }
   }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Liens CTA AUTOMATIQUES (demande du propriétaire, 01/12/2026) : un domaine réglé une fois pour l'espace, et chaque
+  // compte « @… » a tout seul le lien `domaine/nomducompte` — les nouveaux comptes aussi. Rangé à part (irtLinksStore).
+  const [cta, setCta] = useState(() => cachedCta(teamScope))
+  const [domainDraft, setDomainDraft] = useState<string | null>(null)   // saisie en cours (null = domaine enregistré affiché)
+  useEffect(() => {
+    let alive = true
+    const pull = () => void pullCta(teamScope).then(c => { if (alive && c) setCta(c) }, () => undefined)
+    pull(); const t = setInterval(pull, 60_000)
+    return () => { alive = false; clearInterval(t) }
+  }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const linkDomain = cta.domain
+  const commitDomain = () => {
+    if (domainDraft == null) return
+    const raw = domainDraft.trim(), d = cleanDomain(raw)
+    setDomainDraft(null)
+    if (raw && !d) { toast('Domaine non reconnu : écris-le comme « mon-lien.com ».', 'bad'); return }
+    if (d === linkDomain) return
+    setCta(c => ({ ...c, domain: d, at: Date.now() }))
+    void saveCta(teamScope, d, myName).then(r => { setCta(r.cta); toast(r.shared ? (d ? `Liens automatiques : ${d}/nomducompte` : 'Liens automatiques coupés') : 'Enregistré sur ce navigateur seulement (synchro équipe indisponible).', r.shared ? 'ok' : 'bad') })
+  }
   const editTeam = (change: (t: IrtTeam) => void) => {
     setTeam(t => { const n = structuredClone(t); change(n); return n })
     void updateTeam(teamScope, change).then(r => { setTeam(r.team); if (!r.shared) toast('Enregistré sur ce navigateur seulement (synchro équipe indisponible).', 'bad') })
@@ -446,7 +470,19 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     linkTimers.current[linkKey(dev, c)] = setTimeout(() => editTeam(t => { if (url.trim()) t.links[linkKey(dev, c)] = url.trim(); else delete t.links[linkKey(dev, c)] }), 800)
   }
   const linkTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
-  const linkOf = (dev: string, c: string) => (storyLinks[linkKey(dev, c)] ?? team.links[linkKey(dev, c)] ?? '').replace(/^\s*https?:\/\//i, '')
+  // lien écrit À LA MAIN pour le compte (champ de saisie) …
+  const manualLinkOf = (dev: string, c: string) => (storyLinks[linkKey(dev, c)] ?? team.links[linkKey(dev, c)] ?? '').replace(/^\s*https?:\/\//i, '')
+  // … et lien UTILISÉ : celui écrit à la main, sinon l'automatique `domaine/nomducompte`
+  const linkOf = (dev: string, c: string) => manualLinkOf(dev, c) || autoLink(linkDomain, c)
+  // comptes remis en lien automatique : leurs liens écrits à la main sont effacés (une seule écriture partagée)
+  const resetLinksToAuto = (list: { dev: string; c: string }[]) => {
+    const keys = list.filter(x => manualLinkOf(x.dev, x.c) && autoLink(linkDomain, x.c)).map(x => linkKey(x.dev, x.c))
+    if (!keys.length) return
+    for (const k of keys) clearTimeout(linkTimers.current[k])
+    setStoryLinks(m => ({ ...m, ...Object.fromEntries(keys.map(k => [k, ''])) }))
+    for (const x of list) if (keys.includes(linkKey(x.dev, x.c))) saveStoryLink(x.dev, x.c, '')
+    editTeam(t => { for (const k of keys) delete t.links[k] })
+  }
 
   const [airplaneOn, setAirplaneOn] = useState(true)
   const [uniqueUse, setUniqueUse] = useState(false)
@@ -961,12 +997,12 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       if (kind !== 'story' && capMode !== 'ai' && !captions.length) { setLogs(['⚠ « Répéter » : écris au moins une légende, ou passe la description en « Auto par marché ».']); return }
       setLogs([])
       const links: Record<string, string> = {}
-      if (kind === 'story') for (const dev of sel) for (const c of selConts[dev] ?? []) { const l = linkOf(dev, c); if (l) links[`${dev}::${c}`] = l }
+      if (kind === 'story') for (const dev of sel) for (const c of selConts[dev] ?? []) { const l = manualLinkOf(dev, c); if (l) links[`${dev}::${c}`] = l }
       await saveAsRoutine({
         kind, phones: routinePhones(sel, selConts), folder: src.folder, perAcct,
         opts: { airplaneOn, gapMin, gapScroll, parallel, storyUnique, trash: kind === 'story' ? false : reelOnce, trial: kind === 'reel' && reelTrial },
         ...(kind === 'story'
-          ? { story: { links, defaultLink: storyLink.trim(), texts: ctaMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: ctaPrompt(capMarket) } : { mode: 'list' as const, list: captions } } }
+          ? { story: { links, defaultLink: storyLink.trim(), domain: linkDomain, texts: ctaMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: ctaPrompt(capMarket) } : { mode: 'list' as const, list: captions } } }
           : { captions: capMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: marketPrompt(capMarket), location: capLocation } : { mode: 'list' as const, list: captions } }),
       }, m => setLogs(l => [...l, m]))
       return
@@ -1947,7 +1983,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Comptes suivis par les managers (iPhones normaux seulement) : la même liste pour Résultats et pour l'accueil
   const followedAccounts = () => devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => {
     const cf = connOf(d.public_id, c), t = ageOf(d.public_id, c)
-    return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c) }
+    return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c) }
   }))
   // « Avant de lancer » : ce qui ferait rater ou gêner le lancement, vu AVANT de cliquer (comptes tout neufs, déjà
   // publiés aujourd'hui, sans lien CTA, iPhone hors ligne, pas assez de médias). `bad` = le lancement en sera amputé.
@@ -2273,7 +2309,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
       )}
       {curTab === 'igaccounts' && irt.key && (
-        <IrtAccounts apiKey={irt.key} devices={devices} known={conts} team={team} onLink={(dev, u, url) => setLink(dev, '@' + u, url)}
+        <IrtAccounts apiKey={irt.key} devices={devices} known={conts} team={team} linkDomain={linkDomain} onLink={(dev, u, url) => setLink(dev, '@' + u, url)}
           onScanned={(dev, accs, at) => {
             // iPhone normal (ou pas encore détecté) : les comptes trouvés par iRemoTech deviennent ses cibles « @nom »
             if (kindOf(dev) === 'jb') return
@@ -2457,21 +2493,51 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
               ))}
             </div>
           )}
-          <div style={{ ...lbl, margin: '0 0 6px' }}>Lien CTA par défaut</div>
+          {/* Liens automatiques : un domaine réglé une fois → chaque compte a domaine/nomducompte, nouveaux comptes compris */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 6px' }}>
+            <span style={{ ...lbl, margin: 0 }}>Domaine des liens CTA</span>
+            <Hint t="Chaque compte reçoit tout seul son lien : domaine/nomducompte (son nom Instagram en minuscules, sans point, tiret bas ni autre signe). Les nouveaux comptes aussi, sans rien saisir. Un lien écrit à la main pour un compte reste prioritaire. Enregistré pour toute l’équipe." />
+          </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+            <input value={domainDraft ?? linkDomain} onChange={e => setDomainDraft(e.target.value)} onBlur={commitDomain} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+              placeholder="mon-lien.com" data-no-tr style={{ ...inp, width: 260, height: 32, borderColor: linkDomain ? 'rgba(233,196,106,0.45)' : FIELD_EDGE }} />
+            {linkDomain
+              ? <span style={{ fontSize: 12, color: GOLD }}>→ <span data-no-tr>{linkDomain}</span>/nomducompte pour chaque compte</span>
+              : <span style={{ fontSize: 12, color: DIM }}>vide : pas de lien automatique</span>}
+          </div>
+          <div style={{ ...lbl, margin: '0 0 6px' }}>{linkDomain ? 'Lien CTA par défaut (containers sans nom de compte)' : 'Lien CTA par défaut'}</div>
           <input value={storyLink} onChange={e => setStoryLink(e.target.value.replace(/^\s*https?:\/\//i, ''))} placeholder="mon-lien.com" data-no-tr style={{ ...inp, width: '100%', height: 32, marginBottom: 12 }} />
-          {totalJobs > 0 && (
-            <>
-              <div style={{ ...lbl, margin: '0 0 8px' }}>Lien CTA de chaque compte (prioritaire sur le défaut) · enregistré pour toute l’équipe, pré-rempli à chaque Story</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                {[...sel].flatMap(dev => [...(selConts[dev] ?? [])].map(c => ({ dev, c }))).map(({ dev, c }) => (
-                  <div key={`${dev}::${c}`} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <span style={{ minWidth: 130, fontSize: 12.5, fontWeight: 500, color: INK, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{(() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })()} · {c}</span>
-                    <input value={linkOf(dev, c)} onChange={e => setLink(dev, c, e.target.value)} placeholder={storyLink.trim() ? `défaut : ${storyLink.trim()}` : 'mon-lien.com/compte'} style={{ ...inp, flex: 1, height: 32, fontSize: 12 }} />
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
+          {totalJobs > 0 && (() => {
+            const picked = [...sel].flatMap(dev => [...(selConts[dev] ?? [])].map(c => ({ dev, c })))
+            const byHand = picked.filter(x => manualLinkOf(x.dev, x.c) && autoLink(linkDomain, x.c))
+            // résumé au lieu de 300 lignes : la liste ne s'ouvre toute seule que s'il manque un lien (ou sans domaine)
+            const handN = picked.filter(x => manualLinkOf(x.dev, x.c)).length
+            const autoN = picked.filter(x => !manualLinkOf(x.dev, x.c) && autoLink(linkDomain, x.c)).length
+            const noLink = picked.filter(x => !linkOf(x.dev, x.c) && !storyLink.trim()).length
+            const open = linksOpen ?? (!linkDomain || noLink > 0)
+            return (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 8px' }}>
+                  <span style={{ ...lbl, margin: 0 }}>Lien CTA de chaque compte</span>
+                  <Hint t="Vide = lien automatique (domaine/nomducompte), sinon le lien par défaut. Écris un lien pour un compte seulement s’il doit être différent : il est enregistré pour toute l’équipe." />
+                  {autoN > 0 && <span style={{ fontSize: 12, color: GOLD }}>{`${autoN} automatique(s)`}</span>}
+                  {handN > 0 && <span style={{ fontSize: 12, color: MUTED }}>{`${handN} écrit(s) à la main`}</span>}
+                  {noLink > 0 && <span style={{ fontSize: 12, fontWeight: 600, color: '#F87171' }}>{`${noLink} sans lien`}</span>}
+                  <button type="button" style={{ ...btn, height: 26, fontSize: 12, marginLeft: 'auto' }} onClick={() => setLinksOpen(!open)}>{open ? 'Replier ▴' : 'Voir / modifier ▾'}</button>
+                  {byHand.length > 0 && <button type="button" style={{ ...btn, height: 26, fontSize: 12 }} title="Efface les liens écrits à la main de ces comptes : ils reprennent le lien automatique"
+                    onClick={() => void confirmDialog({ title: `Remettre ${byHand.length} compte(s) en lien automatique ?`, text: 'Leurs liens écrits à la main sont effacés pour toute l’équipe ; ils prennent le lien domaine/nomducompte.', confirmLabel: 'Remettre en automatique' }).then(ok => { if (ok) resetLinksToAuto(byHand) })}>{`↺ Tout en automatique (${byHand.length})`}</button>}
+                </div>
+                {open && <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  {picked.map(({ dev, c }) => { const auto = autoLink(linkDomain, c); return (
+                    <div key={`${dev}::${c}`} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <span style={{ minWidth: 130, fontSize: 12.5, fontWeight: 500, color: INK, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{(() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })()} · {c}</span>
+                      <input value={manualLinkOf(dev, c)} onChange={e => setLink(dev, c, e.target.value)} placeholder={auto ? `auto : ${auto}` : storyLink.trim() ? `défaut : ${storyLink.trim()}` : 'mon-lien.com/compte'} style={{ ...inp, flex: 1, height: 32, fontSize: 12 }} />
+                    </div>
+                  ) })}
+                </div>}
+              </>
+            )
+          })()}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '14px 0 8px' }}>
             <span style={{ ...lbl, margin: 0 }}>Texte du sticker</span>
             <div style={{ display: 'inline-flex', padding: 2, borderRadius: 7, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}` }}>

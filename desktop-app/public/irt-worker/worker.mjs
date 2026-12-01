@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '6'
+const VERSION = '7'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -289,7 +289,10 @@ async function routinePage() {
   await page.exposeFunction('wrteam', async () => {
     const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', '__sf_team__').maybeSingle()
     const t = data?.accounts && typeof data.accounts === 'object' ? data.accounts : {}
-    return { posted: t.posted && typeof t.posted === 'object' ? t.posted : {}, links: t.links && typeof t.links === 'object' ? t.links : {}, jb: Array.isArray(t.jb) ? t.jb.filter(x => typeof x === 'string') : [] }
+    // domaine des liens CTA automatiques (ligne à part « __sf_cta__ ») : chaque compte a le lien domaine/nomducompte
+    const { data: cta } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', '__sf_cta__').maybeSingle()
+    const linkDomain = cta?.accounts && typeof cta.accounts === 'object' && typeof cta.accounts.domain === 'string' ? cta.accounts.domain : ''
+    return { posted: t.posted && typeof t.posted === 'object' ? t.posted : {}, links: t.links && typeof t.links === 'object' ? t.links : {}, jb: Array.isArray(t.jb) ? t.jb.filter(x => typeof x === 'string') : [], linkDomain }
   })
   // tous les iPhones de l'espace (scan quotidien) : lus chez iRemoTech avec la clé de l'espace
   await page.exposeFunction('wrdevices', async () => {

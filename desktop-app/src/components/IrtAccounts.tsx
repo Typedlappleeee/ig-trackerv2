@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { deviceLabel, isDeviceOn, listJobs, launchAutomation, scanAccountsAndWait, queueAccountScan, type IrtDevice, type IrtJob } from '@/lib/iremotech'
 import { switchAccountByVision, detectAccountsByVision, forceCloseForegroundApp, bareLink } from '@/lib/iremotechVision'
 import { deviceAccounts, ago, compactNum, fetchProfiles, loadProfileCache, avatarSrc, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, saveLiveRead, naturalCmp, ageTier, AGE_LABEL, type IgProfile, type AccountView } from '@/lib/irtAccounts'
+import { autoLink } from '@/lib/irtLinks'
 import { accountMarket, type IrtTeam } from '@/lib/irtTeam'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import { toast } from '@/lib/ui'
@@ -19,8 +20,10 @@ const keyOf = (dev: string, u: string) => `${dev}|${u}`
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 
-export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScanned, team, onLink }: {
+export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScanned, team, onLink, linkDomain }: {
   apiKey: string
+  /** domaine des liens CTA automatiques (domaine/nomducompte) ; vide = pas de lien automatique */
+  linkDomain?: string
   /** réglages partagés de l'équipe : marché de chaque iPhone, lien CTA de chaque compte, dernière Story CTA */
   team?: IrtTeam
   /** lien CTA d'un compte modifié (enregistré pour toute l'équipe) */
@@ -208,7 +211,8 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
     if (!tier && conn) { tier = ageTier(Date.now() - conn.days * 86400_000 - 3600_000); isNew = !!tier }
     if (team?.oldAccs.includes(`${id}::@${a.username.toLowerCase()}`) && !added) { tier = null; isNew = false }
     const tkey = `${id}::@${a.username}`
-    const link = team?.links[tkey] ?? ''
+    const link = team?.links[tkey] ?? ''                       // écrit à la main
+    const auto = autoLink(linkDomain, '@' + a.username)       // sinon automatique : domaine/nomducompte
     const story = team?.lastStory[tkey] ?? null
     const storyOn = story != null && Date.now() - story < 24 * 3600_000
     return (
@@ -234,7 +238,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
         <span style={cell}><Num n={p?.followers} /></span>
         <span style={cell}><Num n={p?.following} /></span>
         <span style={{ ...cell, flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
-          <input key={`${tkey}|${link}`} defaultValue={bareLink(link)} placeholder="Lien CTA (mon-lien.com)" disabled={!onLink}
+          <input key={`${tkey}|${link}|${auto}`} defaultValue={bareLink(link)} placeholder={auto ? `auto : ${auto}` : 'Lien CTA (mon-lien.com)'} title={auto && !link ? 'Lien automatique : domaine + nom du compte. Écris un autre lien seulement si ce compte doit en avoir un différent.' : undefined} disabled={!onLink}
             onBlur={e => { const v = bareLink(e.target.value); e.target.value = v; if (v !== bareLink(link)) onLink?.(id, a.username, v) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
             style={{ height: 26, padding: '0 8px', borderRadius: 6, border: `1px solid ${FIELD_EDGE}`, background: FIELD_BG, color: INK, fontSize: 12, outline: 'none', minWidth: 0 }} data-no-tr />
           <span style={{ fontSize: 11, color: storyOn ? '#4ADE80' : DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

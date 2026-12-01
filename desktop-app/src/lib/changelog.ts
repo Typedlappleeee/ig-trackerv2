@@ -12,6 +12,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01a',
+    date: '2026-12-01',
+    title: { fr: 'Liens CTA automatiques : un domaine, et chaque compte a son lien', en: 'Automatic CTA links: one domain, and each account gets its link' },
+    items: {
+      fr: [
+        'Story CTA : écris ton nom de domaine une seule fois (« Domaine des liens CTA »). Chaque compte reçoit tout seul le lien domaine/nomducompte, avec son nom Instagram en minuscules sans point, tiret bas ni autre signe (@lina.rose_fr → domaine/linarosefr).',
+        'Un nouveau compte a son lien tout de suite, sans rien saisir. Si tu changes de domaine, tous les liens suivent.',
+        'Un lien écrit à la main pour un compte reste prioritaire ; le bouton « Tout en automatique » remet les comptes choisis sur le lien du domaine.',
+        'Valable partout : Story CTA sur ton PC, sur le serveur et dans les routines, page Comptes Instagram et fiche du compte. La liste des liens est repliée quand ils sont tous automatiques.',
+      ],
+      en: [
+        'CTA Story: write your domain name once (“CTA link domain”). Each account automatically gets the link domain/accountname, with its Instagram name in lower case without dots, underscores or other signs (@lina.rose_fr → domain/linarosefr).',
+        'A new account has its link right away, with nothing to type. If you change the domain, every link follows.',
+        'A link written by hand for an account still takes priority; the “All automatic” button puts the chosen accounts back on the domain link.',
+        'Works everywhere: CTA Story on your PC, on the server and in routines, the Instagram accounts page and the account sheet. The link list is collapsed when they are all automatic.',
+      ],
+    },
+  },
+  {
     id: '2026-11-30r',
     date: '2026-11-30',
     title: { fr: 'Les comptes ne clignotent plus · tout ce qui est programmé est à l’heure de Paris', en: 'Accounts no longer flicker · everything scheduled uses Paris time' },

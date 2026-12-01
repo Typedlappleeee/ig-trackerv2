@@ -8,7 +8,7 @@ import type { Market } from './captionMarkets'
 import { tierOf, type Tier } from './irtReels'
 import { hasNote, type CrmNote, type CrmNotes } from './irtCrmNotes'
 
-export interface CrmAccount { name: string; device: string; phone: string; market?: Market | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; ctaLink?: string | null }   // ctaLink = lien CTA du compte (sans https://)
+export interface CrmAccount { name: string; device: string; phone: string; market?: Market | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; ctaLink?: string | null; ctaManual?: string | null }   // ctaLink = lien CTA du compte (sans https://)
 export interface CrmInputs {
   stats: Record<string, IgStat>
   sfReels?: Map<string, number>      // Reels / carrousels publiés par ScaleFlow aujourd'hui (clé « iPhone::@compte » en minuscules)

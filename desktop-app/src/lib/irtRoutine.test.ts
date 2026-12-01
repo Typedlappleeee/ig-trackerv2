@@ -88,6 +88,20 @@ describe('routines : plan d’un passage', () => {
     const plan = await buildRoutinePlan({ ...def, kind: 'story', story }, env([img('o1', 'cta 1'), img('c', 'cta 2 · copie 1')], { containers: async () => ['@a'] }))
     expect(plan.phones[0].jobs[0].vids[0].id).toBe('c')
   })
+  it('Story CTA : lien AUTOMATIQUE domaine/nomducompte pour les comptes sans lien écrit à la main (nouveaux comptes compris)', async () => {
+    const img = (id: string, title: string): BankRowLite => ({ id, title, storage_path: `p/${id}.jpg`, file_url: null, used_count: 0 })
+    const rows = [img('c1', 'photo · copie 1'), img('c2', 'photo · copie 2'), img('c3', 'photo · copie 3')]
+    const story = { links: {}, defaultLink: '', texts: { mode: 'list' as const, list: [] } }
+    // @lina.rose_fr vient d'arriver sur l'iPhone : aucun lien saisi → domaine actuel de l'espace + son nom sans signe
+    const plan = await buildRoutinePlan({ ...def, kind: 'story', story }, env(rows, { containers: async () => ['@kenza', '@lina.rose_fr'], team: async () => ({ posted: {}, links: { 'd1::@kenza': 'autre.com/k' }, linkDomain: 'mymain.page' }) }))
+    expect(Object.fromEntries(plan.phones[0].jobs.map(j => [j.container, j.link]))).toEqual({ '@kenza': 'autre.com/k', '@lina.rose_fr': 'mymain.page/linarosefr' })
+    // programme serveur pas encore à jour (pas de domaine renvoyé) : domaine gardé à la création de la routine
+    const old = await buildRoutinePlan({ ...def, kind: 'story', story: { ...story, domain: 'ancien.page' } }, env(rows, { containers: async () => ['@lina.rose_fr'], team: async () => ({ posted: {}, links: {} }) }))
+    expect(old.phones[0].jobs[0].link).toBe('ancien.page/linarosefr')
+    // domaine vidé depuis dans l'espace : plus de lien automatique, le compte sans lien est sauté
+    await expect(buildRoutinePlan({ ...def, kind: 'story', story: { ...story, domain: 'ancien.page' } }, env(rows, { containers: async () => ['@lina.rose_fr'], team: async () => ({ posted: {}, links: {}, linkDomain: '' }) })))
+      .rejects.toThrow(/aucun compte de la routine n’a de lien CTA/)
+  })
 })
 
 describe('heure de Paris pour tout ce qui est programmé', () => {

@@ -112,7 +112,7 @@ export function useCrmRows({ scope, accounts, igstats, entries }: Pick<CrmProps,
     return () => { alive = false; clearInterval(t) }
   }, [scope.orgId, scope.userId]) // eslint-disable-line react-hooks/exhaustive-deps
   // la liste des comptes est refabriquée à chaque affichage de la page : on ne recalcule que si elle a vraiment changé
-  const sig = accounts.map(a => `${a.device}|${a.name}|${a.market ?? ''}|${a.days ?? ''}|${a.isNew ? 1 : 0}${a.fresh ? 1 : 0}|${a.ctaLink ?? ''}`).join(',')
+  const sig = accounts.map(a => `${a.device}|${a.name}|${a.market ?? ''}|${a.days ?? ''}|${a.isNew ? 1 : 0}${a.fresh ? 1 : 0}|${a.ctaLink ?? ''}|${a.ctaManual ?? ''}`).join(',')
   const rows = useMemo(() => {
     const day = aggregateResults(entries ?? [], startOfToday()), all = aggregateResults(entries ?? [])
     const errToday = new Map<string, string>()
@@ -308,8 +308,10 @@ export default function IrtCrm(p: CrmProps) {
 /** Fiche d'un compte : état, étiquette et note du manager, chiffres, derniers Reels, dernières automatisations. */
 function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink }: { r: CrmRow; entries: IrtResultEntry[]; onClose: () => void; onNote: (p: { tag?: CrmTag | null; note?: string }) => void; onLaunch: (k: 'reel' | 'story' | 'warmup') => void; canLaunch: boolean; onLink?: (url: string) => void }) {
   const [note, setNote] = useState(r.note?.note ?? '')
-  const [link, setLink] = useState(r.ctaLink ?? '')
-  useEffect(() => { setLink(r.ctaLink ?? '') }, [r.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  // champ = lien écrit À LA MAIN ; vide, le compte utilise son lien automatique (domaine/nomducompte), montré en gris
+  const manual = r.ctaManual ?? (r.ctaManual === undefined ? r.ctaLink ?? '' : ''), auto = !manual && r.ctaLink ? r.ctaLink : ''
+  const [link, setLink] = useState(manual)
+  useEffect(() => { setLink(manual) }, [r.key, manual]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setNote(r.note?.note ?? '') }, [r.key, r.note?.at]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
   const hist = useMemo(() => entries.filter(e => e.device === r.device && e.name.toLowerCase() === r.name.toLowerCase()).sort((a, b) => b.at - a.at).slice(0, 10), [entries, r.device, r.name])
@@ -358,7 +360,7 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink }: { r
 
         {onLink && <>
           {head('Lien CTA de la Story')}
-          <input data-no-tr value={link} onChange={e => setLink(e.target.value.replace(/^\s*https?:\/\//i, ''))} onBlur={() => { if (link.trim() !== (r.ctaLink ?? '')) onLink(link.trim()) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} placeholder="mon-lien.com/compte"
+          <input data-no-tr value={link} onChange={e => setLink(e.target.value.replace(/^\s*https?:\/\//i, ''))} onBlur={() => { if (link.trim() !== manual) onLink(link.trim()) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} placeholder={auto ? `auto : ${auto}` : 'mon-lien.com/compte'}
             style={{ width: '100%', boxSizing: 'border-box', height: 34, padding: '0 11px', borderRadius: 10, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }} />
         </>}
 
