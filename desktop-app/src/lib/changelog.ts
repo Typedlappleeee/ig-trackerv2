@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01m',
+    date: '2026-12-01',
+    title: { fr: 'Clavier iOS : correction automatique enfin coupée sur tous les iPhones', en: 'iOS keyboard: auto-correction now turned off on every iPhone' },
+    items: {
+      fr: [
+        'Le réglage « Keyboards » n’était pas trouvé sur certains iPhones (SEDRA7, LINAGER9…) : la correction automatique restait active et pouvait modifier les légendes.',
+        'ScaleFlow ouvre maintenant les Réglages directement et passe par leur recherche (« Auto-Correction »). Testé en vrai sur KENZAFR1, 4, 6 et 8.',
+      ],
+      en: [
+        'The “Keyboards” setting wasn’t found on some iPhones (SEDRA7, LINAGER9…): auto-correction stayed on and could change captions.',
+        'ScaleFlow now opens Settings directly and uses their search (“Auto-Correction”). Tested for real on KENZAFR1, 4, 6 and 8.',
+      ],
+    },
+  },
+  {
     id: '2026-12-01l',
     date: '2026-12-01',
     title: { fr: 'Posting iRemoTech : deux blocages corrigés, reprogrammation plus claire', en: 'iRemoTech posting: two blockers fixed, clearer rescheduling' },

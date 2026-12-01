@@ -4650,6 +4650,7 @@ export const EN: Dict = {
     "session introuvable (ou pas le droit de la modifier)": "session not found (or no right to change it)",
     "la session a déjà démarré": "the session has already started",
     "(position par défaut)": "(default position)",
+    "⚠ réglage « Keyboards » introuvable (Réglages et Spotlight)": "⚠ “Keyboards” setting not found (Settings and Spotlight)",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

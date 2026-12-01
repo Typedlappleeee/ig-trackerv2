@@ -846,41 +846,119 @@ async function findWordPoint(
 /** Interrupteur iOS ACTIF = piste verte visible à gauche du rond blanc. Pure. */
 export const iosToggleOn = ([r, g, b]: [number, number, number]) => g > 170 && r < 140 && b < 160
 
-/** Coupe la CORRECTION AUTOMATIQUE du clavier iOS (Réglages › Général › Clavier) : sinon le clavier anglais remplace
- *  les mots français au moment de valider (« Clique ici » → « Clique I I » sur un sticker lien, le 21/11/2026).
- *  Accès par Spotlight (« Keyboard » → résultat Réglages « Keyboards » ; le schéma app-prefs est refusé par iRemoTech).
- *  Vérifié à l'écran ; true = coupée (ou déjà coupée). */
-export async function disableAutoCorrect(key: string, deviceId: string, hooks?: VisionHooks): Promise<boolean> {
-  hooks?.log?.('⌨️ Clavier iOS : coupure de la correction et de la majuscule automatiques (une fois par iPhone)…')
+/** Secours : page Clavier par Spotlight (« Keyboard » → résultat Réglages « Keyboards · General » en haut de la liste),
+ *  puis haut de page et un demi-écran plus bas (section « All Keyboards »). true = page ouverte. */
+async function keyboardSettingsBySpotlight(key: string, deviceId: string, W: number, H: number, hooks?: VisionHooks): Promise<boolean> {
   await sendAction(key, deviceId, { type: 'press', name: 'home' })
   await sleep(1200)
-  const s0 = await snapRetry(key, deviceId)
-  const { w: W, h: H } = s0 ? await imgSize(s0) : { w: 0, h: 0 }
-  if (!W || !H) return false
   await sendAction(key, deviceId, { type: 'swipe', x1: Math.round(W / 2), y1: Math.round(0.42 * H), x2: Math.round(W / 2), y2: Math.round(0.72 * H), duration_ms: 350 })
   await sleep(1800)
   // Spotlight garde la recherche précédente → bouton ⊗ du champ (en bas à droite) avant de taper
   let scr = await readScreenWords(key, deviceId)
   if (scr?.words.some(o => o.cy > H * 0.93 && /[a-z]{3,}/i.test(o.text))) { await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.904 * W), y: Math.round(0.96 * H) }); await sleep(800) }
-  // « Keyboard » → résultat Réglages « Keyboards · General » (plus stable que « Auto-Correction », souvent noyé dans le web)
   await sendAction(key, deviceId, { type: 'text', text: 'Keyboard' })
   await sleep(2500)
   scr = await readScreenWords(key, deviceId)
   const hit = scr?.words.find(o => /^keyboards$/i.test(o.text) && o.cy < H * 0.3)
-  if (!hit || !scr?.words.some(o => /^general$/i.test(o.text) && o.cy < H * 0.3)) { hooks?.log?.('   ⚠ réglage « Keyboards » introuvable dans Spotlight'); await sendAction(key, deviceId, { type: 'press', name: 'home' }); return false }
+  if (!hit || !scr?.words.some(o => /^general$/i.test(o.text) && o.cy < H * 0.3)) { hooks?.log?.('   ⚠ réglage « Keyboards » introuvable (Réglages et Spotlight)'); await sendAction(key, deviceId, { type: 'press', name: 'home' }); return false }
   await sendAction(key, deviceId, { type: 'tap', x: hit.cx, y: hit.cy })
   await sleep(2800)
-  // Deux interrupteurs à couper : « Auto-Capitalization » (sinon les descriptions en minuscules prennent une majuscule)
-  // et « Auto-Correction » (sinon « ici » → « I I »). Vert à gauche du pouce = activé.
-  const targets: { re: RegExp; label: string; done: boolean }[] = [
-    { re: /^auto-?capitali[sz]ation$/i, label: 'majuscule automatique', done: false },
-    { re: /^auto-?correction$/i, label: 'correction automatique', done: false },
-  ]
-  // Page Keyboards : tout en haut puis un demi-écran plus bas → section « All Keyboards » (les deux interrupteurs)
-  // au milieu de l'écran (vu en vrai : en haut de page, « Auto-Capitalization » est à 93 % de la hauteur).
   const swipeV = (y1: number, y2: number) => sendAction(key, deviceId, { type: 'swipe', x1: Math.round(W / 2), y1: Math.round(y1 * H), x2: Math.round(W / 2), y2: Math.round(y2 * H), duration_ms: 350 })
   for (let i = 0; i < 2; i++) { await swipeV(0.3, 0.85); await sleep(700) }
   await swipeV(0.75, 0.4); await sleep(1200)
+  return true
+}
+
+/** Page Clavier des Réglages avec ses DEUX lignes « Auto-Capitalization » et « Auto-Correction » à l'écran. Les deux
+ *  sont exigées : le résultat de recherche « Auto-Correction » (General → Keyboard) n'a qu'une ligne et pas
+ *  d'interrupteur — le prendre pour la page aurait fait croire à une correction « déjà coupée ». Pure. */
+export function keyboardTogglesShown(words: { text: string; cx: number; cy: number }[], W: number, H: number): boolean {
+  const row = (re: RegExp) => words.some(o => re.test(o.text) && o.cx < W * 0.6 && o.cy > H * 0.1 && o.cy < H * 0.95)
+  return row(KB_CORRECTION) && row(KB_CAPITALIZATION)
+}
+// « Auto- » souvent caché par le bouton AssistiveTouch posé sur le bord gauche : lu « -Capitalization » sur KENZAFR1
+// (01/12/2026) — la page était bien ouverte mais pas reconnue
+const KB_CORRECTION = /^(auto)?-?correction$/i
+const KB_CAPITALIZATION = /^(auto)?-?capitali[sz]ation$/i
+/** Page d'accueil des Réglages (titre « Settings » en haut, ou champ « Search » en bas avec « Airplane Mode »). Pure. */
+export function settingsRootShown(words: { text: string; cy: number }[], H: number): boolean {
+  return words.some(o => /^settings$/i.test(o.text) && o.cy < H * 0.2)
+    || (settingsSearchField(words, H) && words.some(o => /^airplane$/i.test(o.text)))
+}
+/** Champ « Search » des Réglages en bas de l'écran (accueil des Réglages, ou leur page de recherche — rouverte telle
+ *  quelle, vu sur KENZAFR1 le 01/12/2026 ; lu « Search » ou « |Search » avec le curseur). Pure. */
+export function settingsSearchField(words: { text: string; cy: number }[], H: number): boolean {
+  return words.some(o => o.cy > H * 0.85 && o.text.replace(/[^a-z]/gi, '').toLowerCase() === 'search')
+    // page de recherche rouverte : « Suggestions » / « Recents » en haut, ou « No Results for … » (libellé du champ grisé, souvent pas lu)
+    || words.some(o => /^(suggestions|recents)$/i.test(o.text) && o.cy < H * 0.25)
+    || (words.some(o => /^no$/i.test(o.text)) && words.some(o => /^results$/i.test(o.text)))
+}
+/** Texte déjà tapé dans le champ de recherche (pas le libellé « Search », pas l'icône micro) → à effacer par le ⊗. Pure. */
+export function settingsSearchHasText(words: { text: string; cx: number; cy: number }[], W: number, H: number): boolean {
+  return words.some(o => o.cy > H * 0.88 && o.cx < W * 0.72 && o.text.replace(/[^a-z]/gi, '').length >= 3 && o.text.replace(/[^a-z]/gi, '').toLowerCase() !== 'search')
+}
+
+/** Coupe la CORRECTION AUTOMATIQUE du clavier iOS (Réglages › Général › Clavier) : sinon le clavier anglais remplace
+ *  les mots français au moment de valider (« Clique ici » → « Clique I I » sur un sticker lien, le 21/11/2026).
+ *  Accès (testé en vrai le 01/12/2026 sur KENZAFR4) : Réglages ouverts directement (`open_app` `ios_settings`), qui
+ *  rouvrent la DERNIÈRE page vue — souvent déjà la page Clavier ; sinon retour à l'accueil des Réglages, leur champ
+ *  « Search » en bas, « Auto-Correction » → 1er résultat « General → Keyboard », qui ouvre la page Clavier déjà
+ *  défilée sur les deux interrupteurs. Spotlight seulement en secours : « Keyboard » y affiche d'abord des résultats web,
+ *  le réglage est tout en bas (cause du « réglage introuvable » sur SEDRA7 / LINAGER9). Vérifié à l'écran ;
+ *  true = coupée (ou déjà coupée). */
+export async function disableAutoCorrect(key: string, deviceId: string, hooks?: VisionHooks): Promise<boolean> {
+  hooks?.log?.('⌨️ Clavier iOS : coupure de la correction et de la majuscule automatiques (une fois par iPhone)…')
+  await sendAction(key, deviceId, { type: 'open_app', target: 'ios_settings' })
+  await sleep(2500)
+  let scr = await readScreenWords(key, deviceId)
+  if (!scr) return false
+  const { W, H } = scr
+  let atToggles = keyboardTogglesShown(scr.words, W, H)
+  if (!atToggles) {
+    // une autre page des Réglages : flèche retour (en haut à gauche) jusqu'à l'accueil des Réglages
+    for (let i = 0; i < 4 && scr && !settingsRootShown(scr.words, H) && !settingsSearchField(scr.words, H); i++) {
+      await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.096 * W), y: Math.round(0.064 * H) })
+      await sleep(1200)
+      scr = await readScreenWords(key, deviceId)
+    }
+    if (scr && (settingsRootShown(scr.words, H) || settingsSearchField(scr.words, H))) {
+      await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.49 * W), y: Math.round(0.922 * H) })
+      await sleep(1200)
+      // recherche précédente restée dans le champ → bouton ⊗
+      scr = await readScreenWords(key, deviceId)
+      // (le ⊗ n'existe que s'il y a du texte : sans texte, à cet endroit c'est le micro — vu sur KENZAFR1)
+      if (scr && settingsSearchHasText(scr.words, W, H)) { await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.687 * W), y: Math.round(0.922 * H) }); await sleep(700) }
+      // résultat « Auto-Correction » (General → Keyboard) en haut de la liste
+      const findHit = () => scr?.words.find(o => /^auto-?correction$/i.test(o.text) && o.cy < H * 0.4) ?? null
+      await sendAction(key, deviceId, { type: 'text', text: 'Auto-Correction' })
+      await sleep(2500)
+      scr = await readScreenWords(key, deviceId)
+      // pas de résultat : un ancien texte s'est collé devant (vu sur KENZAFR1 : « Auto-CorrectionAuto-Correction ») → ⊗ et on retape
+      if (!findHit() && scr && settingsSearchHasText(scr.words, W, H)) {
+        await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.687 * W), y: Math.round(0.922 * H) })
+        await sleep(800)
+        await sendAction(key, deviceId, { type: 'text', text: 'Auto-Correction' })
+        await sleep(2500)
+        scr = await readScreenWords(key, deviceId)
+      }
+      const hit = findHit()
+      if (hit) {
+        await sendAction(key, deviceId, { type: 'tap', x: hit.cx, y: hit.cy })
+        await sleep(2800)
+        scr = await readScreenWords(key, deviceId)
+        atToggles = !!scr && keyboardTogglesShown(scr.words, W, H)
+        if (!atToggles) { await sleep(1500); scr = await readScreenWords(key, deviceId); atToggles = !!scr && keyboardTogglesShown(scr.words, W, H) }
+      }
+    }
+  }
+  if (!atToggles && !await keyboardSettingsBySpotlight(key, deviceId, W, H, hooks)) return false
+  // Deux interrupteurs à couper : « Auto-Capitalization » (sinon les descriptions en minuscules prennent une majuscule)
+  // et « Auto-Correction » (sinon « ici » → « I I »). Vert à gauche du pouce = activé.
+  const targets: { re: RegExp; label: string; done: boolean }[] = [
+    { re: KB_CAPITALIZATION, label: 'majuscule automatique', done: false },
+    { re: KB_CORRECTION, label: 'correction automatique', done: false },
+  ]
+  const swipeV = (y1: number, y2: number) => sendAction(key, deviceId, { type: 'swipe', x1: Math.round(W / 2), y1: Math.round(y1 * H), x2: Math.round(W / 2), y2: Math.round(y2 * H), duration_ms: 350 })
   for (let k = 0; k < 8 && targets.some(t => !t.done); k++) {
     scr = await readScreenWords(key, deviceId)
     if (!scr) { await sleep(1200); continue }
