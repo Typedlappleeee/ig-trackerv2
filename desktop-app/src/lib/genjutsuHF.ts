@@ -381,7 +381,7 @@ export function buildWanPrompt(o: WanPromptOpts): string {
   const clean = o.keepText
     ? 'On-screen text: keep the captions and on-screen texts of <<<video_1>>> exactly as they are; remove only watermarks and logos.'
     : 'Clean frame: remove all captions, subtitles, on-screen text, watermarks, logos and stickers, and restore the underlying background.'
-  // Solo : prompt par défaut de l'équipe (version du 30/11/2026), mot pour mot avec les réglages par défaut (textes gardés,
+  // Solo : prompt par défaut de l'équipe (version du 01/12/2026), mot pour mot avec les réglages par défaut (textes gardés,
   // tenue de la vidéo). Les options « tenue » et « retirer les textes » ne changent que leur paragraphe.
   if (!o.duo) {
     const own = !!(o.modelOutfit || outfit)
@@ -389,7 +389,7 @@ export function buildWanPrompt(o: WanPromptOpts): string {
       ? 'CLOTHING:\nShe wears exactly the same outfit as in <<<image_1>>> (same garments, colors, cut, fabric and details), fitted naturally to her body, not the outfit of the original woman in <<<video_1>>>. Never add, remove or invent any other clothing.'
       : outfit
         ? `CLOTHING:\nShe wears ${outfit}, fitted naturally to her body from <<<image_1>>>, at every frame. Do not copy the original woman's clothing from <<<video_1>>> nor any clothing from <<<image_1>>>. Never add, remove or invent any other clothing.`
-        : "CLOTHING AND EXPOSURE:\nCopy the original woman's clothing state EXACTLY at every frame. If clothed, preserve the identical outfit, fabric, fit and coverage, adapted naturally to the new body and medium-large bust. If partially nude or nude, preserve precisely the original level of exposure. Never add, remove, invent or modify clothing or body coverage. Ignore all clothing from <<<image_1>>>."
+        : "CLOTHING:\nCopy the original woman's clothing exactly at every frame, including the identical outfit, fabric, fit and coverage, adapted naturally to the new body and medium-large bust. Never add, remove, invent or modify clothing or body coverage. Ignore all clothing from <<<image_1>>>."
     const captions = o.keepText
       ? 'Preserve every caption character for character, with identical typography, position and timing. Remove only watermarks and logos.'
       : 'Remove all captions, subtitles, on-screen text, watermarks, logos and stickers, and restore the underlying background.'

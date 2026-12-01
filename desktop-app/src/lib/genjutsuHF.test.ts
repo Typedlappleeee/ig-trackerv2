@@ -17,8 +17,8 @@ Preserve the original woman's exact poses, movements, gestures, hand positions, 
 
 Match every camera angle precisely. Front remains front, profile remains profile, back remains back. Never reveal a face when the original shows only the back.
 
-CLOTHING AND EXPOSURE:
-Copy the original woman's clothing state EXACTLY at every frame. If clothed, preserve the identical outfit, fabric, fit and coverage, adapted naturally to the new body and medium-large bust. If partially nude or nude, preserve precisely the original level of exposure. Never add, remove, invent or modify clothing or body coverage. Ignore all clothing from <<<image_1>>>.
+CLOTHING:
+Copy the original woman's clothing exactly at every frame, including the identical outfit, fabric, fit and coverage, adapted naturally to the new body and medium-large bust. Never add, remove, invent or modify clothing or body coverage. Ignore all clothing from <<<image_1>>>.
 
 UNCHANGED ELEMENTS:
 Preserve all other people, background, objects, camera movement, framing, lighting, shadows, colors, original audio and timing.
@@ -89,7 +89,7 @@ describe('WAN 3.0 + duo', () => {
     expect(clean).not.toContain('Preserve every caption')
     const own = buildWanPrompt({ duo: false, keepText: true, outfit: 'a red bikini' })
     expect(own).toContain('She wears a red bikini')
-    expect(own).not.toContain('CLOTHING AND EXPOSURE')
+    expect(own).not.toContain('Copy the original woman')
     expect(own).toContain("physical identity and her outfit")
   })
   it('prompt duo : gauche = image_1, droite = image_2', () => {

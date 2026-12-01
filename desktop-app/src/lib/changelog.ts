@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01h',
+    date: '2026-12-01',
+    title: { fr: 'Genjutsu : nouveau prompt WAN par défaut', en: 'Genjutsu: new default WAN prompt' },
+    items: {
+      fr: ['Le moteur WAN 3.0 utilise le nouveau prompt de l’équipe par défaut : la tenue de la vidéo d’origine est recopiée à l’identique à chaque image, sans rien ajouter ni retirer.'],
+      en: ['The WAN 3.0 engine uses the team’s new prompt by default: the outfit of the original video is copied identically at every frame, with nothing added or removed.'],
+    },
+  },
+  {
     id: '2026-12-01g',
     date: '2026-12-01',
     title: { fr: 'Spoofer en copies : plus d’échecs « clé API refusée » sur les longues séries', en: 'Spoof into copies: no more “API key refused” failures on long batches' },
