@@ -4639,6 +4639,14 @@ export const EN: Dict = {
     "Supprimer cette session de la liste": "Delete this session from the list",
     "Supprimer cette session ?": "Delete this session?",
     "Elle disparaît de la liste. Les posts déjà publiés ne sont pas touchés.": "It disappears from the list. Posts already published are not affected.",
+    "Choisir une autre heure de lancement (heure de Paris)": "Pick another start time (Paris time)",
+    "🕒 Reprogrammer": "🕒 Reschedule",
+    "Reprendre cette session à une heure choisie (heure de Paris)": "Resume this session at a chosen time (Paris time)",
+    "🕒 Reprendre plus tard": "🕒 Resume later",
+    "🕒 Nouvelle heure de lancement": "🕒 New start time",
+    "🕒 Reprendre à": "🕒 Resume at",
+    "Choisis une heure dans le futur": "Pick a time in the future",
+    "Trop tard : la session a déjà démarré": "Too late: the session has already started",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6178,5 +6186,7 @@ export const EN: Dict = {
     ["Reprise impossible : {0}{1}", "Resume impossible: {0}{1}"],
     ["↻ Reprendre ({0} restante(s))", "↻ Resume ({0} left)"],
     ["↻ Reprise · {0}", "↻ Resume · {0}"],
+    ["Session reprogrammée : {0} (heure de Paris)", "Session rescheduled: {0} (Paris time)"],
+    ["Reprise programmée à {0} (heure de Paris) : {1} tâche(s){2}", "Resume scheduled at {0} (Paris time): {1} task(s){2}"],
   ],
 }

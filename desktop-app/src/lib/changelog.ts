@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01k',
+    date: '2026-12-01',
+    title: { fr: 'Serveur : reprogrammer une session à plus tard', en: 'Server: reschedule a session for later' },
+    items: {
+      fr: [
+        'Page Serveur : « 🕒 Reprogrammer » sur une session programmée ou en attente, pour choisir une autre heure de lancement (heure de Paris).',
+        'Sur une session interrompue ou arrêtée : « 🕒 Reprendre plus tard » programme la reprise à l’heure choisie (mêmes règles que « Reprendre »).',
+      ],
+      en: [
+        'Server page: “🕒 Reschedule” on a scheduled or waiting session, to pick another start time (Paris time).',
+        'On an interrupted or stopped session: “🕒 Resume later” schedules the resume at the chosen time (same rules as “Resume”).',
+      ],
+    },
+  },
+  {
     id: '2026-12-01j',
     date: '2026-12-01',
     title: { fr: 'Serveur : supprimer une session de la liste', en: 'Server: delete a session from the list' },

@@ -69,6 +69,12 @@ export async function cancelServerRun(r: ServerRun): Promise<void> {
   else await supabase.from('irt_server_runs').update({ cancel_requested: true }).eq('id', r.id)
 }
 /** Session programmée → lancée tout de suite. */
+/** Reprogramme une session pas encore commencée (programmée ou en attente) à `at`. false = elle a démarré entre-temps. */
+export async function rescheduleServerRun(r: ServerRun, at: Date): Promise<boolean> {
+  const { data } = await supabase.from('irt_server_runs').update({ status: 'scheduled', progress: { ...(r.progress ?? {}), runAt: at.toISOString() } })
+    .eq('id', r.id).in('status', ['scheduled', 'queued']).select('id')
+  return !!data?.length
+}
 export async function startServerRunNow(r: ServerRun): Promise<void> {
   await supabase.from('irt_server_runs').update({ status: 'queued' }).eq('id', r.id).eq('status', 'scheduled')
 }
@@ -132,7 +138,7 @@ export function startedPhones(plan: ServerPlan, lines: string[]): Set<string> {
   return new Set(plan.phones.filter(p => lines.some(l => l.startsWith(`[${p.name}]`))).map(p => p.dev))
 }
 /** Reprend une session interrompue dans une nouvelle session (voir `resumePlan`). */
-export async function resumeInterrupted(s: Scope, r: ServerRun, byName: string | null): Promise<{ ok: boolean; n?: number; check?: { phone: string; container: string }[]; error?: string }> {
+export async function resumeInterrupted(s: Scope, r: ServerRun, byName: string | null, runAt?: Date | null): Promise<{ ok: boolean; n?: number; check?: { phone: string; container: string }[]; error?: string }> {
   const { data, error } = await supabase.from('irt_server_runs').select('plan').eq('id', r.id).maybeSingle()
   if (error || !data) return { ok: false, error: error?.message ?? 'session introuvable' }
   const plan0 = (data as { plan: ServerPlan }).plan
@@ -146,7 +152,7 @@ export async function resumeInterrupted(s: Scope, r: ServerRun, byName: string |
   }
   const { plan, check } = resumePlan(plan0, r.progress?.results, startedPhones(plan0, lines))
   if (!plan) return { ok: false, error: check.length ? 'il ne reste que des tâches à vérifier à la main' : 'tout a déjà été fait', check }
-  const out = await enqueueServerRun(s, plan, `↻ Reprise · ${planTitle(plan)}`, byName)
+  const out = await enqueueServerRun(s, plan, `↻ Reprise · ${planTitle(plan)}`, byName, runAt)
   // l'ancienne session est marquée « reprise lancée » : plus de bouton « Reprendre » (jamais deux reprises = doubles posts)
   if (out.ok) await supabase.from('irt_server_runs').update({ progress: { ...(r.progress ?? {}), resumedAt: new Date().toISOString() } }).eq('id', r.id)
   return out.ok ? { ok: true, n: planTotal(plan), check } : { ok: false, error: out.error, check }

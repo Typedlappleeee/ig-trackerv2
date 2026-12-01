@@ -5,11 +5,11 @@
 // Visible par toute l'agence. Les résultats par compte vont aussi dans la page Résultats.
 import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, relaunchFailed, resumeInterrupted, deleteServerRun, listWorkers, phoneProgress, failedJobs, runStats,
+  listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, rescheduleServerRun, relaunchFailed, resumeInterrupted, deleteServerRun, listWorkers, phoneProgress, failedJobs, runStats,
   listRoutines, setRoutineEnabled, setRoutineOpt, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
-import { describeRhythm, ROUTINE_LABEL, fmtZoned, PARIS } from '@/lib/irtRoutine'
+import { describeRhythm, ROUTINE_LABEL, fmtZoned, PARIS, parisInputToUtc, utcToParisInput } from '@/lib/irtRoutine'
 import { ServerTimeline, ServerFailures } from '@/components/IrtServerDay'
 import { confirmDialog, toast } from '@/lib/ui'
 
@@ -70,6 +70,8 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
   const [raw, setRaw] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
   const [busy, setBusy] = useState<string | null>(null)
+  // reprogrammer : session ouverte dans le petit formulaire (« move » = programmée / en attente, « resume » = reprise plus tard)
+  const [resched, setResched] = useState<{ id: string; mode: 'move' | 'resume'; at: string } | null>(null)
   const [tickN, setTickN] = useState(0)
   const lastId = useRef(0)
   const box = useRef<HTMLDivElement>(null)
@@ -149,6 +151,10 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
               </span>
             )}
             {r.status === 'scheduled' && <button type="button" style={btn} disabled={busy === r.id} onClick={e => { e.stopPropagation(); void act(r.id, () => startServerRunNow(r)) }}>▶ Lancer maintenant</button>}
+            {(r.status === 'scheduled' || (r.status === 'queued' && !r.cancel_requested)) && <button type="button" style={btn} disabled={busy === r.id} title="Choisir une autre heure de lancement (heure de Paris)"
+              onClick={e => { e.stopPropagation(); setResched({ id: r.id, mode: 'move', at: utcToParisInput(p.runAt ? Date.parse(p.runAt) : Date.now() + 3600e3) }) }}>🕒 Reprogrammer</button>}
+            {resumable && <button type="button" style={btn} disabled={busy === r.id} title="Reprendre cette session à une heure choisie (heure de Paris)"
+              onClick={e => { e.stopPropagation(); setResched({ id: r.id, mode: 'resume', at: utcToParisInput(Date.now() + 3600e3) }) }}>🕒 Reprendre plus tard</button>}
             {resumable && <button type="button" style={{ ...btn, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} disabled={busy === r.id}
               title="Nouvelle session avec tout ce qui n’a pas été fait. Les posts réussis ne sont jamais refaits. Le post qui était en cours sur chaque iPhone au moment de la coupure n’est pas relancé (il est peut-être parti) : à vérifier."
               onClick={e => { e.stopPropagation(); void confirmDialog({ title: 'Reprendre cette session ?', text: 'Une nouvelle session refait tout ce qui n’a pas été fait. Les posts réussis ne sont jamais refaits. Le post qui était en cours sur chaque iPhone au moment de la coupure n’est pas relancé : il est peut-être parti, vérifie ces comptes.', confirmLabel: 'Reprendre' }).then(y => { if (y) void act(r.id, async () => {
@@ -165,6 +171,31 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
               onClick={e => { e.stopPropagation(); void confirmDialog({ title: 'Supprimer cette session ?', text: 'Elle disparaît de la liste. Les posts déjà publiés ne sont pas touchés.', confirmLabel: 'Supprimer', danger: true }).then(y => { if (y) void act(r.id, () => deleteServerRun(r)) }) }}>✕</button>}
             <span style={{ fontSize: 12, color: DIM }}>{isOpen ? '▴' : '▾'}</span>
           </span>
+          {resched?.id === r.id && (
+            <div onClick={e => e.stopPropagation()} style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, border: '1px solid rgba(233,196,106,0.35)', background: 'rgba(233,196,106,0.06)' }}>
+              <span style={{ fontSize: 12.5, fontWeight: 600, color: INK }}>{resched.mode === 'move' ? '🕒 Nouvelle heure de lancement' : '🕒 Reprendre à'}</span>
+              <input type="datetime-local" value={resched.at} onChange={e => setResched({ ...resched, at: e.target.value })} style={{ ...btn, cursor: 'text', colorScheme: 'dark' }} />
+              <span style={{ fontSize: 12, fontWeight: 600, color: GOLD }}>heure de Paris</span>
+              <button type="button" style={{ ...btn, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} disabled={busy === r.id}
+                onClick={() => {
+                  const ms = parisInputToUtc(resched.at)
+                  if (!ms || ms < Date.now() + 60_000) { toast('Choisis une heure dans le futur', 'bad'); return }
+                  const at = new Date(ms), mode = resched.mode
+                  void act(r.id, async () => {
+                    if (mode === 'move') {
+                      const ok = await rescheduleServerRun(r, at)
+                      toast(ok ? `Session reprogrammée : ${fmtZoned(ms)} (heure de Paris)` : 'Trop tard : la session a déjà démarré', ok ? 'ok' : 'bad')
+                    } else {
+                      const out = await resumeInterrupted(scope, r, byName, at)
+                      const chk = out.check?.length ? ` · à vérifier (post en cours à la coupure) : ${out.check.slice(0, 6).map(c => `${c.container} (${c.phone})`).join(', ')}${out.check.length > 6 ? '…' : ''}` : ''
+                      toast(out.ok ? `Reprise programmée à ${fmtZoned(ms)} (heure de Paris) : ${out.n} tâche(s)${chk}` : `Reprise impossible : ${out.error}${chk}`, out.ok ? 'ok' : 'bad')
+                    }
+                    setResched(null)
+                  })
+                }}>Valider</button>
+              <button type="button" style={{ ...btn, color: MUTED }} onClick={() => setResched(null)}>Annuler</button>
+            </div>
+          )}
           {total > 0 && r.status !== 'scheduled' && (
             <div style={{ flexBasis: '100%', height: 4, borderRadius: 99, background: 'rgba(255,255,255,0.06)', overflow: 'hidden', display: 'flex' }}>
               <div style={{ width: `${(ok / total) * 100}%`, background: OK, transition: 'width .6s' }} />

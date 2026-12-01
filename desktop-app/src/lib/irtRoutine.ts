@@ -53,6 +53,11 @@ export function parisInputToUtc(v: string): number | null {
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || hh > 23 || mi > 59) return null
   return zonedToUtc(y, mo - 1, d, hh, mi, PARIS)
 }
+/** Instant (ms) → valeur d'un champ date-heure du navigateur (« AAAA-MM-JJTHH:MM ») à l'heure de PARIS. Pure. */
+export function utcToParisInput(at: number): string {
+  const d = new Date(at + tzOffset(at, PARIS))
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
+}
 const parts = (at: number, tz: string) => Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: tz, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   .formatToParts(new Date(at)).map(x => [x.type, x.value])) as Record<string, string>
 /** « 01/12 14:00 » à l'heure de Paris (ou d'un autre fuseau). Pure. */

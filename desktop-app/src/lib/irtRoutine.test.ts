@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, parisInputToUtc, fmtZoned, sameClockAsParis, PARIS, type RoutineDef, type RoutineEnv, type BankRowLite } from './irtRoutine'
+import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, parisInputToUtc, utcToParisInput, fmtZoned, sameClockAsParis, PARIS, type RoutineDef, type RoutineEnv, type BankRowLite } from './irtRoutine'
 
 const opts = { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }
 const vid = (id: string, title: string, used = 0): BankRowLite => ({ id, title, storage_path: `v/${id}.mp4`, file_url: null, used_count: used })
@@ -109,6 +109,10 @@ describe('heure de Paris pour tout ce qui est programmé', () => {
     // hiver (UTC+1) et été (UTC+2)
     expect(new Date(parisInputToUtc('2026-12-01T14:00')!).toISOString()).toBe('2026-12-01T13:00:00.000Z')
     expect(new Date(parisInputToUtc('2026-07-01T14:00')!).toISOString()).toBe('2026-07-01T12:00:00.000Z')
+    // aller-retour : champ date-heure à l'heure de Paris (hiver et été)
+    expect(utcToParisInput(Date.parse('2026-12-01T13:00:00Z'))).toBe('2026-12-01T14:00')
+    expect(utcToParisInput(Date.parse('2026-07-01T12:00:00Z'))).toBe('2026-07-01T14:00')
+    expect(parisInputToUtc(utcToParisInput(Date.parse('2026-12-02T05:30:00Z')))).toBe(Date.parse('2026-12-02T05:30:00Z'))
     // nuit du changement d'heure (29/03/2026 : 02:00 → 03:00)
     expect(new Date(parisInputToUtc('2026-03-29T03:30')!).toISOString()).toBe('2026-03-29T01:30:00.000Z')
     expect(parisInputToUtc('')).toBeNull()
