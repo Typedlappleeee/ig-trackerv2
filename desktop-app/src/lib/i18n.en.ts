@@ -4647,6 +4647,9 @@ export const EN: Dict = {
     "🕒 Reprendre à": "🕒 Resume at",
     "Choisis une heure dans le futur": "Pick a time in the future",
     "Trop tard : la session a déjà démarré": "Too late: the session has already started",
+    "session introuvable (ou pas le droit de la modifier)": "session not found (or no right to change it)",
+    "la session a déjà démarré": "the session has already started",
+    "(position par défaut)": "(default position)",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6188,5 +6191,9 @@ export const EN: Dict = {
     ["↻ Reprise · {0}", "↻ Resume · {0}"],
     ["Session reprogrammée : {0} (heure de Paris)", "Session rescheduled: {0} (Paris time)"],
     ["Reprise programmée à {0} (heure de Paris) : {1} tâche(s){2}", "Resume scheduled at {0} (Paris time): {1} task(s){2}"],
+    ["session « {0} », elle ne peut plus être reprogrammée", "session “{0}”, it can no longer be rescheduled"],
+    ["Pas reprogrammée : {0}", "Not rescheduled: {0}"],
+    ["fenêtre « {0} » → Share{1}{2}", "“{0}” sheet → Share{1}{2}"],
+    ["(bouton bleu {0}, {1})", "(blue button {0}, {1})"],
   ],
 }

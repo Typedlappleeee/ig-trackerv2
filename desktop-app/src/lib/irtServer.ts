@@ -69,11 +69,16 @@ export async function cancelServerRun(r: ServerRun): Promise<void> {
   else await supabase.from('irt_server_runs').update({ cancel_requested: true }).eq('id', r.id)
 }
 /** Session programmée → lancée tout de suite. */
-/** Reprogramme une session pas encore commencée (programmée ou en attente) à `at`. false = elle a démarré entre-temps. */
-export async function rescheduleServerRun(r: ServerRun, at: Date): Promise<boolean> {
-  const { data } = await supabase.from('irt_server_runs').update({ status: 'scheduled', progress: { ...(r.progress ?? {}), runAt: at.toISOString() } })
-    .eq('id', r.id).in('status', ['scheduled', 'queued']).select('id')
-  return !!data?.length
+/** Reprogramme une session pas encore commencée (programmée ou en attente) à `at`. Raison précise si ça n'a pas pris
+ *  (refus de la base, session démarrée entre-temps…) : avant, un échec ne disait rien. */
+export async function rescheduleServerRun(r: ServerRun, at: Date): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await supabase.from('irt_server_runs').update({ status: 'scheduled', progress: { ...(r.progress ?? {}), runAt: at.toISOString() } })
+    .eq('id', r.id).in('status', ['scheduled', 'queued']).select('id, status, progress')
+  if (error) return { ok: false, error: error.message }
+  if (data?.length) return { ok: true }
+  const { data: cur } = await supabase.from('irt_server_runs').select('status').eq('id', r.id).maybeSingle()
+  const st = (cur as { status?: string } | null)?.status
+  return { ok: false, error: !st ? 'session introuvable (ou pas le droit de la modifier)' : st === 'running' ? 'la session a déjà démarré' : `session « ${st} », elle ne peut plus être reprogrammée` }
 }
 export async function startServerRunNow(r: ServerRun): Promise<void> {
   await supabase.from('irt_server_runs').update({ status: 'queued' }).eq('id', r.id).eq('status', 'scheduled')

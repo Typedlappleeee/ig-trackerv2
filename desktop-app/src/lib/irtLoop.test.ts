@@ -49,7 +49,7 @@ describe('onglet Profil reconnu', () => {
   })
 })
 
-import { needsPaste, originalAudioSheet, audioSheetShareWord, editsPromo, controlCenterShown, otherAppOpened, editProfileShown } from './iremotechVision'
+import { needsPaste, originalAudioSheet, aboutReelsSheet, audioSheetShareWord, editsPromo, controlCenterShown, otherAppOpened, editProfileShown } from './iremotechVision'
 describe('saisie et partage', () => {
   it('accents / emojis → collage ; ASCII (même sur plusieurs lignes) → saisie directe', () => {
     expect(needsPaste('vous êtes là ou pas ? 🙈')).toBe(true)
@@ -59,6 +59,9 @@ describe('saisie et partage', () => {
   it('fenêtre « Update on your original audio » reconnue', () => {
     expect(originalAudioSheet(['Update', 'on', 'your', 'original', 'audio', 'Share', 'Turn', 'off'].map(text => ({ text })))).toBe(true)
     expect(originalAudioSheet(['Rename', 'audio', 'Original', 'audio'].map(text => ({ text })))).toBe(false)
+    // variante « About Reels » (LINAGER8, 01/12/2026) : même traitement (bouton bleu de la feuille), titre sur une ligne
+    expect(originalAudioSheet([{ text: 'About', cy: 420 }, { text: 'Reels', cy: 421 }, { text: 'Share', cy: 600 }])).toBe(true)
+    expect(aboutReelsSheet([{ text: 'About', cy: 200 }, { text: 'Reels', cy: 500 }])).toBe(false)
   })
 })
 
@@ -140,6 +143,9 @@ describe('pub « Edits: Video Editor »', () => {
     const w = (text: string, cy: number) => ({ text, cy })
     expect(editsPromo([w('Edits:', 400), w('NWideo', 400), w('Editor', 401), w('Get', 600)])?.text).toBe('Edits:')
     expect(editsPromo([w('Reel', 300), w('Edits', 340), w('Post', 380), w('Story', 420)])).toBeNull()
+    // lu en vrai le 01/12/2026 (LINAGER1) : titre coupé sur deux lignes, « Get » plus bas
+    expect(editsPromo([w('Edits:', 400), w('Bator', 402), w('maker', 440), w('from', 440), w('Get', 700), w('on', 700)])?.text).toBe('Edits:')
+    expect(editsPromo([w('Edits', 400), w('Get', 700), w('from', 440)])?.text).toBe('Edits')
   })
 })
 

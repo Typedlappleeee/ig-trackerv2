@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01l',
+    date: '2026-12-01',
+    title: { fr: 'Posting iRemoTech : deux blocages corrigés, reprogrammation plus claire', en: 'iRemoTech posting: two blockers fixed, clearer rescheduling' },
+    items: {
+      fr: [
+        'Feuille « About Reels » après Share : son bouton bleu « Share » est maintenant trouvé même quand il est plus haut que d’habitude. Avant, le Reel n’était pas publié.',
+        'Pub « Edits: Video Editor » : reconnue même quand son titre est coupé sur deux lignes, et fermée tout de suite. Avant, Next était tapé dans le vide pendant plus d’une minute.',
+        'Page Serveur : si « Reprogrammer » ne prend pas, le message dit pourquoi (session déjà démarrée, refus…).',
+      ],
+      en: [
+        '“About Reels” sheet after Share: its blue “Share” button is now found even when it sits higher than usual. Before, the Reel was not published.',
+        '“Edits: Video Editor” ad: recognised even when its title wraps on two lines, and closed right away. Before, Next was tapped in vain for over a minute.',
+        'Server page: if “Reschedule” doesn’t take effect, the message says why (session already started, refused…).',
+      ],
+    },
+  },
+  {
     id: '2026-12-01k',
     date: '2026-12-01',
     title: { fr: 'Serveur : reprogrammer une session à plus tard', en: 'Server: reschedule a session for later' },

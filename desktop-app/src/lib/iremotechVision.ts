@@ -365,12 +365,21 @@ export async function closeControlCenterIfShown(key: string, deviceId: string, h
 export function editsPromo<T extends { text: string; cy: number }>(words: T[]): T | null {
   const t = words.find(o => /^edits:?$/i.test(o.text))
   if (!t) return null
-  return words.some(o => /^(editor|video)$/i.test(o.text) && Math.abs(o.cy - t.cy) < 30) ? t : null
+  const near = (re: RegExp, d: number) => words.some(o => o !== t && re.test(o.text) && Math.abs(o.cy - t.cy) < d)
+  // titre « Edits: Video Editor » sur la même ligne, ou « Editor / maker » juste dessous (titre sur 2 lignes), ou le bouton
+  // « Get » de l'App Store avec « Video / from Instagram » — jamais la feuille « Create » (Reel / Edits / Post / Story…)
+  return near(/^(editor|video)$/i, 30) || near(/^(editor|maker)$/i, 150) || (near(/^get$/i, 400) && near(/^(video|from|instagram|instagr)$/i, 150)) ? t : null
 }
-/** Fenêtre « Update on your original audio » affichée après Share (le Reel n'est pas encore parti). Pure. */
-export function originalAudioSheet(words: { text: string }[]): boolean {
+/** Fenêtre affichée après Share, Reel pas encore parti : « Update on your original audio », ou sa variante « About Reels »
+ *  (journal du 01/12/2026, LINAGER8 : bouton bleu « Share » de la feuille plus haut que d'habitude, jamais touché). Pure. */
+export function originalAudioSheet(words: { text: string; cy?: number }[]): boolean {
   const has = (re: RegExp) => words.some(o => re.test(o.text))
-  return has(/^original$/i) && has(/^audio$/i) && has(/^(update|turn)$/i)
+  if (has(/^original$/i) && has(/^audio$/i) && has(/^(update|turn)$/i)) return true
+  return aboutReelsSheet(words)
+}
+/** Feuille « About Reels » (titre « About » + « Reels » sur la même ligne). Pure. */
+export function aboutReelsSheet(words: { text: string; cy?: number }[]): boolean {
+  return words.some(a => /^about$/i.test(a.text) && words.some(r => /^reels?$/i.test(r.text) && (a.cy == null || r.cy == null || Math.abs(r.cy - a.cy) < 20)))
 }
 /** Bouton bleu « Share » DE la fenêtre « Update on your original audio » (vue en vrai : bouton plein à ~0,886 H, et
  *  dessous le lien « Turn off and share » à ~0,96 H, qu'il ne faut PAS taper — il coupe l'audio original et ne
@@ -1909,7 +1918,7 @@ async function finishPostFromGallery(key: string, deviceId: string, W: number, H
     const now = screenKey(words)
     stuck = prev && sameScreen(prev, now) ? stuck + 1 : 0
     prev = now
-    if (stuck >= 3) { hooks?.log?.('   l’écran ne change plus malgré les taps → on arrête de taper'); break }
+    if (stuck >= 3 && !editsPromo(words)) { hooks?.log?.('   l’écran ne change plus malgré les taps → on arrête de taper'); break }
     // Feuille « Sharing posts » (1re publication : compte public, réutilisation) → gros bouton bleu OK
     if (words.some(o => /^sharing$/i.test(o.text)) && words.some(o => /^posts?$/i.test(o.text) && o.cy > H * 0.3)) {
       hooks?.log?.('   feuille « Sharing posts » → OK')
@@ -2112,15 +2121,15 @@ async function finishPostFromGallery(key: string, deviceId: string, W: number, H
       audioSeen = true
       // le bouton bleu plein « Share » DE LA FENÊTRE (jamais « Turn off and share » juste dessous)
       const sw = audioSheetShareWord(sh.words, sh.H)
-      const blue = sw ? null : await findBlueButton(sh.shot, 0.8, 0.93)
-      hooks?.log?.(`   fenêtre « Update on your original audio » → Share${j ? ' (2e essai)' : ''}`)
+      const blue = sw ? null : (await findBlueButton(sh.shot, 0.8, 0.93)) ?? (await findBlueButton(sh.shot, 0.55, 0.98))
+      hooks?.log?.(`   fenêtre « ${aboutReelsSheet(sh.words) ? 'About Reels' : 'Update on your original audio'} » → Share${j ? ' (2e essai)' : ''}${sw ? '' : blue ? ` (bouton bleu ${blue.cx}, ${blue.cy})` : ' (position par défaut)'}`)
       await sendAction(key, deviceId, { type: 'tap', x: sw ? sw.cx : blue ? blue.cx : Math.round(W / 2), y: sw ? sw.cy : blue ? blue.cy : Math.round(0.886 * H) })
       await sleep(4000)
     }
     // fenêtre toujours là → l'IA confirme la fenêtre (jamais le Share de la page : risque de double post)
     if (audioSeen) {
       const still = await readScreenWords(key, deviceId)
-      if (still && originalAudioSheet(still.words)) await rescue(key, deviceId, 'Confirm the "Update on your original audio" sheet by tapping ITS blue "Share" button (inside the sheet). Do not tap anything else.',
+      if (still && originalAudioSheet(still.words)) await rescue(key, deviceId, 'Confirm the sheet shown after Share ("Update on your original audio" or "About Reels") by tapping ITS blue "Share" button (inside the sheet). Do not tap anything else.',
         async () => { const r = await readScreenWords(key, deviceId); return !!r && !originalAudioSheet(r.words) }, hooks)
     }
     let st = await stillOnShare()

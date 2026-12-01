@@ -183,8 +183,8 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
                   const at = new Date(ms), mode = resched.mode
                   void act(r.id, async () => {
                     if (mode === 'move') {
-                      const ok = await rescheduleServerRun(r, at)
-                      toast(ok ? `Session reprogrammée : ${fmtZoned(ms)} (heure de Paris)` : 'Trop tard : la session a déjà démarré', ok ? 'ok' : 'bad')
+                      const out = await rescheduleServerRun(r, at)
+                      toast(out.ok ? `Session reprogrammée : ${fmtZoned(ms)} (heure de Paris)` : `Pas reprogrammée : ${out.error}`, out.ok ? 'ok' : 'bad')
                     } else {
                       const out = await resumeInterrupted(scope, r, byName, at)
                       const chk = out.check?.length ? ` · à vérifier (post en cours à la coupure) : ${out.check.slice(0, 6).map(c => `${c.container} (${c.phone})`).join(', ')}${out.check.length > 6 ? '…' : ''}` : ''
