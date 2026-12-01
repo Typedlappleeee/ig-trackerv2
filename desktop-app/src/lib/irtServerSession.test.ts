@@ -58,6 +58,22 @@ describe('page Serveur : charge, relance des ratés, chiffres', async () => {
     expect(again.phones.map(p => `${p.dev}:${p.jobs.length}`)).toEqual(['d1:1', 'd2:1'])
     expect(retryPlan(plan, [{ d: 'd1', n: '@a', ok: true, j: 0 }])).toBeNull()
   })
+  it('reprise d’une session interrompue : jamais un post réussi ni touché, jamais le post en cours à la coupure', async () => {
+    const { resumePlan, startedPhones } = await import('./irtServer')
+    const job = (c: string) => ({ container: c, vids: [], caption: '' })
+    const plan = { kind: 'reel' as const, opts: { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }, phones: [
+      { dev: 'd1', name: 'A', jobs: [job('@a1'), job('@a2'), job('@a3'), job('@a4'), job('@a5')] },   // a commencé : 0 ok, 1 raté, 2 touché, 3 en cours
+      { dev: 'd2', name: 'B', jobs: [job('@b1'), job('@b2')] },                                        // a commencé, rien de fini : b1 en cours
+      { dev: 'd3', name: 'C', jobs: [job('@c1'), job('@c2')] },                                        // jamais commencé : tout relancé
+    ] }
+    const results = [{ d: 'd1', n: '@a1', ok: true, j: 0 }, { d: 'd1', n: '@a2', ok: false, j: 1 }, { d: 'd1', n: '@a3', ok: false, j: 2, t: true }]
+    const started = startedPhones(plan, ['▶ Session « reel »', '[A] 📦 compte « @a4 »', '[B] 🎯 Recalibrage', '[AB] autre iPhone'])
+    expect([...started].sort()).toEqual(['d1', 'd2'])
+    const { plan: again, check } = resumePlan(plan, results, started)
+    expect(again!.phones.map(p => `${p.dev}:${p.jobs.map(j => j.container).join(',')}`)).toEqual(['d1:@a2,@a5', 'd2:@b2', 'd3:@c1,@c2'])
+    expect(check).toEqual([{ dev: 'd1', phone: 'A', container: '@a4' }, { dev: 'd2', phone: 'B', container: '@b1' }])
+    expect(resumePlan(plan, [...results, { d: 'd1', n: '@a2', ok: true, j: 1 }, { d: 'd1', n: '@a4', ok: true, j: 3 }, { d: 'd1', n: '@a5', ok: true, j: 4 }], new Set(['d1'])).plan!.phones.map(p => p.dev)).toEqual(['d2', 'd3'])
+  })
   it('chiffres des dernières 24 h', () => {
     const now = Date.now(), iso = (h: number) => new Date(now - h * 3600e3).toISOString()
     const run = (status: string, h: number, done: number, ok: number) => ({ id: status + h, title: null, status, cancel_requested: false, progress: { total: done, done, ok }, error: null, created_by_name: null, created_at: iso(h), started_at: null, finished_at: null, worker_id: null }) as never

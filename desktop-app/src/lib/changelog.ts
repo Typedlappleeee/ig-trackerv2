@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01i',
+    date: '2026-12-01',
+    title: { fr: 'Serveur : reprendre une session interrompue', en: 'Server: resume an interrupted session' },
+    items: {
+      fr: [
+        'Page Serveur : bouton « ↻ Reprendre » sur une session interrompue (serveur redémarré) ou arrêtée. Une nouvelle session refait tout ce qui n’a pas été fait.',
+        'Les posts réussis ne sont jamais refaits. Le post qui était en cours sur chaque iPhone au moment de la coupure n’est pas relancé (il est peut-être parti) : ces comptes sont listés, à vérifier.',
+      ],
+      en: [
+        'Server page: a “↻ Resume” button on an interrupted (server restarted) or stopped session. A new session redoes everything that wasn’t done.',
+        'Successful posts are never redone. The post that was in progress on each iPhone when it stopped is not rerun (it may have gone out): those accounts are listed, to check.',
+      ],
+    },
+  },
+  {
     id: '2026-12-01h',
     date: '2026-12-01',
     title: { fr: 'Genjutsu : nouveau prompt WAN par défaut', en: 'Genjutsu: new default WAN prompt' },

@@ -106,6 +106,49 @@ export function retryPlan(plan: ServerPlan, results: RunResult[] | undefined): S
   const phones = plan.phones.map(p => ({ ...p, jobs: p.jobs.filter((_, i) => retry.some(r => r.d === p.dev && r.j === i)) })).filter(p => p.jobs.length)
   return phones.length ? { ...plan, phones } : null
 }
+/** Reprise d'une session INTERROMPUE (serveur redémarré, session arrêtée) : tout ce qui n'a pas été fait, dans une
+ *  nouvelle session. Jamais refaites : les tâches réussies et celles dont le bouton de publication a été touché (`t`).
+ *  Relancées : les ratées et celles jamais commencées. La tâche qui était EN COURS sur un iPhone au moment de la coupure
+ *  (1re tâche sans résultat d'un iPhone qui avait commencé, `started`) n'est PAS relancée : le post est peut-être parti
+ *  → listée dans `check`, à vérifier à la main. Les tâches d'un iPhone passent dans l'ordre. Pure. */
+export function resumePlan(plan: ServerPlan, results: RunResult[] | undefined, started: Set<string>): { plan: ServerPlan | null; check: { dev: string; phone: string; container: string }[] } {
+  const check: { dev: string; phone: string; container: string }[] = []
+  const phones = plan.phones.map(p => {
+    const mine = (results ?? []).filter(r => r.d === p.dev && typeof r.j === 'number')
+    const done = new Set(mine.filter(r => r.ok || r.t).map(r => r.j as number))
+    const seen = new Set(mine.map(r => r.j as number))
+    const firstOpen = started.has(p.dev) ? p.jobs.findIndex((_, i) => !seen.has(i)) : -1
+    const jobs = p.jobs.filter((job, i) => {
+      if (done.has(i)) return false
+      if (i === firstOpen) { check.push({ dev: p.dev, phone: p.name, container: job.container }); return false }
+      return true
+    })
+    return { ...p, jobs }
+  }).filter(p => p.jobs.length)
+  return { plan: phones.length ? { ...plan, phones } : null, check }
+}
+/** iPhones d'une session qui ont commencé (au moins une ligne « [nom] … » au journal). Pure. */
+export function startedPhones(plan: ServerPlan, lines: string[]): Set<string> {
+  return new Set(plan.phones.filter(p => lines.some(l => l.startsWith(`[${p.name}]`))).map(p => p.dev))
+}
+/** Reprend une session interrompue dans une nouvelle session (voir `resumePlan`). */
+export async function resumeInterrupted(s: Scope, r: ServerRun, byName: string | null): Promise<{ ok: boolean; n?: number; check?: { phone: string; container: string }[]; error?: string }> {
+  const { data, error } = await supabase.from('irt_server_runs').select('plan').eq('id', r.id).maybeSingle()
+  if (error || !data) return { ok: false, error: error?.message ?? 'session introuvable' }
+  const plan0 = (data as { plan: ServerPlan }).plan
+  // journal complet (par pages de 500) : quels iPhones avaient commencé
+  const lines: string[] = []
+  for (let after = 0, i = 0; i < 40; i++) {
+    const page = await fetchServerLogs(r.id, after)
+    lines.push(...page.map(l => l.line))
+    if (page.length < 500) break
+    after = page[page.length - 1].id
+  }
+  const { plan, check } = resumePlan(plan0, r.progress?.results, startedPhones(plan0, lines))
+  if (!plan) return { ok: false, error: check.length ? 'il ne reste que des tâches à vérifier à la main' : 'tout a déjà été fait', check }
+  const out = await enqueueServerRun(s, plan, `↻ Reprise · ${planTitle(plan)}`, byName)
+  return out.ok ? { ok: true, n: planTotal(plan), check } : { ok: false, error: out.error, check }
+}
 /** Relance les tâches ratées d'une session terminée, dans une nouvelle session. */
 export async function relaunchFailed(s: Scope, r: ServerRun, byName: string | null): Promise<{ ok: boolean; n?: number; error?: string }> {
   const { data, error } = await supabase.from('irt_server_runs').select('plan').eq('id', r.id).maybeSingle()

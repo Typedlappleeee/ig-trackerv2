@@ -4630,6 +4630,11 @@ export const EN: Dict = {
     "pas enregistré sur cet iPhone dans le tableau de bord iRemoTech (ou sous un autre nom)": "not registered on this iPhone in the iRemoTech dashboard (or under another name)",
     "☑ Sauf NEW": "☑ Except NEW",
     "session refusée": "session refused",
+    "Nouvelle session avec tout ce qui n’a pas été fait. Les posts réussis ne sont jamais refaits. Le post qui était en cours sur chaque iPhone au moment de la coupure n’est pas relancé (il est peut-être parti) : à vérifier.": "New session with everything that wasn't done. Successful posts are never redone. The post that was in progress on each iPhone when it stopped is not rerun (it may have gone out): check it.",
+    "Reprendre cette session ?": "Resume this session?",
+    "Une nouvelle session refait tout ce qui n’a pas été fait. Les posts réussis ne sont jamais refaits. Le post qui était en cours sur chaque iPhone au moment de la coupure n’est pas relancé : il est peut-être parti, vérifie ces comptes.": "A new session redoes everything that wasn't done. Successful posts are never redone. The post that was in progress on each iPhone when it stopped is not rerun: it may have gone out, check those accounts.",
+    "il ne reste que des tâches à vérifier à la main": "only tasks to check by hand are left",
+    "tout a déjà été fait": "everything has already been done",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6164,5 +6169,10 @@ export const EN: Dict = {
     ["Coche tous les comptes de cet iPhone sauf les {0} NEW de moins de 24 h", "Ticks all accounts of this iPhone except the {0} NEW ones under 24 h"],
     ["{0} ▶ Copies ratées refaites : {1} · GPS {2}{3}", "{0} ▶ Failed copies redone: {1} · GPS {2}{3}"],
     ["Refaire les {0} copie(s) ratée(s)", "Redo the {0} failed copy(ies)"],
+    ["· à vérifier (post en cours à la coupure) : {0}{1}", "· to check (post in progress when it stopped): {0}{1}"],
+    ["Reprise lancée : {0} tâche(s){1}", "Resume started: {0} task(s){1}"],
+    ["Reprise impossible : {0}{1}", "Resume impossible: {0}{1}"],
+    ["↻ Reprendre ({0} restante(s))", "↻ Resume ({0} left)"],
+    ["↻ Reprise · {0}", "↻ Resume · {0}"],
   ],
 }
