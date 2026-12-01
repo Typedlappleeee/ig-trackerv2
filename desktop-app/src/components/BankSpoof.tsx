@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase'
 import { Btn, Modal, FIELD, toast } from '@/lib/ui'
 import { SPOOF_DEVICES } from '@/lib/studioTools'
 import { GPS_CITIES } from '@/lib/gps'
-import { API_ORIGIN } from '@/lib/scaleflowLink'
+import { API_ORIGIN, freshAccessToken } from '@/lib/scaleflowLink'
 
 const PARALLEL = 8 // copies traitées en même temps (chaque requête = une instance serveur à part)
 const MAX_COPIES = 20
@@ -39,16 +39,19 @@ export default function BankSpoof({ theme, items, orgId, onClose, onDone, folder
   const [run, setRun] = useState<{ done: number; failed: number; total: number; error?: string; broken?: string[] } | null>(null)
   // journal ligne par ligne (une ligne par copie) — copiable
   const journal = useRef<string[]>([])
+  // copies ratées de la dernière série (hors originaux cassés) : « Refaire les N copies ratées » ne relance qu'elles
+  const failedJobs = useRef<{ item: { id: string; title: string }; n: number; device: string }[]>([])
   const stop = useRef(false)
   const n = Math.max(1, Math.min(MAX_COPIES, Number(count) || 1))
   const running = !!run && run.done + run.failed < run.total
 
-  async function launch() {
+  async function launch(retry?: { item: { id: string; title: string }; n: number; device: string }[]) {
     if (dest === '+' && !newDest.trim()) { toast('Donne un nom au nouveau dossier', 'bad'); return }
     write('sf-bank-spoof-n', String(n)); write('sf-bank-spoof-device', device); write('sf-bank-spoof-gps', gps); write('sf-bank-spoof-dest', dest === '+' ? '' : dest)
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) { toast('Session expirée : reconnecte-toi', 'bad'); return }
-    const jobs = planSpoofCopies(items, n, device)
+    const jobs = retry ?? planSpoofCopies(items, n, device)
+    failedJobs.current = []
     // l'original est marqué « source de spoof » : la Story CTA ne le publiera jamais (seulement ses copies)
     try {
       const { data: cur } = await supabase.from('content_bank').select('id,tags').in('id', items.map(i => i.id))
@@ -57,7 +60,7 @@ export default function BankSpoof({ theme, items, orgId, onClose, onDone, folder
     let done = 0, failed = 0, next = 0, lastErr = ''
     const broken = new Map<string, string>()   // id de l'original → titre : fichier absent du stockage
     const now = () => new Date().toLocaleTimeString('fr-FR')
-    journal.current = [`${now()} ▶ Spoofer en copies : ${items.length} média(s) × ${n} copie(s) · appareil ${device} · GPS ${gps}${target ? ` · dossier « ${target} »` : ''}`]
+    journal.current = [retry ? `${now()} ▶ Copies ratées refaites : ${jobs.length} · GPS ${gps}${target ? ` · dossier « ${target} »` : ''}` : `${now()} ▶ Spoofer en copies : ${items.length} média(s) × ${n} copie(s) · appareil ${device} · GPS ${gps}${target ? ` · dossier « ${target} »` : ''}`]
     stop.current = false
     setRun({ done, failed, total: jobs.length })
     const worker = async () => {
@@ -67,22 +70,25 @@ export default function BankSpoof({ theme, items, orgId, onClose, onDone, folder
         // original déjà reconnu cassé (fichier absent) : ses autres copies sont sautées, sans nouvel essai
         if (broken.has(j.item.id)) { failed++; journal.current.push(`${now()} ⏭ ${j.item.title} · copie ${j.n} : original cassé, sautée`); setRun({ done, failed, total: jobs.length, error: lastErr || undefined, broken: [...broken.values()] }); continue }
         // 504 / 502 / coupure réseau (traitement serveur trop long, serveur saturé) → 2 nouveaux essais espacés
-        let ok = false, err = ''
+        let ok = false, err = '', renew = false
         for (let attempt = 0; attempt < 3 && !ok && !stop.current; attempt++) {
-          if (attempt) await new Promise(res => setTimeout(res, 4000 * attempt))
+          if (attempt) await new Promise(res => setTimeout(res, renew ? 500 : 4000 * attempt))
           try {
+            const token = await freshAccessToken(renew)
+            if (!token) { err = 'session expirée : reconnecte-toi'; break }
             const r = await fetch(`${API_ORIGIN}/api/v1/tools/spoof`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
               body: JSON.stringify({ file_id: j.item.id, org_id: orgId, device: j.device, gps, intensity: 'normal', title: `${j.item.title} · copie ${j.n}`, ...(target ? { folder: target } : {}) }),
             })
             const b = await r.json().catch(() => null) as { ok?: boolean; error?: string; code?: string } | null
             if (b?.ok) ok = true
             else if (b?.code === 'file_missing' || b?.code === 'file_not_found') { broken.set(j.item.id, j.item.title); err = b.error ?? 'fichier absent'; break }
+            else if (r.status === 401) { err = b?.error ?? 'session refusée'; renew = true }   // jeton expiré : renouvelé puis nouvel essai
             else { err = b?.error ?? (r.status === 504 ? 'HTTP 504 : traitement serveur trop long' : `HTTP ${r.status}`); if (![502, 503, 504, 500].includes(r.status) && b) break }
           } catch (e) { err = e instanceof Error ? e.message : String(e) }
         }
-        if (ok) done++; else { failed++; lastErr = err }
+        if (ok) done++; else { failed++; lastErr = err; if (!broken.has(j.item.id)) failedJobs.current.push(j) }
         journal.current.push(`${now()} ${ok ? '✓' : '✗'} ${j.item.title} · copie ${j.n}${ok ? '' : ` : ${err}`}`)
         setRun({ done, failed, total: jobs.length, error: lastErr || undefined, broken: [...broken.values()] })
       }
@@ -103,6 +109,7 @@ export default function BankSpoof({ theme, items, orgId, onClose, onDone, folder
       footer={<>
         {run && <Btn theme={theme} tone="quiet" label="Copier le journal" onClick={() => { try { navigator.clipboard.writeText(journal.current.join('\n')); toast('Journal copié', 'ok') } catch { toast('Copie impossible', 'bad') } }} />}
         <Btn theme={theme} tone="quiet" label={running ? 'Arrêter' : 'Fermer'} onClick={() => { stop.current = true; if (!running) onClose() }} />
+        {!running && failedJobs.current.length > 0 && <Btn theme={theme} tone="quiet" label={`Refaire les ${failedJobs.current.length} copie(s) ratée(s)`} onClick={() => void launch([...failedJobs.current])} />}
         <Btn theme={theme} tone="primary" label={running ? 'En cours…' : `Créer ${total} copie(s)`} disabled={running} onClick={() => void launch()} />
       </>}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

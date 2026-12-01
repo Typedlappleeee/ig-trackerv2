@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01g',
+    date: '2026-12-01',
+    title: { fr: 'Spoofer en copies : plus d’échecs « clé API refusée » sur les longues séries', en: 'Spoof into copies: no more “API key refused” failures on long batches' },
+    items: {
+      fr: [
+        'Sur une longue série (plus d’une heure), les dernières copies échouaient avec « clé API refusée : format de clé invalide » : la connexion de départ avait expiré. Elle est maintenant renouvelée en cours de route, et une copie refusée pour cette raison est refaite.',
+        'Nouveau bouton « Refaire les N copie(s) ratée(s) » : relance seulement les copies qui ont échoué, sans refaire les autres.',
+        'Même correction pour les copies faites automatiquement par Genjutsu et par la Story CTA.',
+      ],
+      en: [
+        'On a long batch (over an hour), the last copies failed with “API key refused: invalid key format”: the starting login had expired. It is now renewed along the way, and a copy refused for that reason is redone.',
+        'New “Redo the N failed copy(ies)” button: reruns only the copies that failed, without redoing the others.',
+        'Same fix for the copies made automatically by Genjutsu and by the CTA Story.',
+      ],
+    },
+  },
+  {
     id: '2026-12-01f',
     date: '2026-12-01',
     title: { fr: 'Cocher tous les comptes sauf les NEW de moins de 24 h', en: 'Tick every account except NEW ones under 24 h' },

@@ -6,6 +6,20 @@ import { IS_WEB } from './platform'
 
 export const API_ORIGIN = IS_WEB && typeof window !== 'undefined' && /^https?:/.test(window.location.origin) ? window.location.origin : 'https://scaleflow.company'
 export const API_BASE = `${API_ORIGIN}/api/v1`
+
+/** Jeton de session À JOUR pour les appels au serveur ScaleFlow. Le jeton dure ~1 h : une longue série (144 copies
+ *  spoofées…) gardait celui du départ et les dernières requêtes étaient refusées (vu le 01/12/2026 : 19 copies sur 144).
+ *  Renouvelé s'il expire dans moins de 2 min, ou quand `force` (le serveur vient de le refuser). Un seul
+ *  renouvellement à la fois pour toutes les requêtes en parallèle. null = plus connecté. */
+let refreshing: Promise<string | null> | null = null
+export async function freshAccessToken(force = false): Promise<string | null> {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) return null
+  const soon = !!session.expires_at && session.expires_at * 1000 - Date.now() < 120_000
+  if (!force && !soon) return session.access_token
+  refreshing ??= supabase.auth.refreshSession().then(r => r.data.session?.access_token ?? null, () => null).finally(() => { setTimeout(() => { refreshing = null }, 0) })
+  return (await refreshing) ?? session.access_token
+}
 export const DOCS_URL = `${API_BASE}/docs`
 export const LINK_SQL = '20261029_scaleflow_link.sql'
 

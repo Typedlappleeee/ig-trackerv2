@@ -4629,6 +4629,7 @@ export const EN: Dict = {
     "Ouvrir l’iPhone sur iRemoTech ↗": "Open the iPhone on iRemoTech ↗",
     "pas enregistré sur cet iPhone dans le tableau de bord iRemoTech (ou sous un autre nom)": "not registered on this iPhone in the iRemoTech dashboard (or under another name)",
     "☑ Sauf NEW": "☑ Except NEW",
+    "session refusée": "session refused",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6161,5 +6162,7 @@ export const EN: Dict = {
     ["⚠ @{0} : pas enregistré sur cet iPhone dans le tableau de bord iRemoTech (ou sous un autre nom) → à y ajouter", "⚠ @{0}: not registered on this iPhone in the iRemoTech dashboard (or under another name) → add it there"],
     ["Tous, sauf les NEW de moins de 24 h ({0} comptes)", "All except NEW accounts under 24 h ({0} accounts)"],
     ["Coche tous les comptes de cet iPhone sauf les {0} NEW de moins de 24 h", "Ticks all accounts of this iPhone except the {0} NEW ones under 24 h"],
+    ["{0} ▶ Copies ratées refaites : {1} · GPS {2}{3}", "{0} ▶ Failed copies redone: {1} · GPS {2}{3}"],
+    ["Refaire les {0} copie(s) ratée(s)", "Redo the {0} failed copy(ies)"],
   ],
 }

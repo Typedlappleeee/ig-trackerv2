@@ -103,6 +103,8 @@ export default async function handler(req, res) {
       }
     }
     who = scope ?? auth.attach ?? null
+    // jeton de session de l'app (pas une clé sf_…) refusé = session expirée : l'app le renouvelle et réessaie
+    if (!scope && raw && !raw.startsWith('sf_') && raw.split('.').length === 3) return reply(401, { ok: false, code: 'session_expired', error: 'session expirée ou invalide : recharge ScaleFlow si ça continue' })
     if (!scope) return reply(401, { ok: false, code: 'unauthorized', error: `clé API refusée : ${auth.reason}` })
     if (!tool && method === 'GET') return reply(200, { ok: true, ...CATALOG })
     if (!['spoof', 'remix'].includes(tool) || method !== 'POST') return reply(404, { ok: false, code: 'not_found', error: `outil inconnu : ${method} /api/v1/tools/${tool}` })

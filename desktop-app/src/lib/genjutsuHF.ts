@@ -10,6 +10,7 @@
 // (coût double) : seulement par le bouton « Relancer ».
 import { supabase } from './supabase'
 import { IS_WEB } from './platform'
+import { freshAccessToken } from './scaleflowLink'
 import { saveOutputToBank } from './studioTools'
 import { runFfmpeg } from './ffmpeg'
 
@@ -973,9 +974,10 @@ async function spoofJob(id: string): Promise<void> {
     for (let attempt = 0; attempt < 3 && !ok; attempt++) {
       if (attempt) await new Promise(res => setTimeout(res, 4000 * attempt + i * 500))
       try {
+        const token = (await freshAccessToken(attempt > 0)) ?? session.access_token
         const r = await fetch(`${GJ_ORIGIN}/api/v1/tools/spoof`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ url: j.resultUrl, org_id: plan.orgId, device: plan.device, gps: plan.gps, intensity: 'normal', folder: plan.folder, title: `${base} · v${i + 1}` }),
         })
         const b = await r.json().catch(() => null) as { ok?: boolean; error?: string } | null

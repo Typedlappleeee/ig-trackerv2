@@ -39,7 +39,7 @@ import type { StatusRun } from '@/components/IrtCrm'
 import { cachedIgStatus, pullIgStatus } from '@/lib/irtIgStatusStore'
 import { setVisionBrain, setVisionBrainClaude } from '@/lib/visionBrain'
 import { runImageSpoof, runVideoMetaSpoof, SPOOF_DEVICES } from '@/lib/studioTools'
-import { API_ORIGIN } from '@/lib/scaleflowLink'
+import { API_ORIGIN, freshAccessToken } from '@/lib/scaleflowLink'
 import { generatePfp } from '@/lib/pfpGenerator'
 import { generateBios } from '@/lib/bioMarkets'
 import { generateMarketCtas, ctaPrompt, saveCtaPrompt, DEFAULT_CTA_PROMPTS } from '@/lib/ctaMarkets'
@@ -692,7 +692,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         const body = JSON.stringify({ file_id: o.id, org_id: bankScope.orgId, device: devices[Math.floor(Math.random() * devices.length)].k, gps, intensity: 'normal', title: `${o.title} · copie ${k}`, ...(o.folder ? { folder: o.folder } : {}) })
         for (let attempt = 0; attempt < 3; attempt++) {   // 504 (traitement long) / réseau → nouvel essai espacé
           if (attempt) await sleep(4000 * attempt)
-          const r = await fetch(`${API_ORIGIN}/api/v1/tools/spoof`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body }).catch(() => null)
+          const token = (await freshAccessToken(attempt > 0)) ?? session.access_token
+          const r = await fetch(`${API_ORIGIN}/api/v1/tools/spoof`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body }).catch(() => null)
           const b = r ? await r.json().catch(() => null) as { ok?: boolean } | null : null
           if (b?.ok) { made++; break }
           if (r && b && ![500, 502, 503, 504].includes(r.status)) break
