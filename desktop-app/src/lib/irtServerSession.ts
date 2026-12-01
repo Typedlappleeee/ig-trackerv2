@@ -8,7 +8,7 @@
 import { uploadMedia, lastUploadError, scanAccountsAndWait, listJobs, accountStatusAndWait } from './iremotech'
 import { irtScannedAccounts, reconcileWithIrt } from './irtAccounts'
 import { fetchIgStats, type IgStat } from './irtStats'
-import { statusFromJobs, statusDue, statusLine, statusView, type IgStatusRaw } from './irtIgStatus'
+import { statusFromJobs, statusDue, statusLine, statusView, STATUS_FAIL, type IgStatusRaw } from './irtIgStatus'
 import { isSpoofCopy } from './bankSpaces'
 import {
   recalibrateTouch, disableAutoCorrect, forceCloseForegroundApp, airplaneReset, warmupEditsByVision, openTargetByVision,
@@ -365,13 +365,6 @@ async function withStatsSlot<T>(fn: () => Promise<T>): Promise<T> {
   try { return await fn() } finally { const next = statsWait.shift(); if (next) next(); else statsBusy-- }
 }
 
-/** Pourquoi iRemoTech n'a pas fini une lecture de statut (`failure.reason`). */
-const STATUS_FAIL: Record<string, string> = {
-  device_offline: 'iPhone hors ligne',
-  excessive_user_takeover: 'iPhone utilisé pendant la lecture (3 interruptions)',
-  missing_target_account: 'compte introuvable sur l’iPhone',
-  rejected_by_dispatcher: 'refusé par iRemoTech avant de démarrer',
-}
 /** Statut Instagram de chaque compte de l'iPhone (automation iRemoTech `account_status`), UN compte après l'autre :
  *  iRemoTech pilote l'iPhone lui-même et ScaleFlow ne lui envoie RIEN pendant ce temps (une capture interromprait la
  *  lecture). Un statut de moins de 20 h n'est pas relu. On laisse l'iPhone dès qu'il est hors ligne, utilisé par
@@ -404,7 +397,7 @@ async function statusPhone(key: string, p: ServerPhone, users: string[], h: Serv
     const reason = String(r.job?.failure?.reason ?? '')
     const why = r.job ? (r.job.status === 'completed' ? 'statut illisible' : STATUS_FAIL[reason] ?? (reason || r.job.status)) : r.error ?? 'sans réponse'
     log(`   ⚠ @${u} : pas lu — ${why}`)
-    if (reason === 'missing_target_account') continue
+    if (reason === 'missing_target_account' || reason === 'account_not_on_device') continue
     if (reason === 'device_offline' || reason === 'excessive_user_takeover' || r.code === 'forbidden' || ++missed >= 2) { log('   → statuts suivants laissés pour cet iPhone'); break }
   }
   log(`   🩺 statuts lus : ${read}/${due.length}${flagged ? ` · ${flagged} signalé(s) par Instagram` : ''}`)

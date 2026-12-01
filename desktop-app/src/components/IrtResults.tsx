@@ -8,7 +8,7 @@ import { ago } from '@/lib/irtAccounts'
 import { lastStatsError, type IgStat } from '@/lib/irtStats'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import IrtReelsBoard from '@/components/IrtReelsBoard'
-import IrtCrm from '@/components/IrtCrm'
+import IrtCrm, { type StatusRun } from '@/components/IrtCrm'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
 const EDGE = 'rgba(255,255,255,0.07)', FIELD_BG = '#161618', FIELD_EDGE = 'rgba(255,255,255,0.09)'
@@ -47,8 +47,10 @@ const TABLE_WRAP: CSSProperties = { borderRadius: 14, border: `1px solid ${EDGE}
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
 type Acc = { name: string; device: string; phone: string; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; market?: Market | null }   // fresh = ajouté il y a moins de 24 h ; market = marché du compte (le sien, sinon celui de son iPhone)
 
-export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink }: {
+export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink, onStatus, statusRun }: {
   onLink?: (device: string, name: string, url: string) => void   // lien CTA d'un compte modifié depuis sa fiche
+  onStatus?: (accs: { device: string; name: string }[]) => void   // lire le statut Instagram maintenant
+  statusRun?: StatusRun
   entries90?: IrtResultEntry[]   // résultats des 90 derniers jours (déjà chargés par la page) : suivi des comptes
   byName?: string | null        // qui écrit les notes du suivi
   onLaunch?: (kind: 'reel' | 'story' | 'warmup', accs: { device: string; name: string }[]) => void
@@ -130,7 +132,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
           onRefresh={onRefreshStats ? async () => { setStatsBusy(true); setStatsErr(null); try { await onRefreshStats(); setStatsErr(lastStatsError) } finally { setStatsBusy(false) } } : undefined} />
       )}
       {view === 'crm' && (
-        <IrtCrm scope={scope} loading={loading} reading={reading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} entries={entries90 ?? entries} byName={byName} onLaunch={onLaunch} onLink={onLink} busy={statsBusy} error={statsErr}
+        <IrtCrm scope={scope} loading={loading} reading={reading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} entries={entries90 ?? entries} byName={byName} onLaunch={onLaunch} onLink={onLink} onStatus={onStatus} statusRun={statusRun} busy={statsBusy} error={statsErr}
           onRefresh={onRefreshStats ? async () => { setStatsBusy(true); setStatsErr(null); try { await onRefreshStats(); setStatsErr(lastStatsError) } finally { setStatsBusy(false) } } : undefined} />
       )}
 

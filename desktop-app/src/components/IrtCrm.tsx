@@ -100,7 +100,11 @@ export interface CrmProps {
   onRefresh?: () => void
   onLaunch?: (kind: 'reel' | 'story' | 'warmup', accs: { device: string; name: string }[]) => void
   onLink?: (device: string, name: string, url: string) => void   // lien CTA du compte modifié depuis sa fiche
+  onStatus?: (accs: { device: string; name: string }[]) => void   // lire le statut Instagram maintenant (iRemoTech)
+  statusRun?: StatusRun                                           // lectures en cours / finies, clé « iPhone::@compte »
 }
+/** Lecture du statut demandée à la main, par compte (clé « iPhone::@compte ») : en attente, en cours, finie (message). */
+export type StatusRun = Record<string, { s: 'wait' | 'run' | 'ok' | 'err'; msg?: string }>
 
 /** Données communes au tableau et au bloc « À traiter » de l'accueil : lignes prêtes et notes à jour. */
 export function useCrmRows({ scope, accounts, igstats, entries }: Pick<CrmProps, 'scope' | 'accounts' | 'igstats' | 'entries'>) {
@@ -112,7 +116,7 @@ export function useCrmRows({ scope, accounts, igstats, entries }: Pick<CrmProps,
     return () => { alive = false; clearInterval(t) }
   }, [scope.orgId, scope.userId]) // eslint-disable-line react-hooks/exhaustive-deps
   // la liste des comptes est refabriquée à chaque affichage de la page : on ne recalcule que si elle a vraiment changé
-  const sig = accounts.map(a => `${a.device}|${a.name}|${a.market ?? ''}|${a.days ?? ''}|${a.isNew ? 1 : 0}${a.fresh ? 1 : 0}|${a.ctaLink ?? ''}|${a.ctaManual ?? ''}`).join(',')
+  const sig = accounts.map(a => `${a.device}|${a.name}|${a.market ?? ''}|${a.days ?? ''}|${a.isNew ? 1 : 0}${a.fresh ? 1 : 0}|${a.ctaLink ?? ''}|${a.ctaManual ?? ''}|${a.ig ? `${a.ig.level}${a.ig.at}${a.ig.pro}` : ''}`).join(',')
   const rows = useMemo(() => {
     const day = aggregateResults(entries ?? [], startOfToday()), all = aggregateResults(entries ?? [])
     const errToday = new Map<string, string>()
@@ -265,6 +269,7 @@ export default function IrtCrm(p: CrmProps) {
             <button style={GOLD_BTN} onClick={() => launch('story', picked)}>🔗 Story CTA</button>
             <button style={GOLD_BTN} onClick={() => launch('warmup', picked)}>🔥 Warm-up</button>
           </>}
+          {p.onStatus && <button style={BTN} title="iRemoTech vérifie le statut Instagram de chaque compte coché, environ 2 minutes par compte (un compte à la fois par iPhone). Ne touche pas à ces iPhones pendant ce temps." onClick={() => { p.onStatus?.(picked.map(r => ({ device: r.device, name: r.name }))); setChecked(new Set()) }}>🩺 Lire le statut</button>}
           <button style={BTN} onClick={() => void navigator.clipboard.writeText(picked.map(r => r.name).join('\n')).then(() => toast(`${picked.length} identifiant(s) copié(s)`, 'ok'), () => toast('Copie impossible', 'bad'))}>Copier les @</button>
           <button style={{ ...BTN, marginLeft: 'auto', background: 'transparent', border: 'none', color: MUTED }} onClick={() => setChecked(new Set())}>✕ Tout décocher</button>
         </div>
@@ -299,7 +304,7 @@ export default function IrtCrm(p: CrmProps) {
 
       {/* Fiche rendue dans <body> (portail) : dans l'application, un bloc parent animé décale tout élément « fixed », et la
           fiche s'ouvrait tout en haut de la page au lieu de rester à l'écran (bug vu par le propriétaire le 30/11/2026) */}
-      {open && createPortal(<Sheet r={open} entries={p.entries ?? []} onClose={() => setOpenKey(null)} canLaunch={!!p.onLaunch} onLaunch={k => { setOpenKey(null); launch(k, [open]) }} onLink={p.onLink ? url => p.onLink!(open.device, open.name, url) : undefined}
+      {open && createPortal(<Sheet r={open} entries={p.entries ?? []} onClose={() => setOpenKey(null)} canLaunch={!!p.onLaunch} onLaunch={k => { setOpenKey(null); launch(k, [open]) }} run={p.statusRun?.[open.key]} onStatus={p.onStatus ? () => p.onStatus!([{ device: open.device, name: open.name }]) : undefined} onLink={p.onLink ? url => p.onLink!(open.device, open.name, url) : undefined}
         onNote={patch => void saveNote(p.scope, open.user, patch, p.byName ?? null).then(setNotes, () => toast('Note non enregistrée', 'bad'))} />, document.body)}
     </div>
   )
@@ -312,7 +317,7 @@ function statePill(r: CrmRow): React.ReactNode {
   if (r.ig?.level === 'warn' && (r.health === 'ok' || r.health === 'unknown')) return <Pill color={BAD} title={`Signalé par Instagram : ${r.ig.issues.join(', ')}`}><Dot color={BAD} />Signalé</Pill>
   return r.health === 'unknown' ? null : <Pill color={HCOL[r.health]} title={HEALTH_LABEL[r.health]}><Dot color={HCOL[r.health]} />{HEALTH_SHORT[r.health]}</Pill>
 }
-function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink }: { r: CrmRow; entries: IrtResultEntry[]; onClose: () => void; onNote: (p: { tag?: CrmTag | null; note?: string }) => void; onLaunch: (k: 'reel' | 'story' | 'warmup') => void; canLaunch: boolean; onLink?: (url: string) => void }) {
+function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, onStatus }: { run?: StatusRun[string]; onStatus?: () => void; r: CrmRow; entries: IrtResultEntry[]; onClose: () => void; onNote: (p: { tag?: CrmTag | null; note?: string }) => void; onLaunch: (k: 'reel' | 'story' | 'warmup') => void; canLaunch: boolean; onLink?: (url: string) => void }) {
   const [note, setNote] = useState(r.note?.note ?? '')
   // champ = lien écrit À LA MAIN ; vide, le compte utilise son lien automatique (domaine/nomducompte), montré en gris
   const manual = r.ctaManual ?? (r.ctaManual === undefined ? r.ctaLink ?? '' : ''), auto = !manual && r.ctaLink ? r.ctaLink : ''
@@ -379,6 +384,13 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink }: { r
         </div>
 
         {head('Statut Instagram')}
+        {onStatus && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+          <button style={{ ...BTN, height: 30, opacity: run?.s === 'wait' || run?.s === 'run' ? 0.6 : 1 }} disabled={run?.s === 'wait' || run?.s === 'run'} onClick={onStatus}
+            title="iRemoTech vérifie le statut de ce compte, environ 2 minutes. Ne touche pas à l’iPhone pendant ce temps.">{run?.s === 'run' ? '🩺 Lecture en cours…' : run?.s === 'wait' ? '🩺 En attente…' : '🩺 Lire le statut maintenant'}</button>
+          {run?.s === 'run' && <span style={{ fontSize: 12, color: GOLD }}>iRemoTech pilote l’iPhone, environ 2 min : n’y touche pas</span>}
+          {run?.s === 'wait' && <span style={{ fontSize: 12, color: MUTED }}>un autre compte de cet iPhone passe d’abord</span>}
+          {run?.s === 'err' && <span data-no-tr style={{ fontSize: 12, color: BAD }}>{run.msg}</span>}
+        </div>}
         {!r.ig ? <div style={{ fontSize: 12.5, color: DIM }}>Pas encore lu : le scan quotidien du serveur le lit pour chaque compte.</div> : <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <Pill color={r.ig.level === 'warn' ? BAD : r.ig.level === 'ok' ? OK : MUTED}>{r.ig.level === 'warn' ? '⚠ Signalé par Instagram' : r.ig.level === 'ok' ? '✓ Sain' : 'Rien de lisible'}</Pill>

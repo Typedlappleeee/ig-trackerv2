@@ -34,7 +34,8 @@ import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, s
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
 import { autoLink, cleanDomain } from '@/lib/irtLinks'
 import { cachedCta, pullCta, saveCta } from '@/lib/irtLinksStore'
-import { mergeStatus, statusFromJobs, statusView, type IgStatusRaw } from '@/lib/irtIgStatus'
+import { mergeStatus, statusFromJobs, statusView, statusLine, STATUS_FAIL, type IgStatusRaw } from '@/lib/irtIgStatus'
+import type { StatusRun } from '@/components/IrtCrm'
 import { cachedIgStatus, pullIgStatus } from '@/lib/irtIgStatusStore'
 import { setVisionBrain, setVisionBrainClaude } from '@/lib/visionBrain'
 import { runImageSpoof, runVideoMetaSpoof, SPOOF_DEVICES } from '@/lib/studioTools'
@@ -47,7 +48,7 @@ import { useConnections } from '@/lib/connections'
 import { startIrtLog, loadIrtResults, aggregateResults, startOfToday, shortNum, type IrtResultEntry } from '@/lib/irtResults'
 import { isSpoofCopy } from '@/lib/bankSpaces'
 import { fetchIgStats, staleAccounts, recentlyTried, mergeStats, loadStatsCache, pullIgStats, saveIgStats, liveViral, type IgStat } from '@/lib/irtStats'
-import { listJobs, scanAccountsAndWait, queueAccountScan, stopDevices, releaseDevices, type IrtJob } from '@/lib/iremotech'
+import { listJobs, scanAccountsAndWait, queueAccountScan, stopDevices, releaseDevices, accountStatusAndWait, type IrtJob } from '@/lib/iremotech'
 import { claudeStatus } from '@/lib/claude'
 import { loadDevContainers, saveDevContainers, addDevContainer, removeDevContainer, loadStoryLink, saveStoryLink, setContainerScope, pullContainers, subscribeContainers, containersWrittenAt } from '@/lib/irtContainers'
 import { startRun, cancelRun } from '@/lib/runStore'
@@ -557,6 +558,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [irtJobs, setIrtJobs] = useState<Record<string, IrtJob[]>>({})
   // statut de chaque compte : la ligne partagée, complétée par l'historique iRemoTech si une lecture y est plus récente
   const igStatus = useMemo(() => Object.values(irtJobs).reduce((st, js) => mergeStatus(st, statusFromJobs(js)), igStatusShared), [igStatusShared, irtJobs])
+  // lecture du statut À LA DEMANDE (Suivi des comptes) : état de chaque compte demandé, clé « iPhone::@compte »
+  const [statusRun, setStatusRun] = useState<StatusRun>({})
   // « connecté au moins depuis » : plus ancienne lecture iRemoTech qui contient le compte, gardée pour toute l'agence
   // (l'historique iRemoTech ne garde que les derniers jobs)
   useEffect(() => {
@@ -2030,6 +2033,42 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     return out
   }
   // Depuis le suivi des comptes : les comptes choisis sont cochés dans l'écran de lancement, prêt à lancer
+  // Statut Instagram lu À LA DEMANDE (fiche du compte ou comptes cochés dans Suivi des comptes) : même lecture que le
+  // scan de 6 h 30 (automation iRemoTech `account_status`), un compte après l'autre par iPhone, iPhones en parallèle.
+  // iRemoTech pilote l'iPhone ~2 min par compte : rien ne doit y toucher pendant ce temps. Le résultat arrive dans
+  // l'historique iRemoTech, donc chez tous les collègues au prochain rafraîchissement (2 min).
+  const readStatusNow = (accs: { device: string; name: string }[]) => {
+    const key = irt.key
+    if (!key) { toast('Clé iRemoTech absente', 'bad'); return }
+    if (runningRef.current) { toast('Une automatisation tourne sur ce PC : lance la lecture du statut après', 'bad'); return }
+    const k = (d: string, n: string) => `${d}::${n.toLowerCase()}`
+    const todo = accs.filter(a => a.name.startsWith('@') && !['wait', 'run'].includes(statusRun[k(a.device, a.name)]?.s ?? ''))
+    if (!todo.length) return
+    setStatusRun(m => ({ ...m, ...Object.fromEntries(todo.map(a => [k(a.device, a.name), { s: 'wait' as const }])) }))
+    toast(`Lecture du statut de ${todo.length} compte(s) : environ 2 min par compte, ne touche pas aux iPhones concernés`, 'ok')
+    const byDev = new Map<string, string[]>()
+    for (const a of todo) byDev.set(a.device, [...(byDev.get(a.device) ?? []), a.name])
+    for (const [dev, names] of byDev) void (async () => {
+      for (const name of names) {
+        const id = k(dev, name), u = name.slice(1).toLowerCase()
+        setStatusRun(m => ({ ...m, [id]: { s: 'run' } }))
+        let res: { s: 'ok' | 'err'; msg: string }
+        try {
+          const r = await accountStatusAndWait(key, dev, u)
+          const st = r.job?.status === 'completed' ? Object.values(statusFromJobs([r.job]))[0] : undefined
+          if (r.job) { const job = r.job; setIrtJobs(m => ({ ...m, [dev]: [job, ...(m[dev] ?? []).filter(x => x.job_id !== job.job_id)] })) }
+          const reason = String(r.job?.failure?.reason ?? '')
+          res = st ? { s: 'ok', msg: statusLine(st) }
+            : r.recent ? { s: 'err', msg: 'lu trop récemment pour iRemoTech, réessaie plus tard' }
+            : r.code === 'account_not_found' ? { s: 'err', msg: 'inconnu d’iRemoTech sur cet iPhone (à ajouter dans son tableau de bord)' }
+            : r.busy ? { s: 'err', msg: 'pas fini à temps : iPhone utilisé pendant la lecture ?' }
+            : { s: 'err', msg: r.job ? STATUS_FAIL[reason] ?? (reason || r.job.status) : r.error ?? 'sans réponse' }
+        } catch (e) { res = { s: 'err', msg: e instanceof Error ? e.message : String(e) } }
+        setStatusRun(m => ({ ...m, [id]: res }))
+        toast(`${name} : ${res.msg}`, res.s === 'ok' ? 'ok' : 'bad')
+      }
+    })()
+  }
   const launchOn = (kind: 'reel' | 'story' | 'warmup', accs: { device: string; name: string }[]) => {
     const by: Record<string, Set<string>> = {}
     for (const a of accs) (by[a.device] ??= new Set()).add(a.name)
@@ -2315,7 +2354,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setLaunchMode('repeat'); setStorySub(false); goTab('posting') }} />}
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={!dataReady} reading={statsProg}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
-        accounts={followedAccounts()} entries90={resEntries} byName={myName} onLaunch={launchOn} onLink={setLink}
+        accounts={followedAccounts()} entries90={resEntries} byName={myName} onLaunch={launchOn} onLink={setLink} onStatus={irt.key ? readStatusNow : undefined} statusRun={statusRun}
         onRefreshStats={() => refreshIgStats(true)} />}
       {curTab === 'igaccounts' && irt.key && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px', padding: '10px 12px', borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>

@@ -83,6 +83,15 @@ export function statusView(r: IgStatusRaw | null | undefined): IgStatus | null {
 export function statusDue(users: string[], known: Record<string, IgStatusRaw>, now: number, freshMs = STATUS_FRESH_MS): string[] {
   return users.filter(u => { const k = known[userKey(u)]; return !k || now - k.at > freshMs })
 }
+/** Pourquoi iRemoTech n'a pas fini une lecture de statut (`failure.reason`). */
+export const STATUS_FAIL: Record<string, string> = {
+  device_offline: 'iPhone hors ligne',
+  excessive_user_takeover: 'iPhone utilisé pendant la lecture (3 interruptions)',
+  missing_target_account: 'compte introuvable sur l’iPhone',
+  account_not_on_device: 'compte introuvable sur l’iPhone',
+  rejected_by_dispatcher: 'refusé par iRemoTech avant de démarrer',
+  shortcut_did_not_work: 'raccourci iOS d’iRemoTech en échec',
+}
 /** Résumé d'un statut pour le journal (« sain », « signalé : … »). Pure. */
 export function statusLine(r: IgStatusRaw): string {
   const v = statusView(r)!

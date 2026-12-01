@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01c',
+    date: '2026-12-01',
+    title: { fr: 'Statut Instagram : lecture à la demande', en: 'Instagram status: read on demand' },
+    items: {
+      fr: [
+        'Suivi des comptes : bouton « 🩺 Lire le statut maintenant » dans la fiche d’un compte, et « 🩺 Lire le statut » pour les comptes cochés. iRemoTech vérifie le compte (environ 2 minutes), puis le résultat s’affiche dans la fiche.',
+        'Un compte à la fois par iPhone, plusieurs iPhones en même temps. Ne touche pas à l’iPhone pendant la lecture.',
+      ],
+      en: [
+        'Account tracking: a “🩺 Read the status now” button in an account’s sheet, and “🩺 Read the status” for ticked accounts. iRemoTech checks the account (about 2 minutes), then the result shows in the sheet.',
+        'One account at a time per iPhone, several iPhones at once. Don’t touch the iPhone during the read.',
+      ],
+    },
+  },
+  {
     id: '2026-12-01b',
     date: '2026-12-01',
     title: { fr: 'Scan de 6 h 30 : le statut Instagram de chaque compte est lu aussi', en: '6:30 scan: the Instagram status of each account is read too' },
