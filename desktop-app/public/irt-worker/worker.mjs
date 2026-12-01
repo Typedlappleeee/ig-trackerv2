@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '7'
+const VERSION = '8'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -61,7 +61,7 @@ async function irtRelay(route) {
       out = r.ok ? { ok: true, dataUrl: 'data:image/jpeg;base64,' + Buffer.from(await r.arrayBuffer()).toString('base64') } : { ok: false, status: r.status, error: `snapshot ${r.status} — ${(await r.text().catch(() => '')).slice(0, 200)}` }
     }
     else if (q.op === 'action') { const r = await fetch(`${IRT}/devices/${dev}/actions`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify(q.body || {}) }); out = { ok: r.ok, status: r.status, data: await r.json().catch(() => null) } }
-    else if (q.op === 'automation') { const r = await fetch(`${IRT}/devices/${dev}/automations`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify(q.body || {}) }); out = { ok: r.ok, status: r.status, data: await r.json().catch(() => null) } }
+    else if (q.op === 'automation') { const r = await fetch(`${IRT}/devices/${dev}/automations`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify(q.body || {}) }); out = { ok: r.ok, status: r.status, retryAfter: Number(r.headers.get('retry-after')) || null, data: await r.json().catch(() => null) } }
     else if (q.op === 'jobs') { const r = await fetch(`${IRT}/devices/${dev}/automations?limit=${q.limit || 50}`, { headers: H }); out = { ok: r.ok, status: r.status, data: await r.json().catch(() => null) } }
     else if (q.op === 'job') { const r = await fetch(`${IRT}/automations/${encodeURIComponent(q.jobId)}`, { headers: H }); out = { ok: r.ok, status: r.status, data: await r.json().catch(() => null) } }
     else if (q.op === 'media') {
@@ -162,6 +162,22 @@ async function runSession(run) {
       await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!run.org_id, device_id: '__sf_igstats__', accounts: kept, updated_at: now() }, { onConflict: 'scope_id,device_id' })
     }).catch(() => undefined)
   }
+  // statuts Instagram (account_status) : ligne __sf_igstatus__, une entrée par compte { state, at }, la plus récente gagne
+  const statusPatch = batch => {
+    if (!batch || typeof batch !== 'object') return
+    teamChain = teamChain.then(async () => {
+      const scope_id = run.org_id ?? run.user_id
+      const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', scope_id).eq('device_id', '__sf_igstatus__').maybeSingle()
+      const st = data?.accounts && typeof data.accounts === 'object' && !Array.isArray(data.accounts) ? { ...data.accounts } : {}
+      for (const [k, v] of Object.entries(batch)) {
+        const u = String(k).replace(/^@/, '').toLowerCase()
+        if (!/^[a-z0-9._]{1,30}$/.test(u) || !v || typeof v !== 'object' || !v.state || typeof v.state !== 'object' || !(Number(v.at) > 0)) continue
+        if (!st[u] || !(Number(st[u].at) >= Number(v.at))) st[u] = { state: v.state, at: Number(v.at) }
+      }
+      const kept = Object.fromEntries(Object.entries(st).sort((a, b) => Number(a[1]?.at ?? 0) - Number(b[1]?.at ?? 0)).slice(-800))
+      await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!run.org_id, device_id: '__sf_igstatus__', accounts: kept, updated_at: now() }, { onConflict: 'scope_id,device_id' })
+    }).catch(() => undefined)
+  }
   const flush = async () => {
     if (!buf.length) return
     const rows = buf.splice(0, buf.length).map(line => ({ run_id: run.id, line, at: now() }))
@@ -211,6 +227,7 @@ async function runSession(run) {
       await db.from('iremotech_device_meta').upsert({ scope_id: run.org_id ?? run.user_id, is_org: !!run.org_id, device_id: String(dev), containers: clean, updated_at: now() }, { onConflict: 'scope_id,device_id' })
     })
     await page.exposeFunction('wstats', (_id, batch) => { statsPatch(batch) })
+    await page.exposeFunction('wstatus', (_id, batch) => { statusPatch(batch) })
     await page.goto(`${ORIGIN}/irt-worker.html?v=${Date.now()}`, { waitUntil: 'load' })
     await page.waitForFunction(() => window.irtReady === true, null, { timeout: 120000 })
     const engine = await page.evaluate(() => window.irtVersion)
@@ -218,7 +235,7 @@ async function runSession(run) {
     if (!kinds.includes(kind)) throw new Error(`le moteur ScaleFlow publié ne sait pas encore faire « ${kind} » sur le serveur`)
     buf.push(`▶ Session « ${kind} » sur le serveur ${WORKER_ID} · moteur ScaleFlow ${engine} · ${run.plan.phones.length} iPhone(s) · ${total} tâche(s)`)
     const runPhone = p => page.evaluate(([id, k, ph, o, kd]) => window.irtRunPhone(id, k, ph, o, kd), [run.id, key, p, run.plan.opts, kind])
-    const pool = Math.min(8, Number(run.plan.opts?.pool) || 0)
+    const pool = Math.min(16, Number(run.plan.opts?.pool) || 0)
     if (pool > 1) {
       // quelques iPhones à la fois (scan quotidien) : ni tous ensemble (limite de débit), ni un par un (trop long)
       const queue = [...run.plan.phones]

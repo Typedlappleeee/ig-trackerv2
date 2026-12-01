@@ -7,8 +7,9 @@ import { accountHealth, type Health, type IgStat } from './irtStats'
 import type { Market } from './captionMarkets'
 import { tierOf, type Tier } from './irtReels'
 import { hasNote, type CrmNote, type CrmNotes } from './irtCrmNotes'
+import type { IgStatus } from './irtIgStatus'
 
-export interface CrmAccount { name: string; device: string; phone: string; market?: Market | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; ctaLink?: string | null; ctaManual?: string | null }   // ctaLink = lien CTA du compte (sans https://)
+export interface CrmAccount { name: string; device: string; phone: string; market?: Market | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; ctaLink?: string | null; ctaManual?: string | null; ig?: IgStatus | null }   // ctaLink = lien CTA du compte (sans https://)
 export interface CrmInputs {
   stats: Record<string, IgStat>
   sfReels?: Map<string, number>      // Reels / carrousels publiés par ScaleFlow aujourd'hui (clé « iPhone::@compte » en minuscules)
@@ -19,12 +20,13 @@ export interface CrmInputs {
   now?: number
 }
 export type CtaState = 'link' | 'sf' | 'nolink' | 'none' | 'unknown'
-export type TodoKey = 'banned' | 'private' | 'err' | 'drop' | 'idle' | 'noreel' | 'nocta' | 'low' | 'winner' | 'unread'
+export type TodoKey = 'banned' | 'private' | 'flag' | 'err' | 'drop' | 'idle' | 'noreel' | 'nocta' | 'low' | 'winner' | 'unread'
 export interface Todo { k: TodoKey; label: string; color: string; w: number }
 /** Ce qu'il y a à faire sur un compte, du plus urgent au moins urgent (`w` = poids de tri). */
 export const TODOS: Record<TodoKey, Omit<Todo, 'k'>> = {
   banned: { label: 'Compte introuvable', color: '#F87171', w: 100 },
   private: { label: 'Passé en privé', color: '#FB923C', w: 90 },
+  flag: { label: 'Signalé par Instagram', color: '#F87171', w: 85 },   // statut lu par iRemoTech (scan quotidien) : un indicateur en alerte
   err: { label: 'Échec aujourd’hui', color: '#F87171', w: 80 },
   drop: { label: 'Portée en chute', color: '#FB923C', w: 70 },
   idle: { label: 'Rien depuis 48 h', color: '#FBBF24', w: 60 },
@@ -71,6 +73,7 @@ export function buildRows(accounts: CrmAccount[], inp: CrmInputs): CrmRow[] {
     if (health === 'banned') ks.push('banned')
     else {
       if (health === 'private') ks.push('private')
+      if (a.ig?.level === 'warn') ks.push('flag')
       if (err) ks.push('err')
       if (health === 'drop') ks.push('drop')
       if (!parked && !a.fresh && read) {
@@ -95,7 +98,7 @@ export function buildRows(accounts: CrmAccount[], inp: CrmInputs): CrmRow[] {
 export type SegKey = 'all' | 'problem' | 'watch' | 'idle' | 'noreel' | 'nocta' | 'winner' | 'new' | 'noted'
 export const SEGMENTS: { k: SegKey; icon: string; label: string; hint: string; color: string }[] = [
   { k: 'all', icon: '👥', label: 'Tous les comptes', hint: 'tout le parc', color: '#EDEDEF' },
-  { k: 'problem', icon: '🔴', label: 'Problèmes', hint: 'introuvable, privé, échec du jour', color: '#F87171' },
+  { k: 'problem', icon: '🔴', label: 'Problèmes', hint: 'introuvable, privé, signalé par Instagram, échec du jour', color: '#F87171' },
   { k: 'watch', icon: '🟠', label: 'À surveiller', hint: 'portée en chute ou très faible', color: '#FB923C' },
   { k: 'idle', icon: '💤', label: 'Inactifs 48 h', hint: 'rien publié depuis 2 jours', color: '#FBBF24' },
   { k: 'noreel', icon: '🎬', label: 'Sans Reel aujourd’hui', hint: 'à poster', color: '#93C5FD' },
@@ -109,7 +112,7 @@ const has = (r: CrmRow, k: TodoKey) => r.todo.some(t => t.k === k)
 export function inSegment(r: CrmRow, k: SegKey): boolean {
   switch (k) {
     case 'all': return true
-    case 'problem': return has(r, 'banned') || has(r, 'private') || has(r, 'err')
+    case 'problem': return has(r, 'banned') || has(r, 'private') || has(r, 'flag') || has(r, 'err')
     case 'watch': return has(r, 'drop') || has(r, 'low') || r.note?.tag === 'watch'
     case 'idle': return has(r, 'idle')
     case 'noreel': return has(r, 'noreel')
@@ -160,13 +163,17 @@ export function groupRows(rows: CrmRow[], by: 'none' | 'phone' | 'market', marke
 // ── Export ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const HEALTH_SHORT: Record<Health, string> = { banned: 'Introuvable', private: 'Privé', drop: 'Portée en chute', low: 'Portée faible', ok: 'OK', unknown: '—' }
 export const CTA_SHORT: Record<CtaState, string> = { link: 'En ligne', sf: 'Publiée', nolink: 'Story sans lien', none: 'Pas faite', unknown: '—' }
+/** Statut Instagram en une ligne (« Sain », « Signalé : … », « Pas encore lu »). Pure. */
+export function igStatusText(ig: IgStatus | null | undefined): string {
+  return !ig ? 'Pas encore lu' : ig.level === 'warn' ? `Signalé : ${ig.issues.join(', ')}` : ig.level === 'ok' ? 'Sain' : 'Rien de lisible'
+}
 /** Tableau pour un tableur (séparateur « ; », guillemets doublés) : une ligne par compte. Pure. */
 export function toCsv(rows: CrmRow[], marketLabel: (m: Market | null) => string = m => m ?? ''): string {
   const cell = (v: string | number | null | undefined) => { const t = v == null ? '' : String(v); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
-  const head = ['Compte', 'iPhone', 'Marché', 'État', 'Abonnés', 'Reels du jour', 'Vues 24 h', 'Meilleur Reel 72 h', 'Story CTA', 'Dernier post', 'Étiquette', 'Note', 'À faire']
+  const head = ['Compte', 'iPhone', 'Marché', 'État', 'Abonnés', 'Reels du jour', 'Vues 24 h', 'Meilleur Reel 72 h', 'Story CTA', 'Dernier post', 'Étiquette', 'Note', 'À faire', 'Statut Instagram']
   const lines = rows.map(r => [
     r.name, r.phone, marketLabel(r.market ?? null), HEALTH_SHORT[r.health], r.followers, r.reels, r.views24, r.best?.views ?? '',
-    CTA_SHORT[r.cta], r.last ? new Date(r.last).toISOString().slice(0, 16).replace('T', ' ') : '', r.note?.tag ?? '', r.note?.note ?? '', r.todo.map(t => t.label).join(', '),
+    CTA_SHORT[r.cta], r.last ? new Date(r.last).toISOString().slice(0, 16).replace('T', ' ') : '', r.note?.tag ?? '', r.note?.note ?? '', r.todo.map(t => t.label).join(', '), igStatusText(r.ig),
   ].map(cell).join(';'))
   return [head.join(';'), ...lines].join('\n')
 }

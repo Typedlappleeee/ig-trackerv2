@@ -127,12 +127,15 @@ const baseOf = (t: string | null) => (t ?? '').split(' · ')[0].trim().toLowerCa
 const extOf = (r: BankRowLite, fallback: string) => { const e = ((r.storage_path ?? r.file_url ?? '').split('?')[0].split('.').pop() ?? '').toLowerCase().replace(/[^a-z0-9]/g, ''); return ['mp4', 'mov', 'jpg', 'jpeg', 'png', 'webp', 'heic'].includes(e) ? e : fallback }
 const toVid = (r: BankRowLite, fallback: string): ServerVid => ({ id: r.id, title: r.title ?? 'media', filename: `${r.title || 'media'}.${extOf(r, fallback)}`, storage_path: r.storage_path, file_url: r.file_url })
 
+/** Scan quotidien : iPhones traités en même temps (le programme serveur plafonne lui-même). */
+export const SCAN_POOL = 12
 /** Plan d'un passage de la routine. Lève une erreur claire quand il ne peut pas être fabriqué (pas assez de vidéos…). */
 export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promise<ServerPlan> {
   const rnd = env.rnd ?? Math.random
   const shuffle = <T,>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b }
   // Scan quotidien : TOUS les iPhones de l'espace à cet instant (les nouveaux compris), sauf les jailbreaks (iRemoTech
-  // n'y voit que le compte du container ouvert) ; une tâche par iPhone, 4 iPhones à la fois.
+  // n'y voit que le compte du container ouvert) ; une tâche par iPhone, 12 iPhones à la fois (le statut de chaque compte
+  // prend ~2 min par compte : iPhone par iPhone, le scan durerait des heures).
   if (def.kind === 'scan') {
     if (!env.devices) throw new Error('programme serveur trop ancien pour le scan : redémarre-le (il se met à jour tout seul)')
     const [devs, team] = [await env.devices(), await env.team()]
@@ -143,7 +146,7 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
       out.push({ dev: d.dev, name: d.name, known, jobs: [{ container: 'comptes + stats', vids: [], caption: '' }] })
     }
     if (!out.length) throw new Error('aucun iPhone à scanner (clé iRemoTech absente, ou seulement des jailbreaks)')
-    return { kind: 'scan', opts: { ...def.opts, parallel: false, pool: 4 }, phones: out }
+    return { kind: 'scan', opts: { ...def.opts, parallel: false, pool: SCAN_POOL }, phones: out }
   }
   // comptes de chaque iPhone : la sélection gardée, sinon tous ceux connus à cet instant
   const phones: { dev: string; name: string; targets: string[] }[] = []

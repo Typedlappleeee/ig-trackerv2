@@ -5,12 +5,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const calls: string[] = []
 const state = { phone: 'ok' as 'ok' | 'offline' | 'locked', open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true as boolean | null, bio: true as boolean | null }, warm: true }
 vi.stubGlobal('localStorage', { getItem: () => '1', setItem: () => undefined, removeItem: () => undefined })
-const scan = { status: 'completed', accounts: ['a', 'new1'] as string[], recent: false, statsFor: [] as string[] }
+const scan = { status: 'completed', accounts: ['a', 'new1'] as string[], recent: false, statsFor: [] as string[],
+  // statut Instagram : jobs déjà dans l'historique d'iRemoTech, et réponse de la lecture de chaque compte
+  history: [] as unknown[], statusFor: [] as string[], statusRes: {} as Record<string, unknown>, failure: null as { reason: string } | null }
+const STATE = { monetization: 'green', what_cant_be_recommended: 'green' }
+const statusJob = (account: string, state: Record<string, string>, at = new Date().toISOString(), o: Record<string, unknown> = {}) => ({ job_id: `s-${account}`, type: 'account_status', account, status: 'completed', created_at: at, finished_at: at, result: { account_state: state }, failure: null, ...o })
 vi.mock('./supabase', () => ({ supabase: {} }))
 vi.mock('./iremotech', () => ({
   uploadMedia: vi.fn(async () => { calls.push('upload'); return true }), lastUploadError: () => null,
-  scanAccountsAndWait: async () => { calls.push('scan'); return scan.recent ? { job: null, recent: true } : { job: { job_id: 'j', type: 'list_accounts', status: scan.status, created_at: '2026-11-30T05:30:00Z', finished_at: '2026-11-30T05:31:00Z', result: { accounts: scan.accounts } } } },
-  listJobs: async () => [{ job_id: 'old', type: 'list_accounts', status: 'completed', created_at: '2026-11-30T05:00:00Z', finished_at: '2026-11-30T05:01:00Z', result: { accounts: scan.accounts } }],
+  scanAccountsAndWait: async () => { calls.push('scan'); return scan.recent ? { job: null, recent: true } : { job: { job_id: 'j', type: 'list_accounts', status: scan.status, created_at: '2026-11-30T05:30:00Z', finished_at: '2026-11-30T05:31:00Z', result: { accounts: scan.accounts }, failure: scan.failure } } },
+  listJobs: async () => [{ job_id: 'old', type: 'list_accounts', status: 'completed', created_at: '2026-11-30T05:00:00Z', finished_at: '2026-11-30T05:01:00Z', result: { accounts: scan.accounts } }, ...scan.history],
+  accountStatusAndWait: async (_k: string, _d: string, u: string) => { calls.push(`status:${u}`); scan.statusFor.push(u); return scan.statusRes[u] ?? { job: statusJob(u, STATE) } },
 }))
 vi.mock('./irtStats', () => ({ fetchIgStats: async (_k: string, us: string[], onBatch?: (b: Record<string, unknown>) => void) => { scan.statsFor = us; const b = Object.fromEntries(us.map(u => [u, { username: u, at: '2026-11-30T05:32:00Z' }])); onBatch?.(b); return b } }))
 vi.mock('./pfpGenerator', () => ({ generatePfp: async () => ({ bytes: new Uint8Array([1, 2, 3]) }) }))
@@ -123,10 +128,10 @@ describe('scan quotidien (comptes + stats)', () => {
       { ...h, log: (m: string) => { got.logs.push(m) }, accounts: (_d: string, l: string[]) => { got.accounts.push(l) }, stats: (b: Record<string, unknown>) => { got.stats.push(...Object.keys(b)) } }, 'scan')
     return { out, got }
   }
-  beforeEach(() => { Object.assign(scan, { status: 'completed', accounts: ['a', 'new1'], recent: false, statsFor: [] }) })
+  beforeEach(() => { Object.assign(scan, { status: 'completed', accounts: ['a', 'new1'], recent: false, statsFor: [], history: [], statusFor: [], statusRes: {}, failure: null }) })
   it('nouveau compte ajouté, déconnecté retiré, liste enregistrée, stats lues sur la nouvelle liste — l’écran n’est pas touché', async () => {
     const { out, got } = await run(['@a', '@gone'])
-    expect(calls).toEqual(['scan'])                                   // ni recalibrage, ni tap : iRemoTech lit seul
+    expect(calls).toEqual(['scan', 'status:a', 'status:new1'])        // ni recalibrage, ni tap : iRemoTech lit seul
     expect(got.accounts).toEqual([['@a', '@new1']])
     expect(got.logs.some(l => l.includes('🆕 1 nouveau(x) compte(s) : @new1'))).toBe(true)
     expect(got.logs.some(l => l.includes('➖ 1 compte(s) déconnecté(s) : @gone'))).toBe(true)
@@ -147,6 +152,67 @@ describe('scan quotidien (comptes + stats)', () => {
     scan.recent = true
     const { out, got } = await run(['@a'])
     expect(got.accounts).toEqual([['@a', '@new1']]); expect(out.ticks).toEqual([true])
+  })
+  // ── statut Instagram de chaque compte (iRemoTech `account_status`), après les comptes et les stats ──
+  const runStatus = async (known: string[], opts = base) => {
+    const { out, h } = hooks()
+    const got = { status: [] as Record<string, { state: Record<string, string>; at: number }>[], logs: [] as string[] }
+    await runServerPhone('k', { dev: 'd1', name: 'STEVIE1', jobs: [{ container: 'comptes + stats', vids: [], caption: '' }], known }, opts,
+      { ...h, log: (m: string) => { got.logs.push(m) }, status: (b: Record<string, { state: Record<string, string>; at: number }>) => { got.status.push(b) } }, 'scan')
+    return { out, got }
+  }
+  it('statut lu compte par compte et rangé pour l’équipe ; un compte signalé est écrit en clair au journal', async () => {
+    scan.accounts = ['a', 'b']
+    scan.statusRes = { b: { job: statusJob('b', { ...STATE, what_cant_be_recommended: 'warning' }) } }
+    const { out, got } = await runStatus(['@a', '@b'])
+    expect(scan.statusFor).toEqual(['a', 'b'])
+    expect(got.status.map(b => Object.keys(b)[0])).toEqual(['a', 'b'])
+    expect(got.status[1].b.state.what_cant_be_recommended).toBe('warning')
+    expect(got.logs.some(l => l.includes('✓ @a : sain · compte professionnel'))).toBe(true)
+    expect(got.logs.some(l => l.includes('⚠ @b : signalé par Instagram — Contenu non recommandable'))).toBe(true)
+    expect(got.logs.some(l => l.includes('statuts lus : 2/2 · 1 signalé(s) par Instagram'))).toBe(true)
+    expect(out.ticks).toEqual([true])
+  })
+  it('statut de moins de 20 h : pas relu (mais rangé pour l’équipe) ; plus ancien : relu', async () => {
+    scan.accounts = ['a', 'b']
+    scan.history = [statusJob('a', STATE, new Date(Date.now() - 2 * 3600_000).toISOString()), statusJob('b', STATE, new Date(Date.now() - 30 * 3600_000).toISOString())]
+    const { got } = await runStatus(['@a', '@b'])
+    expect(scan.statusFor).toEqual(['b'])
+    expect(got.status.map(b => Object.keys(b)[0])).toEqual(['a', 'b'])
+  })
+  it('option coupée : aucun statut lu', async () => {
+    scan.accounts = ['a', 'b']
+    const { got } = await runStatus(['@a', '@b'], { ...base, status: false })
+    expect(scan.statusFor).toEqual([]); expect(got.status).toEqual([])
+  })
+  it('iPhone hors ligne ou utilisé : on laisse ses autres comptes ; compte inconnu d’iRemoTech : on passe au suivant', async () => {
+    scan.accounts = ['a', 'b', 'c']
+    scan.statusRes = { a: { job: statusJob('a', STATE, undefined, { status: 'failed', result: null, failure: { reason: 'device_offline' } }) } }
+    let r = await runStatus(['@a', '@b', '@c'])
+    expect(scan.statusFor).toEqual(['a'])
+    expect(r.got.logs.some(l => l.includes('@a : pas lu — iPhone hors ligne'))).toBe(true)
+    scan.statusFor = []; scan.statusRes = { a: { job: null, code: 'account_not_found', error: 'compte inconnu' }, b: { job: statusJob('b', STATE, undefined, { status: 'dispatched', result: null }), busy: true } }
+    r = await runStatus(['@a', '@b', '@c'])
+    expect(scan.statusFor).toEqual(['a', 'b'])                         // « a » inconnu → suivant ; « b » iPhone utilisé → arrêt
+    expect(r.got.status).toEqual([])
+    expect(r.got.logs.some(l => l.includes('@a : inconnu d’iRemoTech sur cet iPhone'))).toBe(true)
+  })
+  it('lecture refusée car trop rapprochée : le dernier statut connu est gardé', async () => {
+    scan.accounts = ['a']
+    scan.history = [statusJob('a', STATE, new Date(Date.now() - 30 * 3600_000).toISOString())]
+    scan.statusRes = { a: { job: null, recent: true, code: 'too_recent' } }
+    const { got } = await runStatus(['@a'])
+    expect(got.status.map(b => Object.keys(b)[0])).toEqual(['a'])
+    expect(got.logs.some(l => l.includes('lu trop récemment pour iRemoTech → dernier statut gardé'))).toBe(true)
+  })
+  it('lecture des comptes ratée : statut tenté quand même, sauf si l’iPhone est hors ligne', async () => {
+    scan.status = 'failed'
+    let r = await runStatus(['@a'])
+    expect(scan.statusFor).toEqual(['a'])
+    scan.statusFor = []; scan.failure = { reason: 'device_offline' }
+    r = await runStatus(['@a'])
+    expect(scan.statusFor).toEqual([])
+    expect(r.got.logs.some(l => l.includes('statut Instagram : iPhone hors ligne → pas lu'))).toBe(true)
   })
   it('titre de la session', () => {
     expect(planTitle({ kind: 'scan', opts: base, phones: [{ dev: 'd1', name: 'S', jobs: [{ container: 'comptes + stats', vids: [], caption: '' }] }] })).toBe('Scan des comptes + stats · 1 iPhone(s) · 1 lecture(s)')

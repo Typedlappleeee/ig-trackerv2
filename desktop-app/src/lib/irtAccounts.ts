@@ -3,32 +3,9 @@
 import type { IrtJob } from './iremotech'
 import { supabase } from './supabase'
 
-/** Les 6 indicateurs du statut Instagram (« account_status ») avec un libellé clair. */
-export const STATE_LABELS: Record<string, string> = {
-  removed_content_and_messaging_issues: 'Contenu supprimé / messages',
-  what_cant_be_recommended: 'Contenu non recommandable',
-  monetization: 'Monétisation',
-  features_you_cant_use: 'Fonctions bloquées',
-  who_dont_follow_you: 'Non recommandé aux non-abonnés',
-  under_18: 'Moins de 18 ans',
-}
-export type Health = { level: 'ok' | 'warn' | 'unknown'; issues: string[] }
-
-/** Santé d'un compte à partir de account_state (green / warning / unknown par indicateur). */
-export function healthOf(state: Record<string, unknown> | null | undefined): Health {
-  if (!state || typeof state !== 'object') return { level: 'unknown', issues: [] }
-  // « monetization » en warning = simplement compte non professionnel (iRemoTech : « Healthy (Not Professional) ») → pas un problème
-  const issues = Object.entries(state).filter(([k, v]) => v === 'warning' && k !== 'monetization').map(([k]) => STATE_LABELS[k] ?? k)
-  if (issues.length) return { level: 'warn', issues }
-  return Object.values(state).some(v => v === 'green') ? { level: 'ok', issues: [] } : { level: 'unknown', issues: [] }
-}
-
-/** Trial (Reels d'essai) = compte PROFESSIONNEL. iRemoTech : « monetization » vert = pro, warning = « Healthy (Not
- *  Professional) ». null = pas de statut / indicateur inconnu. Pure. */
-export function trialEligible(state: Record<string, unknown> | null | undefined): boolean | null {
-  const m = state && typeof state === 'object' ? state.monetization : undefined
-  return m === 'green' ? true : m === 'warning' ? false : null
-}
+// Indicateurs du statut Instagram, santé et éligibilité « Trial » : règles pures dans irtIgStatus.ts (reprises ici).
+import { healthOf, trialEligible, type Health } from './irtIgStatus'
+export { STATE_LABELS, healthOf, trialEligible, type Health } from './irtIgStatus'
 
 /** Faux comptes = lignes secondaires lues sous un compte dans Instagram (« • 1 notification », « 3 likes and
  *  4 more », « 1 follow and 4 more », « 2 new messages »…) → jamais des comptes. */

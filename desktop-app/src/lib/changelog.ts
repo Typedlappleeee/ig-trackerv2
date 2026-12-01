@@ -12,6 +12,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01b',
+    date: '2026-12-01',
+    title: { fr: 'Scan de 6 h 30 : le statut Instagram de chaque compte est lu aussi', en: '6:30 scan: the Instagram status of each account is read too' },
+    items: {
+      fr: [
+        'Scan quotidien du serveur : après les comptes et les stats, iRemoTech lit le statut Instagram de chaque compte (sain ou signalé, et pourquoi). Compter environ 2 minutes par compte ; 12 iPhones sont traités en même temps.',
+        'Suivi des comptes : un compte signalé affiche « Signalé par Instagram », il est rangé dans « Problèmes », et sa fiche a un bloc « Statut Instagram » (raisons, compte professionnel ou non, date de la lecture). Le même statut pour toute l’équipe.',
+        'Pendant la lecture du statut, l’iPhone ne doit rien faire d’autre : évite de lancer une session sur ces iPhones juste après 6 h 30. Bouton « 🩺 Statut : oui / non » sur la routine du scan (page Serveur) pour le couper.',
+        'Stats : une lecture refusée par le fournisseur (trop de demandes d’un coup) ne marque plus un compte « introuvable » ni « 0 Reel » à tort ; les anciens chiffres sont gardés.',
+      ],
+      en: [
+        'Daily server scan: after the accounts and the stats, iRemoTech reads the Instagram status of each account (healthy or flagged, and why). Allow about 2 minutes per account; 12 iPhones are handled at the same time.',
+        'Account tracking: a flagged account shows “Flagged by Instagram”, sits in “Problems”, and its sheet has an “Instagram status” block (reasons, professional account or not, date of the read). The same status for the whole team.',
+        'While the status is being read the iPhone must do nothing else: avoid starting a session on these iPhones right after 6:30. A “🩺 Status: on / off” button on the scan routine (Server page) turns it off.',
+        'Stats: a read refused by the provider (too many requests at once) no longer marks an account “not found” or “0 Reels” by mistake; the previous figures are kept.',
+      ],
+    },
+  },
+  {
     id: '2026-12-01a',
     date: '2026-12-01',
     title: { fr: 'Liens CTA automatiques : un domaine, et chaque compte a son lien', en: 'Automatic CTA links: one domain, and each account gets its link' },

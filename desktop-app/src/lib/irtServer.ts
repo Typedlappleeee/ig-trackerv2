@@ -164,6 +164,11 @@ export async function setRoutineEnabled(r: Routine, enabled: boolean): Promise<v
   const next = enabled ? nextRun(r.def, Date.now()) : null
   await supabase.from('irt_server_runs').update({ progress: { ...r.state, enabled, next: next ? new Date(next).toISOString() : null, lastError: null } }).eq('id', r.id).eq('status', 'routine')
 }
+/** Change une option de la recette (scan quotidien : lire aussi le statut Instagram de chaque compte). Le rythme et
+ *  l'état ne changent pas ; pris en compte au prochain passage. */
+export async function setRoutineOpt(r: Routine, patch: Partial<RoutineDef['opts']>): Promise<void> {
+  await supabase.from('irt_server_runs').update({ plan: { ...r.def, opts: { ...r.def.opts, ...patch } } }).eq('id', r.id).eq('status', 'routine')
+}
 /** Un passage tout de suite (le serveur le prend dans les 20 s), sans changer le rythme. */
 export async function fireRoutineNow(r: Routine): Promise<void> {
   await supabase.from('irt_server_runs').update({ progress: { ...r.state, enabled: true, next: new Date().toISOString(), lastError: null } }).eq('id', r.id).eq('status', 'routine')

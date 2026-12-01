@@ -34,6 +34,8 @@ import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, s
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
 import { autoLink, cleanDomain } from '@/lib/irtLinks'
 import { cachedCta, pullCta, saveCta } from '@/lib/irtLinksStore'
+import { mergeStatus, statusFromJobs, statusView, type IgStatusRaw } from '@/lib/irtIgStatus'
+import { cachedIgStatus, pullIgStatus } from '@/lib/irtIgStatusStore'
 import { setVisionBrain, setVisionBrainClaude } from '@/lib/visionBrain'
 import { runImageSpoof, runVideoMetaSpoof, SPOOF_DEVICES } from '@/lib/studioTools'
 import { API_ORIGIN } from '@/lib/scaleflowLink'
@@ -300,6 +302,17 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const slow = setTimeout(() => { if (alive) setStatsReady(true) }, 6_000)
     return () => { alive = false; clearInterval(t); clearTimeout(slow) }
   }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Statut Instagram des comptes (lu chaque matin par le scan du serveur, rangé pour tout l'espace) : la page ne fait que
+  // le LIRE — cache du navigateur tout de suite, puis la ligne partagée ; fusion « la lecture la plus récente gagne »
+  const [igStatusShared, setIgStatusShared] = useState<Record<string, IgStatusRaw>>(() => cachedIgStatus(teamScope))
+  const [statusReady, setStatusReady] = useState(false)
+  useEffect(() => {
+    let alive = true
+    const pull = () => void pullIgStatus(teamScope).then(st => { if (!alive) return; setStatusReady(true); if (st) setIgStatusShared(cur => mergeStatus(cur, st)) }, () => { if (alive) setStatusReady(true) })
+    pull(); const t = setInterval(pull, 5 * 60_000)
+    const slow = setTimeout(() => { if (alive) setStatusReady(true) }, 6_000)
+    return () => { alive = false; clearInterval(t); clearTimeout(slow) }
+  }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const teamRef = useRef(team); teamRef.current = team
   const refreshIgStats = async (force = false, only?: string[]): Promise<number> => {
     if (!irt.key || statsBusy.current) return 0
@@ -542,6 +555,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [importOpen, setImportOpen] = useState(false)
   const [pickQ, setPickQ] = useState('')
   const [irtJobs, setIrtJobs] = useState<Record<string, IrtJob[]>>({})
+  // statut de chaque compte : la ligne partagée, complétée par l'historique iRemoTech si une lecture y est plus récente
+  const igStatus = useMemo(() => Object.values(irtJobs).reduce((st, js) => mergeStatus(st, statusFromJobs(js)), igStatusShared), [igStatusShared, irtJobs])
   // « connecté au moins depuis » : plus ancienne lecture iRemoTech qui contient le compte, gardée pour toute l'agence
   // (l'historique iRemoTech ne garde que les derniers jobs)
   useEffect(() => {
@@ -591,7 +606,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     return () => { alive = false; clearInterval(t); clearTimeout(slow) }
   }, [teamScope.orgId, user.id, running]) // eslint-disable-line react-hooks/exhaustive-deps
   // tout ce qui sert aux chiffres est arrivé une 1re fois (iPhones, réglages d'équipe, stats partagées, résultats)
-  const dataReady = statsReady && resReady && teamReady && (!irt.key || contsReady)
+  const dataReady = statsReady && resReady && teamReady && statusReady && (!irt.key || contsReady)
   const res90 = useMemo(() => new Map(aggregateResults(resEntries).map(a => [a.key, a])), [resEntries])
   // « du jour » = depuis minuit : Reels / CTA / échec repartent de zéro chaque jour (recalculé à chaque relecture, 1 / min)
   const res24 = useMemo(() => new Map(aggregateResults(resEntries, startOfToday()).map(a => [a.key, a])), [resEntries])
@@ -771,7 +786,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Lecture AUTOMATIQUE des comptes : iRemoTech relit les comptes connectés de chaque iPhone normal (list_accounts,
   // 1 action du quota) dès que la dernière lecture a plus de 12 h — donc au moins 2 fois par jour tant que ScaleFlow
   // est ouvert. Un compte déconnecté disparaît de la liste (reconcileWithIrt). Jamais pendant une automatisation.
-  // (Le statut des comptes n'est plus affiché : l'API iRemoTech ne donne pas celui du tableau de bord.)
+  // (Le statut Instagram des comptes, lui, est lu par le scan quotidien du SERVEUR — `statusPhone` — jamais par la page.)
   const [autoStatus, setAutoStatus] = useState(() => { try { return localStorage.getItem('sf-irt-autoscan') !== '0' } catch { return true } })
   const jobsRef = useRef(irtJobs); jobsRef.current = irtJobs
   const contsRef = useRef(conts); contsRef.current = conts
@@ -1983,7 +1998,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Comptes suivis par les managers (iPhones normaux seulement) : la même liste pour Résultats et pour l'accueil
   const followedAccounts = () => devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => {
     const cf = connOf(d.public_id, c), t = ageOf(d.public_id, c)
-    return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c) }
+    return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c), ig: statusView(igStatus[c.slice(1).toLowerCase()]) }
   }))
   // « Avant de lancer » : ce qui ferait rater ou gêner le lancement, vu AVANT de cliquer (comptes tout neufs, déjà
   // publiés aujourd'hui, sans lien CTA, iPhone hors ligne, pas assez de médias). `bad` = le lancement en sera amputé.

@@ -259,6 +259,41 @@ export async function scanAccountsAndWait(key: string, deviceId: string, opts?: 
   }
   return { job: last, error: 'scan trop long (toujours en cours chez iRemoTech)' }
 }
+/** Statut Instagram (account_status) d'UN compte, ATTENDU jusqu'à la fin : lancé puis relu toutes les 8 s (≤ `maxMs`,
+ *  8 min par défaut). iRemoTech pilote l'iPhone lui-même : ScaleFlow ne doit RIEN lui envoyer pendant ce temps (une
+ *  capture ou une action interrompt le job, repoussé de 5 à 7 min, abandonné à la 3e fois). `recent` = iRemoTech refuse
+ *  une lecture si rapprochée (la précédente reste valable) ; `busy` = pas fini à temps (iPhone utilisé) ; le job
+ *  continue alors chez iRemoTech et son résultat arrivera dans l'historique. */
+export async function accountStatusAndWait(key: string, deviceId: string, account: string, opts?: { maxMs?: number; pollMs?: number; shouldStop?: () => boolean }): Promise<{ job: IrtJob | null; error?: string; code?: string; recent?: boolean; busy?: boolean; stopped?: boolean }> {
+  const a: IrtAutomation = { type: 'account_status', account }
+  const wait = (ms: number) => new Promise(res => setTimeout(res, ms))
+  const pendingJob = (j: IrtJob) => j.status === 'queued' || j.status === 'dispatched'
+  let r = await launchAutomation(key, deviceId, a)
+  // limite de débit courte (≤ 60 s) ou service indisponible : un 2e essai, pas plus (le lancement n'est pas idempotent)
+  const shortLimit = !r.ok && r.code === 'too_recent' && !!r.retryAfter && r.retryAfter <= 60
+  if (shortLimit || (!r.ok && /^(503|upstream_unavailable)$/.test(r.code ?? ''))) {
+    await wait(((shortLimit ? r.retryAfter! : 10) + 2) * 1000)
+    r = await launchAutomation(key, deviceId, a)
+  }
+  if (!r.ok && r.code === 'too_recent') return { job: null, recent: true, error: r.error, code: r.code }
+  let job = r.ok ? r.job ?? null : null
+  // « déjà en cours » : la lecture lancée juste avant (1er essai parti malgré l'erreur, autre ScaleFlow) est suivie
+  if (!r.ok && r.code === 'automation_pending') {
+    job = (await listJobs(key, deviceId, 50)).find(j => j.type === 'account_status' && (j.account ?? '').toLowerCase() === account.toLowerCase() && pendingJob(j)) ?? null
+    if (!job) return { job: null, error: 'déjà en cours, lancé depuis le tableau de bord iRemoTech', code: r.code }
+  }
+  if (!job) return { job: null, error: r.error, code: r.code }
+  const end = Date.now() + (opts?.maxMs ?? 480_000)
+  let last: IrtJob = job
+  while (Date.now() < end) {
+    if (opts?.shouldStop?.()) return { job: last, stopped: true }
+    await wait(opts?.pollMs ?? 8000)
+    const j = await getJob(key, job.job_id)
+    if (j) last = j
+    if (j && !pendingJob(j)) return { job: j }
+  }
+  return { job: last, busy: true, error: 'pas fini à temps (iPhone utilisé pendant la lecture ?)' }
+}
 /** File d'attente des scans de comptes PAR iPhone : jamais deux scans en même temps sur le MÊME iPhone, mais les
  *  iPhones différents scannent en parallèle (demande du propriétaire : un par un, c'était trop long). Le bouton
  *  « Tout scanner », le scan automatique 12 h et « Détecter » passent tous par ici. */

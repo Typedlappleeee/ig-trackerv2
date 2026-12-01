@@ -201,7 +201,7 @@ export default function IrtCrm(p: CrmProps) {
             </span>
           </span>
         </td>
-        <td style={TD}>{r.health === 'unknown' ? <span style={{ color: DIM }}>—</span> : <Pill color={HCOL[r.health]} title={HEALTH_LABEL[r.health]}><Dot color={HCOL[r.health]} />{HEALTH_SHORT[r.health]}</Pill>}</td>
+        <td style={TD}>{statePill(r) ?? <span style={{ color: DIM }}>—</span>}</td>
         <td style={TD}>
           <span style={{ display: 'inline-flex', gap: 5, alignItems: 'center' }}>
             {top.length ? top.map(t => <Pill key={t.k} color={t.color} title={t.k === 'err' ? r.err ?? undefined : undefined}>{t.label}</Pill>) : <span style={{ fontSize: 12, color: r.s ? OK : DIM }}>{r.s ? '✓ rien à faire' : '—'}</span>}
@@ -306,6 +306,12 @@ export default function IrtCrm(p: CrmProps) {
 }
 
 /** Fiche d'un compte : état, étiquette et note du manager, chiffres, derniers Reels, dernières automatisations. */
+/** Pastille « État » : la portée du compte (stats), sauf si Instagram le signale alors que sa portée va bien — un « OK »
+ *  vert à côté de « Signalé par Instagram » se contredirait. null = rien à montrer. */
+function statePill(r: CrmRow): React.ReactNode {
+  if (r.ig?.level === 'warn' && (r.health === 'ok' || r.health === 'unknown')) return <Pill color={BAD} title={`Signalé par Instagram : ${r.ig.issues.join(', ')}`}><Dot color={BAD} />Signalé</Pill>
+  return r.health === 'unknown' ? null : <Pill color={HCOL[r.health]} title={HEALTH_LABEL[r.health]}><Dot color={HCOL[r.health]} />{HEALTH_SHORT[r.health]}</Pill>
+}
 function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink }: { r: CrmRow; entries: IrtResultEntry[]; onClose: () => void; onNote: (p: { tag?: CrmTag | null; note?: string }) => void; onLaunch: (k: 'reel' | 'story' | 'warmup') => void; canLaunch: boolean; onLink?: (url: string) => void }) {
   const [note, setNote] = useState(r.note?.note ?? '')
   // champ = lien écrit À LA MAIN ; vide, le compte utilise son lien automatique (domaine/nomducompte), montré en gris
@@ -336,7 +342,7 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink }: { r
           <button onClick={onClose} title="Fermer" style={{ ...BTN, width: 32, padding: 0 }}>✕</button>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 }}>
-          {r.health !== 'unknown' && <Pill color={HCOL[r.health]} title={HEALTH_LABEL[r.health]}><Dot color={HCOL[r.health]} />{HEALTH_SHORT[r.health]}</Pill>}
+          {statePill(r)}
           {r.todo.map(t => <Pill key={t.k} color={t.color}>{t.label}</Pill>)}
           {!r.todo.length && r.s && <Pill color={OK}>✓ rien à faire</Pill>}
         </div>
@@ -371,6 +377,16 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink }: { r
           {box('Vues 24 h', r.s && !r.s.missing ? shortNum(r.views24) : '—')}
           {box('Meilleur 72 h', r.best ? shortNum(r.best.views) : '—', undefined, r.tier?.color ?? INK)}
         </div>
+
+        {head('Statut Instagram')}
+        {!r.ig ? <div style={{ fontSize: 12.5, color: DIM }}>Pas encore lu : le scan quotidien du serveur le lit pour chaque compte.</div> : <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <Pill color={r.ig.level === 'warn' ? BAD : r.ig.level === 'ok' ? OK : MUTED}>{r.ig.level === 'warn' ? '⚠ Signalé par Instagram' : r.ig.level === 'ok' ? '✓ Sain' : 'Rien de lisible'}</Pill>
+            {r.ig.pro != null && <Pill color={MUTED} title={r.ig.pro ? undefined : 'Le Reel d’essai (Trial) demande un compte professionnel'}>{r.ig.pro ? 'Compte professionnel' : 'Compte non professionnel'}</Pill>}
+            <span style={{ fontSize: 12, color: DIM }}>{`lu ${ago(new Date(r.ig.at).toISOString())}`}</span>
+          </div>
+          {r.ig.level === 'warn' && <div style={{ marginTop: 6, fontSize: 12.5, color: '#FCA5A5', lineHeight: 1.5 }}>{r.ig.issues.join(' · ')}</div>}
+        </>}
 
         {head('Derniers Reels')}
         {!reels.length ? <div style={{ fontSize: 12.5, color: DIM }}>Aucun Reel lu pour ce compte.</div> : (

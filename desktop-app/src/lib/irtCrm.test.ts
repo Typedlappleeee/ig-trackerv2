@@ -93,6 +93,29 @@ describe('tri et regroupement', () => {
   })
 })
 
+describe('statut Instagram (lu par le scan quotidien)', () => {
+  const flagged = { level: 'warn' as const, issues: ['Contenu non recommandable'], pro: false, at: now - H }
+  const healthy = { level: 'ok' as const, issues: [], pro: true, at: now - H }
+  const rs = buildRows([acc('@good', 'STEVIE1', 'fr', { ig: flagged }), acc('@winner', 'STEVIE1', 'fr', { ig: healthy }), acc('@gone', 'STEVIE10', 'us', { ig: flagged }), acc('@nocta')], { stats, now })
+  const r = (u: string) => rs.find(x => x.user === u)!
+  it('compte signalé = « Signalé par Instagram », rangé dans Problèmes, juste sous « privé »', () => {
+    expect(r('good').todo[0].k).toBe('flag'); expect(r('good').todo[0].label).toBe('Signalé par Instagram')
+    expect(inSegment(r('good'), 'problem')).toBe(true)
+    expect(sortRows(rs, 'priority')[0].user).toBe('gone')            // introuvable reste le plus urgent
+  })
+  it('compte sain ou jamais lu : rien de plus à faire ; compte introuvable : pas de 2e alerte', () => {
+    expect(r('winner').todo.some(t => t.k === 'flag')).toBe(false)
+    expect(r('nocta').todo.some(t => t.k === 'flag')).toBe(false)
+    expect(r('gone').todo.map(t => t.k)).toEqual(['banned'])
+  })
+  it('export : colonne « Statut Instagram »', () => {
+    const csv = toCsv([r('good'), r('winner'), r('nocta')]).split('\n')
+    expect(csv[0].endsWith(';Statut Instagram')).toBe(true)
+    expect(csv[1].endsWith(';Signalé : Contenu non recommandable')).toBe(true)
+    expect(csv[2].endsWith(';Sain')).toBe(true); expect(csv[3].endsWith(';Pas encore lu')).toBe(true)
+  })
+})
+
 describe('export et notes', () => {
   it('tableau pour un tableur : une ligne par compte, point-virgule, guillemets doublés', () => {
     const csv = toCsv([row('paused'), row('winner')]).split('\n')

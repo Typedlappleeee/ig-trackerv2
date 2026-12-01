@@ -36,7 +36,7 @@ describe('routine « scan quotidien »', () => {
     expect(new Date(nextRun(def, Date.parse('2026-11-30T12:00:00Z'))!).toISOString()).toBe('2026-12-01T05:30:00.000Z')
     expect(describeRhythm(def)).toBe('Tous les jours à 06:30')
   })
-  it('tous les iPhones de l’espace au moment du passage, sauf les jailbreaks ; une tâche par iPhone, 4 à la fois', async () => {
+  it('tous les iPhones de l’espace au moment du passage, sauf les jailbreaks ; une tâche par iPhone, 12 à la fois', async () => {
     const conts: Record<string, string[]> = { n1: ['@a', '@b'], jb1: ['Default', '1', '2'], jb2: ['@x'], neuf: [] }
     const plan = await buildRoutinePlan(def, env([], {
       devices: async () => [{ dev: 'n1', name: 'STEVIE1' }, { dev: 'jb1', name: 'JB1' }, { dev: 'jb2', name: 'JB2' }, { dev: 'neuf', name: 'NEUF' }],
@@ -45,7 +45,7 @@ describe('routine « scan quotidien »', () => {
     expect(plan.kind).toBe('scan')
     expect(plan.phones.map(p => p.name)).toEqual(['STEVIE1', 'NEUF'])          // jailbreak vérifié (« Default ») et marqué à la main : laissés
     expect(plan.phones[0].known).toEqual(['@a', '@b']); expect(plan.phones[0].jobs).toHaveLength(1)
-    expect(plan.opts).toMatchObject({ parallel: false, pool: 4 })
+    expect(plan.opts).toMatchObject({ parallel: false, pool: 12 })
   })
   it('programme serveur trop ancien (pas de liste des iPhones) : erreur claire', async () => {
     await expect(buildRoutinePlan(def, env([]))).rejects.toThrow(/programme serveur trop ancien/)

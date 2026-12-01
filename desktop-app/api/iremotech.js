@@ -129,6 +129,9 @@ export default async (req, res) => {
       const chk = await fetch(`${BASE}/devices`, { headers: auth, signal: AbortSignal.timeout(15000) })
       if (!chk.ok) return res.status(200).json({ ok: false, error: 'clé iRemoTech refusée' })
       const list = [...new Set((Array.isArray(req.body?.usernames) ? req.body.usernames : []).map(u => String(u ?? '').toLowerCase().replace(/^@/, '').trim()).filter(u => /^[a-z0-9._]{1,30}$/.test(u)))].slice(0, 8)
+      // FAIL = pas de réponse fiable (limite de débit, panne, délai dépassé) : à ne JAMAIS confondre avec « introuvable »
+      // (null = réponse nette du fournisseur) — sinon un compte bien vivant passait « Compte introuvable » un jour chargé
+      const FAIL = Symbol('fail')
       const hget = async (path, params) => {
         for (let a = 0; a < 2; a++) {
           try {
@@ -136,9 +139,9 @@ export default async (req, res) => {
             if (r.ok) return await r.json().catch(() => null)
             if (r.status !== 429 && r.status < 500) return null
           } catch { /* relance */ }
-          await new Promise(r => setTimeout(r, 1200))
+          if (a === 0) await new Promise(r => setTimeout(r, 1500))
         }
-        return null
+        return FAIL
       }
       const num = (...v) => { for (const x of v) { const k = Number(x); if (Number.isFinite(k) && k >= 0 && x !== null && x !== '') return k } return null }
       const ts = v => { if (v == null) return 0; const n = Number(v); if (Number.isFinite(n)) return n > 1e12 ? n : n * 1000; const d = Date.parse(String(v)); return Number.isFinite(d) ? d : 0 }
@@ -147,10 +150,12 @@ export default async (req, res) => {
       await Promise.all(list.map(async u => {
         try {
           const p = await hget('/v1/user/by/username', { username: u })
+          if (p === FAIL) { stats[u] = null; return }   // la lecture précédente du compte est gardée
           const x = p?.user ?? p
           if (!x || !(x.pk || x.username)) { stats[u] = { username: u, missing: true, at: new Date().toISOString() }; return }
           const pk = String(x.pk ?? x.id ?? '')
           const [clips, stories] = await Promise.all([pk ? hget('/v1/user/clips/chunk', { user_id: pk }) : null, pk ? hget('/v1/user/stories', { user_id: pk }) : null])
+          if (clips === FAIL || stories === FAIL) { stats[u] = null; return }   // Reels / Story pas lus : pas de « 0 Reel » ni de « sans Story » à tort
           const items = Array.isArray(clips) ? (Array.isArray(clips[0]) ? clips[0] : clips.filter(i => i && typeof i === 'object' && !Array.isArray(i))) : Array.isArray(clips?.items) ? clips.items : []
           const reels = items.map(m => ({ code: String(m.code ?? ''), at: ts(m.taken_at ?? m.taken_at_ts), views: num(m.play_count, m.view_count, m.ig_play_count) ?? 0, likes: num(m.like_count), comments: num(m.comment_count), thumb: m.thumbnail_url ?? m?.image_versions2?.candidates?.[0]?.url ?? null })).filter(r => r.code && r.at)
           // miniatures : TOUS les Reels des 72 dernières heures (demande du propriétaire : la vue « Reels » montrait des cases

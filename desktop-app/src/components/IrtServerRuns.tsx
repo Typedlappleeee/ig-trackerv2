@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, relaunchFailed, listWorkers, phoneProgress, failedJobs, runStats,
-  listRoutines, setRoutineEnabled, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
+  listRoutines, setRoutineEnabled, setRoutineOpt, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
 import { describeRhythm, ROUTINE_LABEL, fmtZoned, PARIS } from '@/lib/irtRoutine'
@@ -295,14 +295,14 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '12px 14px', borderTop: `1px solid ${EDGE}` }}>
             <span style={{ flex: '1 1 320px', minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 700, color: INK }}>
               🔍 Scan quotidien des comptes + stats
-              <span title="Chaque matin, le serveur relit les comptes de tous les iPhones (nouveaux comptes ajoutés, déconnectés retirés), puis lit les stats Instagram de tous les comptes. Les jailbreaks sont laissés de côté." style={{ display: 'inline-grid', placeItems: 'center', width: 16, height: 16, borderRadius: 99, fontSize: 10.5, fontWeight: 700, color: '#A1A1AA', border: '1px solid rgba(255,255,255,0.18)', cursor: 'help' }}>i</span>
+              <span title="Chaque matin, le serveur relit les comptes de tous les iPhones (nouveaux comptes ajoutés, déconnectés retirés), lit les stats Instagram de tous les comptes, puis le statut Instagram de chaque compte (sain ou signalé). Pour le statut, iRemoTech pilote l’iPhone environ 2 minutes par compte : pendant ce temps l’iPhone ne fait rien d’autre. Les jailbreaks sont laissés de côté." style={{ display: 'inline-grid', placeItems: 'center', width: 16, height: 16, borderRadius: 99, fontSize: 10.5, fontWeight: 700, color: '#A1A1AA', border: '1px solid rgba(255,255,255,0.18)', cursor: 'help' }}>i</span>
               <span style={{ fontSize: 12, fontWeight: 400, color: DIM }}>pas encore activé</span>
             </span>
             <input type="time" value={scanAt} onChange={e => setScanAt(e.target.value || '06:30')} style={{ ...btn, cursor: 'text', colorScheme: 'dark', width: 96 }} />
             <span style={{ fontSize: 12, fontWeight: 600, color: GOLD }}>heure de Paris</span>
             <button type="button" style={{ ...btn, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} disabled={busy === 'scan'}
               onClick={() => void act('scan', async () => {
-                const out = await saveRoutine(scope, { routine: true, kind: 'scan', phones: [], times: [scanAt], days: [], tz: PARIS, opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel: false, pool: 4 } }, byName)
+                const out = await saveRoutine(scope, { routine: true, kind: 'scan', phones: [], times: [scanAt], days: [], tz: PARIS, opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel: false, pool: 4, status: true } }, byName)
                 toast(out.ok ? `Scan quotidien activé : tous les jours à ${scanAt} (heure de Paris)` : `Scan non activé : ${out.error ?? 'erreur'}`, out.ok ? 'ok' : 'bad')
               })}>Activer</button>
           </div>
@@ -317,7 +317,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
         )}
         {routines.map(r => {
           const on = r.state.enabled !== false, d = r.def
-          const accounts = d.kind === 'scan' ? 'tous les iPhones (hors jailbreak) : comptes relus, puis stats Instagram' : d.phones.map(p => `${p.name} (${p.containers ? `${p.containers.length} compte(s)` : 'tous les comptes'})`).join(' · ')
+          const accounts = d.kind === 'scan' ? (d.opts?.status === false ? 'tous les iPhones (hors jailbreak) : comptes relus, puis stats Instagram' : 'tous les iPhones (hors jailbreak) : comptes relus, stats Instagram, puis statut de chaque compte') : d.phones.map(p => `${p.name} (${p.containers ? `${p.containers.length} compte(s)` : 'tous les comptes'})`).join(' · ')
           return (
             <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px', borderTop: `1px solid ${EDGE}`, opacity: on ? 1 : 0.6 }}>
               <span role="button" title={on ? 'Mettre en pause' : 'Reprendre'} onClick={() => void act(r.id, () => setRoutineEnabled(r, !on))}
@@ -337,6 +337,9 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
                 <span style={{ display: 'block', color: DIM }}>{r.state.last ? `Dernier : ${ago(r.state.last)} · ${r.state.fired ?? 0} passage(s)` : 'Jamais lancée'}</span>
               </span>
               <span style={{ flex: 'none', display: 'flex', gap: 6 }}>
+                {d.kind === 'scan' && <button type="button" style={{ ...btn, color: d.opts?.status === false ? MUTED : GOLD }} disabled={busy === r.id}
+                  title="Lire aussi le statut Instagram de chaque compte (sain ou signalé). iRemoTech pilote l’iPhone environ 2 minutes par compte : pendant ce temps l’iPhone ne fait rien d’autre."
+                  onClick={() => void act(r.id, () => setRoutineOpt(r, { status: d.opts?.status === false }))}>{d.opts?.status === false ? '🩺 Statut : non' : '🩺 Statut : oui'}</button>}
                 <button type="button" style={btn} disabled={busy === r.id} title="Un passage tout de suite, sans changer le rythme" onClick={() => void act(r.id, async () => { await fireRoutineNow(r); toast('Passage demandé : le serveur le lance dans les 20 secondes', 'ok') })}>▶ Maintenant</button>
                 <button type="button" style={{ ...btn, color: BAD }} disabled={busy === r.id} onClick={() => void confirmDialog({ title: 'Supprimer cette routine ?', text: 'Elle ne se lancera plus. Les sessions déjà faites restent dans la liste.', confirmLabel: 'Supprimer', danger: true }).then(y => { if (y) void act(r.id, () => deleteRoutine(r)) })}>✕</button>
               </span>

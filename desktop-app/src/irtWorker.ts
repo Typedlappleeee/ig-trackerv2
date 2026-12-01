@@ -22,6 +22,7 @@ type Bridge = {
   wteam?: (runId: string, patch: { story?: string; posted?: { key: string; bases: string[] } }) => Promise<void>
   waccounts?: (runId: string, dev: string, list: string[]) => Promise<void>
   wstats?: (runId: string, batch: Record<string, unknown>) => Promise<void>
+  wstatus?: (runId: string, batch: Record<string, unknown>) => Promise<void>
 }
 const w = window as unknown as Bridge & { irtRunPhone: unknown; irtReady: boolean; irtVersion: string; irtKinds: ServerKind[] }
 
@@ -50,6 +51,7 @@ w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: Ser
       teamPosted: (dev, c, bases) => { void w.wteam?.(runId, { posted: { key: `${dev}::${c}`, bases } }) },
       accounts: (dev, list) => { void w.waccounts?.(runId, dev, list) },
       stats: batch => { void w.wstats?.(runId, batch as unknown as Record<string, unknown>) },
+      status: batch => { void w.wstatus?.(runId, batch as unknown as Record<string, unknown>) },
       // photo générée / aux métadonnées uniques : envoyée en base64 au relais iRemoTech du programme serveur
       uploadBytes: async (dev, bytes, filename) => {
         try {
