@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-01f',
+    date: '2026-12-01',
+    title: { fr: 'Cocher tous les comptes sauf les NEW de moins de 24 h', en: 'Tick every account except NEW ones under 24 h' },
+    items: {
+      fr: [
+        'Écrans de lancement : « ☑ Cocher… › Tous, sauf les NEW de moins de 24 h » coche tous les comptes des iPhones affichés, sans les comptes tout neufs.',
+        'Sur chaque iPhone qui a des comptes NEW de moins de 24 h : bouton « ☑ Sauf NEW » pour cocher tous ses autres comptes en un clic.',
+      ],
+      en: [
+        'Launch screens: “☑ Tick… › All except NEW accounts under 24 h” ticks every account of the shown iPhones, without the brand-new ones.',
+        'On each iPhone that has NEW accounts under 24 h: a “☑ Except NEW” button ticks all its other accounts in one click.',
+      ],
+    },
+  },
+  {
     id: '2026-12-01e',
     date: '2026-12-01',
     title: { fr: 'Options de lancement cochées par défaut', en: 'Launch options ticked by default' },

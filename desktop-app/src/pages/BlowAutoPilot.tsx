@@ -1776,6 +1776,14 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         const emptyN = base.filter(d => !(conts[d.public_id] ?? []).length).length
         const list = [...filled, ...(showEmptyPhones || opts?.manage ? base.filter(d => !(conts[d.public_id] ?? []).length && hit(d)) : [])].sort(byGroup)
         const pickAll = (ids: string[]) => { setSel(new Set(ids)); setSelConts(sc => { const n = { ...sc }; for (const id of ids) n[id] = new Set(conts[id] ?? []); return n }) }
+        // tous les comptes d'un iPhone SAUF les NEW de moins de 24 h (rien à y poster le 1er jour)
+        const notNew = (id: string) => (conts[id] ?? []).filter(c => ageOf(id, c) !== '1d')
+        const newN = (id: string) => (conts[id] ?? []).length - notNew(id).length
+        const pickAllNoNew = (ids: string[]) => {
+          const keep = ids.filter(id => notNew(id).length > 0)
+          setSel(new Set(keep)); setSelConts(sc => { const n = { ...sc }; for (const id of ids) n[id] = new Set(notNew(id)); return n })
+        }
+        const pickPhoneNoNew = (id: string) => { setSel(s => new Set([...s, id])); setSelConts(sc => ({ ...sc, [id]: new Set(notNew(id)) })) }
         // « Cocher d'un clic » : les comptes d'un segment du suivi (sans Reel aujourd'hui, sans Story CTA, inactifs, winners),
         // parmi les iPhones affichés — même calcul que Résultats › Comptes (lib/irtCrm.ts)
         const quickRows = opts?.manage ? [] : buildRows(
@@ -1797,6 +1805,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         const onlineIds = list.filter(isDeviceOn).map(d => d.public_id)
         const doCheck = (v: string) => {
           if (v === 'all') pickAll(onlineIds)
+          else if (v === 'allNoNew') pickAllNoNew(onlineIds)
           else if (v === 'none') { setSel(new Set()); setSelConts({}) }
           else if (v.startsWith('seg:')) pickSeg(v.slice(4) as SegKey)
           else if (v.startsWith('age:')) {
@@ -1843,6 +1852,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
               <select value="" disabled={running} title="Coche exactement les comptes de ce cas, parmi les iPhones affichés" onChange={e => { doCheck(e.target.value); e.target.value = '' }} style={{ ...MENU, color: GOLD, borderColor: 'rgba(233,196,106,0.4)' }}>
                 <option value="" style={OPT}>☑ Cocher…</option>
                 <option value="all" style={OPT}>{`Tous les iPhones en ligne affichés (${onlineIds.length})`}</option>
+                <option value="allNoNew" style={OPT}>{`Tous, sauf les NEW de moins de 24 h (${onlineIds.reduce((n, id) => n + notNew(id).length, 0)} comptes)`}</option>
                 {quickRows.length > 0 && <optgroup label="Selon le suivi des comptes" style={OPT}>
                   {(['noreel', 'nocta', 'idle', 'winner'] as SegKey[]).map(k => { const sg = SEGMENTS.find(x => x.k === k)!, n = quickRows.filter(r => inSegment(r, k)).length
                     return <option key={k} value={`seg:${k}`} disabled={!n} style={OPT}>{sg.icon} {sg.label} ({n})</option> })}
@@ -1903,6 +1913,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                 {kind && !(kind === 'normal' && chipDense && !opts?.manage) && <span title={kind === 'normal' ? 'iPhone normal : plusieurs comptes connectés dans Instagram' : 'iPhone jailbreaké : un compte par container Crane'} style={{ flex: 'none', height: 22, padding: '0 8px', borderRadius: 99, display: 'inline-flex', alignItems: 'center', fontSize: 11, fontWeight: 600, background: kind === 'normal' ? 'rgba(96,165,250,0.12)' : 'rgba(233,196,106,0.12)', color: kind === 'normal' ? '#93C5FD' : GOLD, border: `1px solid ${kind === 'normal' ? 'rgba(96,165,250,0.3)' : 'rgba(233,196,106,0.3)'}` }}>{kind === 'normal' ? '📱 iPhone normal' : '🔓 Jailbreak'}</span>}
                 {!opts?.manage && team.groups[id] && <span style={{ flex: 'none', fontSize: 11, color: MUTED }} data-no-tr>📁 {team.groups[id]}</span>}
                 {!opts?.manage && team.markets[id] && <span style={{ flex: 'none', fontSize: 12 }} title={MARKETS.find(m => m.k === team.markets[id])?.label}>{MARKETS.find(m => m.k === team.markets[id])?.label.split(' ')[0]}</span>}
+                {!opts?.manage && newN(id) > 0 && notNew(id).length > 0 && (
+                  <button type="button" disabled={running} title={`Coche tous les comptes de cet iPhone sauf les ${newN(id)} NEW de moins de 24 h`}
+                    onClick={e => { e.stopPropagation(); pickPhoneNoNew(id) }}
+                    style={{ flex: 'none', height: 24, padding: '0 9px', borderRadius: 99, fontSize: 11.5, fontWeight: 600, cursor: 'pointer', color: GOLD, background: 'rgba(233,196,106,0.08)', border: '1px solid rgba(233,196,106,0.35)' }}>☑ Sauf NEW</button>
+                )}
               </div>
               {opts?.manage && (
                 <div style={{ gridArea: 'sets', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.02)', border: `1px solid ${EDGE}` }} onClick={e => e.stopPropagation()}>

@@ -4628,6 +4628,7 @@ export const EN: Dict = {
     "Ajoute ce compte sur la page de l’iPhone dans iRemoTech (même nom que sur Instagram), puis relance la lecture.": "Add this account on the iPhone's page in iRemoTech (same name as on Instagram), then read again.",
     "Ouvrir l’iPhone sur iRemoTech ↗": "Open the iPhone on iRemoTech ↗",
     "pas enregistré sur cet iPhone dans le tableau de bord iRemoTech (ou sous un autre nom)": "not registered on this iPhone in the iRemoTech dashboard (or under another name)",
+    "☑ Sauf NEW": "☑ Except NEW",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6158,5 +6159,7 @@ export const EN: Dict = {
     ["Signalé par Instagram : {0}", "Flagged by Instagram: {0}"],
     ["Lecture du statut de {0} compte(s) : environ 2 min par compte, ne touche pas aux iPhones concernés", "Reading the status of {0} account(s): about 2 min per account, don't touch these iPhones"],
     ["⚠ @{0} : pas enregistré sur cet iPhone dans le tableau de bord iRemoTech (ou sous un autre nom) → à y ajouter", "⚠ @{0}: not registered on this iPhone in the iRemoTech dashboard (or under another name) → add it there"],
+    ["Tous, sauf les NEW de moins de 24 h ({0} comptes)", "All except NEW accounts under 24 h ({0} accounts)"],
+    ["Coche tous les comptes de cet iPhone sauf les {0} NEW de moins de 24 h", "Ticks all accounts of this iPhone except the {0} NEW ones under 24 h"],
   ],
 }
