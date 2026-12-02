@@ -13,7 +13,9 @@ import SpaceMark from '@/components/SpaceMark'
  * PROPRE conteneur de défilement (.lp-root). Les animations liées au défilement lisent CE conteneur : chaque élément
  * `data-par` (ou `data-pin` pour une scène épinglée) reçoit sa progression 0 → 1 dans la variable CSS `--p`, et le CSS
  * fait le reste (aucun re-rendu React pendant le défilement). Tout est coupé si l'appareil demande moins d'animations.
- * Les chiffres affichés dans les maquettes sont des EXEMPLES d'écran, pas des promesses ; tarifs et coûts = ceux de l'app.
+ * RÈGLE (demande du propriétaire, 02/12/2026 : « mets pas les vraies infos ») : cette page est PUBLIQUE — jamais un vrai nom de
+ * modèle, de compte, d'iPhone ou d'agence, jamais un vrai chiffre de l'agence. Les maquettes n'affichent que des exemples
+ * inventés (identifiants fictifs, « Modèle 1 », chiffres ronds). Seuls les tarifs et les coûts sont ceux de l'app.
  * Styles : bloc <style> préfixé « lp- ». Images : public/site/ et public/brands/.
  */
 
@@ -21,7 +23,7 @@ const WIN_URL = 'https://github.com/typedlappleeee/ig-trackerv2/releases/latest/
 const TG_URL = 'https://t.me/justquentin'
 const APP_URL = './index.html?auth=login'
 const pic = (n: number) => `/site/c${((n % 14) + 14) % 14}.webp`
-const HANDLES = ['lea.daily', 'manon.off', 'ines.paris', 'jade.xo', 'chloe.fit', 'emma.vibes', 'lou.officiel', 'sarah.ugc', 'nina.club', 'zoe.mood', 'ashley.rose', 'mila.studio', 'luna.reels', 'kenza.fr']
+const HANDLES = ['lea.daily', 'manon.off', 'ines.paris', 'jade.xo', 'chloe.fit', 'emma.vibes', 'lou.officiel', 'sarah.ugc', 'nina.club', 'zoe.mood', 'ashley.rose', 'mila.studio', 'clara.vlog']
 const handle = (n: number) => HANDLES[((n % HANDLES.length) + HANDLES.length) % HANDLES.length]
 const dl = (ms: number) => ({ '--d': ms + 'ms' } as CSSProperties)
 const vars = (o: Record<string, string | number>) => o as CSSProperties
@@ -142,12 +144,12 @@ function AppShot() {
           <div className="lp-shot-cards">
             <div className="lp-shot-card">
               <span className="lp-shot-ct"><SpaceMark k="geelark" size={22} on /><b data-no-tr>GeeLark</b></span>
-              <span className="lp-shot-nums" data-no-tr><span><b>214</b>téléphones</span><span><b>1 842</b>posts · 7 j</span></span>
+              <span className="lp-shot-nums" data-no-tr><span><b>120</b>téléphones</span><span><b>900</b>posts · 7 j</span></span>
               <span className="lp-shot-fan">{[3, 6, 12].map((n, i) => <img key={n} src={pic(n)} alt="" style={vars({ '--i': i - 1 })} />)}</span>
             </div>
             <div className="lp-shot-card">
               <span className="lp-shot-ct"><SpaceMark k="iremotech" size={22} on /><b data-no-tr>iRemoTech</b><i>Tendance</i></span>
-              <span className="lp-shot-nums" data-no-tr><span><b>3 107</b>publiés · 14 j</span><span><b>142</b>comptes</span></span>
+              <span className="lp-shot-nums" data-no-tr><span><b>1 500</b>publiés · 7 j</span><span><b>80</b>comptes</span></span>
               <span className="lp-shot-fan">{[1, 9, 5].map((n, i) => <img key={n} src={pic(n)} alt="" style={vars({ '--i': i - 1 })} />)}</span>
             </div>
           </div>
@@ -320,10 +322,10 @@ function VeilleMock() {
 // ── Contenu : petits visuels des tuiles ──────────────────────────────────────
 const VizBank = () => (
   <div className="lp-vz lp-vz-bank">
-    {[['Kenza', 'Reels', 148, 0], ['Kenza', 'Stories', 62, 4], ['Luna', 'Reels', 97, 7]].map(([m, f, n, p], i) => (
+    {([['Modèle 1 / Reels', 120, 0], ['Modèle 1 / Stories', 60, 4], ['Modèle 2 / Reels', 90, 7]] as const).map(([f, n, p], i) => (
       <div key={i} className="lp-fold" style={vars({ '--i': i })}>
-        <span className="lp-fold-imgs">{[0, 1, 2].map(k => <img key={k} src={pic((p as number) + k * 3)} alt="" loading="lazy" />)}</span>
-        <span className="lp-fold-n"><Ico d={P.folder} s={13} /><span data-no-tr>{m} / {f}</span></span><small data-no-tr>{n}</small>
+        <span className="lp-fold-imgs">{[0, 1, 2].map(k => <img key={k} src={pic(p + k * 3)} alt="" loading="lazy" />)}</span>
+        <span className="lp-fold-n"><Ico d={P.folder} s={13} /><span>{f}</span></span><small data-no-tr>{n}</small>
       </div>
     ))}
   </div>
@@ -357,7 +359,7 @@ const VizGenjutsu = () => (
 )
 const VizLinks = () => (
   <div className="lp-vz lp-vz-links">
-    <span className="lp-link-pill"><Ico d={P.link} s={13} sw={2.2} /><span data-no-tr>tonlien.fr/lea</span></span>
+    <span className="lp-link-pill"><Ico d={P.link} s={13} sw={2.2} /><span data-no-tr>ton-domaine.fr/lea</span></span>
     <div className="lp-bars">{[38, 56, 44, 72, 60, 88, 70, 96, 82, 64, 90, 100].map((v, i) => <i key={i} style={vars({ height: `${v}%`, '--i': i })} />)}</div>
   </div>
 )

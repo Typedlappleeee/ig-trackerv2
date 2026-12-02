@@ -4932,6 +4932,9 @@ export const EN: Dict = {
     "C’est le moment": "Now is the time",
     "Relie tes téléphones, charge tes vidéos et lance ta première publication aujourd’hui.": "Connect your phones, load your videos and launch your first post today.",
     "Le poste de pilotage des agences Instagram, TikTok et Facebook.": "The control room for Instagram, TikTok and Facebook agencies.",
+    "Modèle 1 / Reels": "Model 1 / Reels",
+    "Modèle 1 / Stories": "Model 1 / Stories",
+    "Modèle 2 / Reels": "Model 2 / Reels",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
