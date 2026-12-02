@@ -12,6 +12,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-02d',
+    date: '2026-12-02',
+    title: { fr: 'Nouveau ScaleFlow : un accueil, et un espace par service', en: 'New ScaleFlow: one home, and one space per service' },
+    items: {
+      fr: [
+        'Nouvel accueil ScaleFlow : tes services (GeeLark, iRemoTech, Blowsome, Pages Facebook…) avec leurs chiffres et leurs raccourcis, et les outils communs (Banque, Studio, Auto-contenu, Veille, Liens).',
+        'La Banque, le Studio, la Veille et les Liens ne sont plus rangés dans GeeLark : ils ont leur propre espace « ScaleFlow », à gauche. Chaque service garde seulement son menu. Un clic sur « Banque » depuis GeeLark ou iRemoTech t’y emmène.',
+        'iRemoTech reste ouvert en arrière-plan quand tu vas dans la Banque ou ailleurs : une automatisation lancée sur ce PC continue, et tu retrouves ta page en revenant.',
+        'Veille de contenu refaite : en-tête plus léger, le Reel n°1 en grand, et un nouvel onglet « Tendances » (meilleurs créneaux de publication, durée qui marche, hashtags qui reviennent).',
+      ],
+      en: [
+        'New ScaleFlow home: your services (GeeLark, iRemoTech, Blowsome, Facebook Pages…) with their numbers and shortcuts, and the shared tools (Bank, Studio, Auto-content, Watch, Links).',
+        'Bank, Studio, Watch and Links no longer live under GeeLark: they have their own “ScaleFlow” space, on the left. Each service only keeps its own menu. Clicking “Bank” from GeeLark or iRemoTech takes you there.',
+        'iRemoTech stays open in the background when you go to the Bank or elsewhere: an automation started on this PC keeps running, and you land back on your page when you return.',
+        'Content watch redesigned: lighter header, the #1 Reel shown large, and a new “Trends” tab (best posting slots, length that works, recurring hashtags).',
+      ],
+    },
+  },
+  {
     id: '2026-12-02c',
     date: '2026-12-02',
     title: { fr: 'Fichiers envoyés sur les iPhones : un nom de vrai iPhone, jamais deux fois le même', en: 'Files sent to iPhones: a real iPhone name, never the same twice' },

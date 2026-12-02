@@ -232,7 +232,7 @@ export default function Explore({ infra, isAdmin, onOpen, user, org }: { theme: 
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20, flexWrap: 'wrap', marginBottom: 22 }}>
         <div style={{ minWidth: 0 }}>
           <span style={{ fontSize: 13, fontWeight: 600, color: '#7C7C86' }}>{all.length} outils</span>
-          <h1 style={{ margin: '4px 0 0', fontSize: narrow ? 30 : 38, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.05, color: '#F4F4F5' }}>Explorer</h1>
+          <h1 style={{ margin: '4px 0 0', fontSize: narrow ? 30 : 38, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.05, color: '#F4F4F5' }}>Tous les outils</h1>
           <p style={{ margin: '8px 0 0', fontSize: 14.5, lineHeight: 1.5, color: '#8B8B94' }}>Publier, créer, gérer tes comptes, analyser : choisis un outil et lance-toi.</p>
         </div>
         <span style={{ position: 'relative', width: narrow ? '100%' : 'min(420px, 100%)' }}>

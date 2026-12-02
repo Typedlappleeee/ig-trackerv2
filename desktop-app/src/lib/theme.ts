@@ -2,7 +2,9 @@
 // Le thème suit l'infrastructure choisie : Cloud = cyan, GeeLark = violet, iRemoTech = ambre.
 // Style « SaaS épuré » : surfaces plates et neutres communes, seul l'accent change.
 
-export type InfraKey = 'geelark' | 'iremotech' | 'cloud' | 'blowsome'
+// « scaleflow » = l'espace COMMUN (accueil, Banque, Studio, Veille, Liens…) : ce qui sert à tous les services.
+// Les autres clés sont les services eux-mêmes (GeeLark, iRemoTech, Blowsome, ScaleFlow Cloud).
+export type InfraKey = 'scaleflow' | 'geelark' | 'iremotech' | 'cloud' | 'blowsome'
 
 export interface Theme {
   cloud: boolean
@@ -99,18 +101,25 @@ export interface Infra {
 }
 
 export const INFRAS: Record<InfraKey, Infra> = {
+  scaleflow: {
+    k: 'scaleflow', name: 'ScaleFlow', short: 'Accueil',
+    tone: '139,92,246', color: '#C4B5FD',
+    icon: 'M3 11l9-8 9 8|M5 10v10h14V10|M10 20v-6h4v6',
+    desc: 'Accueil · Banque, Studio, Veille : ce qui sert à tous tes services',
+    boot: '—', quota: '—',
+  },
   geelark: {
     k: 'geelark', name: 'GeeLark', short: 'GeeLark',
     tone: '139,92,246', color: '#C4B5FD',
     icon: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M12 18h.01',
-    desc: 'Appareils loués · automatisation RPA GeeLark',
+    desc: 'Téléphones cloud Android · publication automatique',
     boot: '~45 s', quota: '200 max',
   },
   iremotech: {
     k: 'iremotech', name: 'iRemoTech', short: 'iRemoTech',
     tone: '233,196,106', color: '#F3DDA0',
     icon: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M11 18h2',
-    desc: 'Vrais iPhones jailbreak · automatisation par vision (Crane)',
+    desc: 'Vrais iPhones · automatisation à l’écran',
     boot: '~30 s', quota: 'par appareil',
   },
   cloud: {
@@ -121,7 +130,7 @@ export const INFRAS: Record<InfraKey, Infra> = {
     boot: '3,2 s', quota: 'illimité', beta: true,
   },
   blowsome: {
-    k: 'blowsome', name: 'Blowsome', short: 'VIP',
+    k: 'blowsome', name: 'Blowsome', short: 'Blowsome',
     tone: '168,85,247', color: '#D8B4FE',
     icon: 'M12 2l2.4 7.4H22l-6 4.6 2.3 7.4-6.3-4.6L5.7 21l2.3-7.4-6-4.6h7.6z',
     desc: 'Agence VIP · gestion de parc premium',

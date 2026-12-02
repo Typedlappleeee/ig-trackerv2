@@ -8,6 +8,7 @@
 // La sélection téléphones/containers est PARTAGÉE entre les onglets.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useIrtVisible } from '@/lib/irtVisible'
 import type { CSSProperties, ReactNode } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
@@ -3126,6 +3127,7 @@ function OptionsCard({ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, paral
 // reste visible en bas (résumé + bouton) : avec beaucoup d'iPhones, on lance sans redescendre toute la page. La barre est
 // rendue dans <body> (portail) — dans l'application, un bloc parent animé décale tout élément « fixed ».
 function LaunchBar({ n, summary, options, label, disabled, running, onClick, checks }: { n: number; summary: string; options?: ReactNode; label: string; disabled: boolean; running: boolean; onClick: () => void; checks?: { tone: 'warn' | 'bad'; text: string }[] }) {
+  const visible = useIrtVisible()   // iRemoTech gardé en arrière-plan (autre espace ouvert) : pas de barre flottante
   const ref = useRef<HTMLDivElement>(null)
   const [away, setAway] = useState(false)
   const [box, setBox] = useState<{ left: number; width: number } | null>(null)
@@ -3160,7 +3162,7 @@ function LaunchBar({ n, summary, options, label, disabled, running, onClick, che
         <span style={{ marginLeft: 'auto' }}>{cta(44)}</span>
       </div>
     </div>
-    {away && !disabled && !running && box && typeof document !== 'undefined' && createPortal(
+    {visible && away && !disabled && !running && box && typeof document !== 'undefined' && createPortal(
       <div style={{ position: 'fixed', left: box.left, width: box.width, bottom: 14, zIndex: 180, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 12, padding: '9px 10px 9px 16px', borderRadius: 14, border: '1px solid rgba(233,196,106,0.5)', background: 'rgba(22,20,14,0.96)', boxShadow: '0 18px 44px -14px rgba(0,0,0,.95)', backdropFilter: 'blur(8px)' }}>
         <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: '#EDEDEF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{summary}</span>
         {checks && checks.length > 0 && <span style={{ flex: 'none', fontSize: 12, fontWeight: 600, color: warnCol }}>{`⚠ ${checks.length} à vérifier`}</span>}

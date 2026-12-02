@@ -20,6 +20,7 @@ import type { OrgState } from '@/lib/data'
 import { fmtNumber, compact } from '@/lib/data'
 import { StatBar } from '@/components/CineHero'
 import { lastParisNoon } from '@/lib/parisNoon'
+import ViralTrends, { InsightCards } from '@/components/ViralTrends'
 
 type Scope = 'public' | 'private'
 type Region = 'fr' | 'us'
@@ -72,7 +73,7 @@ interface Fav { id: string; code: string; kind: Kind; watch_id: string | null; u
 interface Req { id: string; user_id: string; org_id: string | null; requester: string | null; usernames: string[]; region: Region; note: string; status: 'pending' | 'done' | 'refused'; created_at: string }
 type Range = '1' | '7' | '30'
 type Sort = 'score' | 'views' | 'likes' | 'recent'
-type Tab = 'dash' | 'reels' | 'feed' | 'favs' | 'mine'
+type Tab = 'dash' | 'reels' | 'feed' | 'trends' | 'favs' | 'mine'
 type Source = 'all' | 'public' | 'private'
 
 const FN_URL = 'https://fvmkmkspfksscgqyvysl.supabase.co/functions/v1/run-scheduled-posts'
@@ -196,7 +197,7 @@ function SectionTitle({ kicker, title, right }: { kicker: string; title: React.R
     <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', margin: '6px 2px 12px' }}>
       <span>
         <span style={{ display: 'block', fontSize: 11, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase', color: V }}>● {kicker}</span>
-        <span style={{ display: 'block', marginTop: 6, fontSize: 22, fontWeight: 900, letterSpacing: '-0.04em', textTransform: 'uppercase', color: '#F4F4F5' }}>{title}</span>
+        <span style={{ display: 'block', marginTop: 6, fontSize: 20, fontWeight: 850, letterSpacing: '-0.035em', color: '#F4F4F5' }}>{title}</span>
       </span>
       {right}
     </div>
@@ -261,7 +262,7 @@ function MediaCard({ r, rank, big, fav, onOpen, onRecast, onFav }: { r: Reel; ra
           <span style={{ fontSize: big ? 'clamp(40px, 4.4vw, 60px)' : 26, fontWeight: 900, letterSpacing: '-0.05em', lineHeight: 0.9, fontVariantNumeric: 'tabular-nums' }}>{compact(feed ? r.likes : r.views)}</span>
           <span style={{ fontSize: big ? 12 : 10.5, fontWeight: 800, letterSpacing: '.09em', textTransform: 'uppercase', color: '#A1A1AA' }}>{feed ? 'likes' : 'vues'}</span>
         </span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: big ? 14 : 10, fontSize: big ? 13 : 11.5, fontWeight: 600, color: '#D4D4D8' }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: big ? 14 : 9, fontSize: big ? 13 : 11.5, fontWeight: 600, color: '#D4D4D8', whiteSpace: 'nowrap', overflow: 'hidden' }}>
           {!feed && <Stat d={I.heart} v={r.likes} />}<Stat d={I.comment} v={r.comments} />
           {!feed && <span style={{ color: '#A1A1AA' }}>{pct(engagement(r))}</span>}
         </span>
@@ -890,6 +891,7 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
   const [noV4, setNoV4] = useState(false)          // SQL 20261016 pas encore passé
   const [noRegion, setNoRegion] = useState(false)
   const [userView, setUserView] = useState(false)
+  const [manage, setManage] = useState(false)   // super-admin : panneau « Gérer la sélection » replié par défaut
   const [source, setSource] = useState<Source>('all')
   const [fRegion, setFRegion] = useState<Region | ''>('')
   const [range, setRange] = useState<Range>('7')
@@ -939,6 +941,7 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
   const niches = [...new Set(srcWatch.map(w => w.niche).filter(Boolean))]
   const opts = { range, region: fRegion, niche: fNiche, account: '', sort }
   const shownReels = useMemo(() => filterReels(srcReels, srcWatch, { ...opts, kind: 'reel' }).slice(0, 120), [srcReels, srcWatch, range, fRegion, fNiche, sort]) // eslint-disable-line react-hooks/exhaustive-deps
+  const trendReels = useMemo(() => filterReels(srcReels, srcWatch, { ...opts, kind: 'reel' }), [srcReels, srcWatch, range, fRegion, fNiche]) // eslint-disable-line react-hooks/exhaustive-deps
   const shownFeed = useMemo(() => filterReels(srcReels, srcWatch, { ...opts, kind: 'feed' }).slice(0, 120), [srcReels, srcWatch, range, fRegion, fNiche, sort]) // eslint-disable-line react-hooks/exhaustive-deps
   // Photo de profil par @ (SQL 20261017 + relevé) ; à défaut, les ronds prennent la meilleure vignette.
   const picOf = useMemo(() => { const m = new Map<string, string>(); for (const w of watch) if (w.profile_pic) m.set(w.username, w.profile_pic); return (u: string) => m.get(u) ?? null }, [watch])
@@ -957,7 +960,7 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
     const now = Date.now()
     const all7 = filterReels(srcReels, srcWatch, { range: '7', region: fRegion, niche: '', account: '', sort: 'views', kind: 'reel' })
     const today = all7.filter(r => r.taken_at && now - Date.parse(r.taken_at) <= 86400000)
-    const hot = [...(today.length >= 3 ? today : all7)].sort((a, b) => b.score - a.score || b.views - a.views).slice(0, 5)
+    const hot = [...(today.length >= 5 ? today : all7)].sort((a, b) => b.score - a.score || b.views - a.views).slice(0, 9)
     const accounts = new Map<string, { views: number; n: number; best: number; days: number[]; thumb: string | null }>()
     for (const r of all7) {
       const a = accounts.get(r.username) ?? { views: 0, n: 0, best: 0, days: Array(7).fill(0), thumb: r.thumb }
@@ -1068,7 +1071,7 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
   }
 
   if (missing) return (
-    <div><PageHead title="Veille Reels" sub="Les Reels qui explosent chez tes comptes de référence." />
+    <div><PageHead title="Veille de contenu" sub="Les Reels qui explosent chez tes comptes de référence." />
       <Panel theme={theme}><Empty icon="M12 9v4|M12 17h.01" title="Activation requise" text={isAdmin ? 'Colle supabase/migrations/20261012_viral.sql dans Supabase → SQL Editor → Run, puis recharge.' : 'Bientôt disponible.'} /></Panel></div>
   )
 
@@ -1095,9 +1098,10 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
   )
 
   const TABS: [Tab, string, string][] = [
-    ['dash', 'Tableau de bord', I.dash],
+    ['dash', 'À la une', I.dash],
     ['reels', 'Reels', I.play],
     ['feed', 'Feed', I.image],
+    ['trends', 'Tendances', I.pulse],
     ['favs', `Favoris${favs.length ? ` · ${favs.length}` : ''}`, I.star],
     ['mine', `Mes comptes${admin && pending.length ? ` · ${pending.length} demande(s)` : ''}`, I.users],
   ]
@@ -1110,22 +1114,24 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
         onOpen={(list, i) => setOpen({ list, i })} onLoaded={onProfileLoaded} />
     ) : (
     <div style={{ animation: 'aIn .3s cubic-bezier(0.16,1,0.3,1) both' }}>
-      {/* En-tête */}
-      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
+      {/* En-tête compact : titre, fraîcheur du relevé, actions (la gestion de la sélection est repliée) */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 14 }}>
         <div style={{ minWidth: 0 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 11.5, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase', color: V }}>
-            <span style={{ width: 7, height: 7, borderRadius: 99, background: V, boxShadow: '0 0 0 4px rgba(167,139,250,.18)', animation: 'aPulse 1.8s ease-in-out infinite' }} />
-            Veille Reels{sinceTxt ? ` · relevé ${sinceTxt}` : ''} · auto chaque jour à midi
-          </span>
-          <h1 style={{ margin: '10px 0 0', fontWeight: 900, letterSpacing: '-0.05em', lineHeight: 0.92, textTransform: 'uppercase', fontSize: 'clamp(32px, 4vw, 56px)', color: '#F4F4F5' }}>
-            Ce qui explose <span style={{ color: '#7C7C86' }}>en ce moment</span>
+          <h1 style={{ margin: 0, fontWeight: 850, letterSpacing: '-0.045em', lineHeight: 1.02, fontSize: 'clamp(26px, 2.6vw, 36px)', color: '#F4F4F5' }}>
+            Veille <span style={{ background: 'linear-gradient(90deg,#C4B5FD,#F472B6)', WebkitBackgroundClip: 'text', backgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>de contenu</span>
           </h1>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, fontWeight: 600, color: '#8B8B94' }}>
+            <span style={{ width: 7, height: 7, borderRadius: 99, background: V, boxShadow: '0 0 0 4px rgba(167,139,250,.18)', animation: 'aPulse 1.8s ease-in-out infinite' }} />
+            {sinceTxt ? `Relevé ${sinceTxt}` : 'Pas encore de relevé'} · automatique chaque jour à midi
+          </span>
         </div>
         <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           {isAdmin && <Segmented value={userView ? 'user' : 'admin'} onChange={v => setUserView(v === 'user')} options={[{ v: 'admin', l: 'Admin' }, { v: 'user', l: 'Vue utilisateur' }]} />}
+          {admin && <Btn theme={theme} tone={manage ? 'primary' : 'ghost'} icon={I.users} label={manage ? 'Fermer la sélection' : 'Gérer la sélection'} onClick={() => setManage(m => !m)} />}
           {(admin || mine.length > 0) && <Btn theme={theme} tone="primary" icon={I.refresh} label={refreshing ?? (admin ? 'Actualiser tout' : 'Actualiser mes comptes')} disabled={!!refreshing} onClick={() => void refreshAll()} />}
         </span>
       </div>
+      {admin && manage && <WatchPanel theme={theme} list={watch.filter(w => w.scope === 'public')} onAdd={addAccounts} onRemove={removeWatch} />}
 
       {isAdmin && noV4 && !userView && (
         <div style={{ marginBottom: 12, padding: '9px 12px', borderRadius: 10, background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.3)', fontSize: 12.5, color: '#FCD34D' }}>
@@ -1143,7 +1149,7 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
             </button>
           ))}
         </div>
-        {(tab === 'dash' || tab === 'reels' || tab === 'feed') && mine.length > 0 && (
+        {(tab === 'dash' || tab === 'reels' || tab === 'feed' || tab === 'trends') && mine.length > 0 && (
           <span style={{ paddingBottom: 6 }}><Segmented value={source} onChange={setSource} options={[{ v: 'all', l: 'Tout' }, { v: 'public', l: 'Sélection ScaleFlow' }, { v: 'private', l: 'Mes comptes' }]} /></span>
         )}
       </div>
@@ -1161,11 +1167,20 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
             { l: 'Record · 7 j', v: dash.record > 0 ? `×${ratio(dash.record)}` : '—', c: dash.record >= 3 ? '#F472B6' : undefined, sub: <span style={{ color: '#7C7C86' }}>vs vues habituelles</span>, onClick: () => { setSort('score'); setTab('reels') } },
             { l: 'Comptes suivis', v: fmtNumber(new Set(srcWatch.map(w => w.username)).size), sub: <span style={{ color: '#7C7C86' }}>{fmtNumber(favs.length)} favori(s)</span>, onClick: () => setTab('mine') },
           ]} />
-          {dash.hot.length > 0 && <>
-            <SectionTitle kicker={dash.today.length >= 3 ? 'Aujourd’hui' : '7 derniers jours'} title={<>Les plus chauds <span style={{ color: '#7C7C86' }}>du moment</span></>} right={<Btn theme={theme} sm label="Tous les Reels →" onClick={() => setTab('reels')} />} />
-            <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'repeat(2, minmax(0,1fr))' : 'repeat(5, minmax(0,1fr))', gap: 14, marginBottom: 22 }}>
-              {dash.hot.map((r, i) => <MediaCard key={r.code} r={r} rank={i + 1} fav={favSet.has(r.code)} onOpen={() => setOpen({ list: dash.hot, i })} onRecast={canRecast ? () => recast(r) : undefined} onFav={() => void toggleFav(r)} />)}
-            </div>
+          {dash.hot.length > 0 && (() => {
+            // mur : le n°1 en grand (2 × 2) puis les suivants ; sur petit écran ou avec peu de Reels, une simple rangée
+            const wall = !narrow && dash.hot.length >= 5
+            const list = narrow ? dash.hot.slice(0, 5) : wall ? dash.hot : dash.hot.slice(0, 5)
+            return <>
+              <SectionTitle kicker={dash.today.length >= 5 ? 'Aujourd’hui' : '7 derniers jours'} title={<>Les plus chauds <span style={{ color: '#7C7C86' }}>du moment</span></>} right={<Btn theme={theme} sm label="Tous les Reels →" onClick={() => setTab('reels')} />} />
+              <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'repeat(2, minmax(0,1fr))' : wall ? 'repeat(6, minmax(0,1fr))' : 'repeat(5, minmax(0,1fr))', gridAutoFlow: 'dense', gap: 14, marginBottom: 24 }}>
+                {list.map((r, i) => <MediaCard key={r.code} r={r} rank={i + 1} big={wall && i === 0} fav={favSet.has(r.code)} onOpen={() => setOpen({ list, i })} onRecast={canRecast ? () => recast(r) : undefined} onFav={() => void toggleFav(r)} />)}
+              </div>
+            </>
+          })()}
+          {dash.all7.length >= 6 && <>
+            <SectionTitle kicker="7 derniers jours" title={<>Ce qui marche <span style={{ color: '#7C7C86' }}>en ce moment</span></>} right={<Btn theme={theme} sm label="Les tendances →" onClick={() => { setRange('7'); setTab('trends') }} />} />
+            <div style={{ marginBottom: 24 }}><InsightCards reels={dash.all7} onMore={() => { setRange('7'); setTab('trends') }} /></div>
           </>}
           <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : 'minmax(0,1.2fr) minmax(0,1fr)', gap: 16, marginBottom: 20 }}>
             <section style={{ borderRadius: 20, background: '#0F0F11', border: '1px solid rgba(255,255,255,0.07)', padding: 16 }}>
@@ -1194,16 +1209,24 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
           </div>
           {favReels.length > 0 && <>
             <SectionTitle kicker="Favoris" title={<>Tes favoris <span style={{ color: '#7C7C86' }}>récents</span></>} right={<Btn theme={theme} sm label="Tous les favoris →" onClick={() => setTab('favs')} />} />
-            <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'repeat(2, minmax(0,1fr))' : 'repeat(6, minmax(0,1fr))', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'repeat(2, minmax(0,1fr))' : 'repeat(6, minmax(0,1fr))', gap: 12, alignItems: 'start' }}>
               {favReels.slice(0, 6).map((r, i) => <MediaCard key={r.code} r={r} rank={i + 1} fav onOpen={() => setOpen({ list: favReels.slice(0, 6), i })} onRecast={canRecast ? () => recast(r) : undefined} onFav={() => void toggleFav(r)} />)}
             </div>
           </>}
         </>
       ) : tab === 'reels' ? (
         <>
-          {admin && <WatchPanel theme={theme} list={watch.filter(w => w.scope === 'public')} onAdd={addAccounts} onRemove={removeWatch} />}
           {filters(false)}
           {grid(shownReels)}
+        </>
+      ) : tab === 'trends' ? (
+        <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+            {!noRegion && <Pills label="Pays" value={fRegion || 'all'} onChange={v => setFRegion(v === 'all' ? '' : v)} options={[{ v: 'all' as const, l: 'Tous' }, ...REGIONS]} />}
+            <Pills label="Période" value={range} onChange={setRange} options={[{ v: '1', l: '24 h' }, { v: '7', l: '7 jours' }, { v: '30', l: '30 jours' }]} />
+            {niches.length > 1 && <select value={fNiche} onChange={e => setFNiche(e.target.value)} style={{ ...FIELD, width: 'auto', height: 30 }}><option value="">Toutes les niches</option>{niches.map(n => <option key={n} value={n}>{n}</option>)}</select>}
+          </div>
+          <ViralTrends reels={trendReels} period={range === '1' ? '24 h' : range === '7' ? '7 jours' : '30 jours'} />
         </>
       ) : tab === 'feed' ? (
         <>{filters(true)}{grid(shownFeed, true)}</>

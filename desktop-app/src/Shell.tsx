@@ -10,6 +10,7 @@ import { openTool } from '@/lib/openTool'
 import { useRuns } from '@/lib/runStore'
 
 export type PageKey =
+  | 'sfHome'
   | 'hub'
   | 'cloud' | 'phones' | 'proxies' | 'bank' | 'activity' | 'connections'
   | 'flows' | 'recipes' | 'publish' | 'automation' | 'warmup' | 'flowBuilder'
@@ -22,10 +23,48 @@ export type PageKey =
   | 'settings'
 
 const GENJUTSU_ICON = 'M15 4V2|M15 16v-2|M8 9h2|M20 9h2|M17.8 11.8L19 13|M15 9h.01|M17.8 6.2L19 5|M3 21l9-9|M12.2 6.2L11 5'
-interface NavItem { k: PageKey; l: string; i: string; n?: number; soon?: string }
+interface NavItem { k: PageKey; l: string; i: string; n?: number; soon?: string; out?: boolean }   // out = raccourci vers l'espace commun
 interface NavSection { g: string | null; items: NavItem[] }
 
+const IC = {
+  home: 'M3 11l9-8 9 8|M5 10v10h14V10|M10 20v-6h4v6',
+  grid: 'M3 3h7v7H3z|M14 3h7v7h-7z|M14 14h7v7h-7z|M3 14h7v7H3z',
+  bank: 'M4 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2H4z',
+  studio: 'm22 8-6 4 6 4V8Z|M14 6H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2Z',
+  bolt: 'M13 2 3 14h9l-1 8 10-12h-9z',
+  pulse: 'M2 12h4l3-9 6 18 3-9h4',
+  link: 'M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1|M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1',
+  chart: 'M3 3v18h18|M7 15l4-6 4 3 5-8',
+  phone: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M12 18h.01',
+  activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
+  send: 'M22 2L11 13|M22 2l-7 20-4-9-9-4 20-7z',
+}
+/** Raccourcis vers l'espace commun, en bas du menu de chaque service (un clic = on change d'espace). */
+const COMMON_SHORTCUTS: NavSection = { g: 'Commun', items: [
+  { k: 'bank', l: 'Banque', i: IC.bank, out: true },
+  { k: 'studio', l: 'Studio vidéo', i: IC.studio, out: true },
+] }
+
 function navFor(infra: InfraKey, phoneCount: number | null, videoCount: number | null): NavSection[] {
+  // Espace COMMUN : l'accueil et tout ce qui sert à tous les services (demande du propriétaire, 02/12/2026).
+  if (infra === 'scaleflow') {
+    return [
+      { g: null, items: [
+        { k: 'sfHome', l: 'Accueil', i: IC.home },
+        { k: 'explore', l: 'Tous les outils', i: IC.grid },
+      ] },
+      { g: 'Contenu', items: [
+        { k: 'bank', l: 'Banque', i: IC.bank, n: videoCount ?? undefined },
+        { k: 'studio', l: 'Studio vidéo', i: IC.studio },
+        { k: 'blowContent', l: 'Auto-contenu', i: IC.bolt },
+      ] },
+      { g: 'Veille et analyse', items: [
+        // Veille : sélection ScaleFlow (gérée par le super-admin) + comptes suivis par chacun.
+        { k: 'viral', l: 'Veille de contenu', i: IC.pulse },
+        { k: 'links', l: 'Liens', i: IC.link },
+      ] },
+    ]
+  }
   if (infra === 'iremotech') {
     return [
       { g: null, items: [
@@ -44,127 +83,91 @@ function navFor(infra: InfraKey, phoneCount: number | null, videoCount: number |
         { k: 'irtIgAccounts', l: 'Comptes Instagram', i: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M23 21v-2a4 4 0 0 0-3-3.87|M16 3.13a4 4 0 0 1 0 7.75' },
         { k: 'irtComptes', l: 'Comptes créés', i: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M19 8v6|M22 11h-6' },
       ] },
+      COMMON_SHORTCUTS,
     ]
   }
   if (infra === 'blowsome') {
     return [
       { g: null, items: [{ k: 'hub', l: 'Dashboard', i: 'M12 2l2.4 7.4H22l-6 4.6 2.3 7.4-6.3-4.6L5.7 21l2.3-7.4-6-4.6h7.6z' }] },
       { g: 'Diffusion', items: [
-        { k: 'publish', l: 'Posting', i: 'M22 2L11 13|M22 2l-7 20-4-9-9-4 20-7z' },
-        { k: 'blowContent', l: 'Auto-contenu', i: 'M13 2 3 14h9l-1 8 10-12h-9z' },
-      ] },
-      { g: 'Studio', items: [
-        { k: 'bank', l: 'Banque', i: 'M4 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2H4z', n: videoCount ?? undefined },
-        { k: 'blowTools', l: 'Gestionnaire de tools', i: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.1 2.1-2-2 2.1-2.1z' },
-        { k: 'blowGenjutsu', l: 'Genjutsu', i: GENJUTSU_ICON },
+        { k: 'publish', l: 'Posting', i: IC.send },
       ] },
       { g: 'Parc', items: [
-        { k: 'blowParc', l: 'Phone Farm', i: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M12 18h.01', n: phoneCount ?? undefined },
+        { k: 'blowParc', l: 'Phone Farm', i: IC.phone, n: phoneCount ?? undefined },
         { k: 'blowDuo', l: 'DuoPlus', i: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z|M9 3v18|M15 3v18', soon: 'Nouveau' },
       ] },
+      COMMON_SHORTCUTS,
     ]
   }
-  const cloud = infra === 'cloud'
-  const dev: NavItem = cloud
-    ? { k: 'cloud', l: 'Mes appareils', i: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M12 18h.01', n: phoneCount ?? undefined }
-    : { k: 'phones', l: 'Téléphones GeeLark', i: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M12 18h.01', n: phoneCount ?? undefined }
+  if (infra === 'cloud') {
+    return [
+      { g: null, items: [{ k: 'hub', l: 'Tableau de bord', i: IC.chart }] },
+      { g: 'Pilotage', items: [
+        { k: 'cloud', l: 'Mes appareils', i: IC.phone, n: phoneCount ?? undefined },
+        { k: 'proxies', l: 'Proxies', i: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z|M2 12h20|M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20z' },
+        { k: 'activity', l: 'Activité', i: IC.activity },
+      ] },
+      { g: 'Diffusion', items: [
+        { k: 'recipes', l: 'Mes séquences', i: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z|M14 2v6h6|M9 15h6' },
+      ] },
+      COMMON_SHORTCUTS,
+    ]
+  }
+  // GeeLark : seulement ce qui pilote les téléphones GeeLark (Banque, Studio, Veille, Liens sont dans l'espace commun).
   return [
-    { g: null, items: [
-      // Explorer : page d'ouverture, tous les outils en galerie (façon Higgsfield).
-      { k: 'explore', l: 'Explorer', i: 'M3 3h7v7H3z|M14 3h7v7h-7z|M14 14h7v7h-7z|M3 14h7v7H3z' },
-      { k: 'hub', l: 'Tableau de bord', i: 'M3 3v18h18|M7 15l4-6 4 3 5-8' },
+    { g: null, items: [{ k: 'hub', l: 'Tableau de bord', i: IC.chart }] },
+    { g: 'Pilotage', items: [
+      { k: 'phones', l: 'Téléphones GeeLark', i: IC.phone, n: phoneCount ?? undefined },
+      { k: 'activity', l: 'Activité', i: IC.activity },
     ] },
     {
-      g: 'Pilotage', items: [
-        dev,
-        ...(cloud ? [{ k: 'proxies' as PageKey, l: 'Proxies', i: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z|M2 12h20|M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20z' }] : []),
-        { k: 'bank', l: 'Banque', i: 'M4 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2H4z', n: videoCount ?? undefined },
-        ...(cloud ? [] : [{ k: 'activity' as PageKey, l: 'Activité', i: 'M22 12h-4l-3 9L9 3l-3 9H2' }]),
-      ],
-    },
-    {
       // « Automatisation » retirée ; « Programmé » liste les posts planifiés (GeeLark).
-      g: 'Diffusion', items: cloud ? [
-        { k: 'recipes', l: 'Mes séquences', i: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z|M14 2v6h6|M9 15h6' },
-      ] : [
-        { k: 'publish', l: 'Publication', i: 'M22 2L11 13|M22 2l-7 20-4-9-9-4 20-7z' },
+      g: 'Diffusion', items: [
+        { k: 'publish', l: 'Publication', i: IC.send },
         { k: 'flowBuilder', l: 'Flow Builder', i: 'M5 3h4v4H5z|M15 17h4v4h-4z|M7 7v4a2 2 0 0 0 2 2h6a2 2 0 0 1 2 2v2', soon: isReleased('flowBuilder') ? undefined : releaseLabel('flowBuilder') },
         { k: 'scheduled', l: 'Programmé', i: 'M8 2v4M16 2v4|M3 10h18|M5 21h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z' },
         { k: 'warmup', l: 'Warmup', i: 'M12 2c0 6-5 8-5 13a5 5 0 0 0 10 0c0-5-5-7-5-13z' },
       ],
     },
-    { g: 'Production', items: [
-      { k: 'studio', l: 'Studio vidéo', i: 'm22 8-6 4 6 4V8Z|M14 6H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2Z' },
-    ] },
-    {
-      // Analyse : disponible sur les DEUX infras. Chaque infra montre SES propres
-      // données (GeeLark vs ScaleFlow Cloud), scopées par la présence de geelark_id.
-      g: 'Analyse', items: [
-        // « Performances » masquée tant que la page est un placeholder (stats Meta à venir).
-        { k: 'links' as PageKey, l: 'Liens', i: 'M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1|M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1', soon: 'Nouveau' },
-        // Veille Reels : sélection ScaleFlow (gérée par le super-admin) + comptes suivis par chacun.
-        { k: 'viral' as PageKey, l: 'Veille Reels', i: 'M2 12h4l3-9 6 18 3-9h4', soon: 'Nouveau' },
-        // « Santé des comptes » retirée : score heuristique (pas de vraie donnée santé)
-        // → il signalait des comptes « bannis » sur des appareils sans compte réel.
-        // Les vraies stats passent par Performances (données Meta officielles).
-        // Activité n'est PAS répétée ici en GeeLark (déjà dans Pilotage) ; en Cloud elle vit ici.
-        ...(cloud ? [{ k: 'activity' as PageKey, l: 'Activité', i: 'M22 12h-4l-3 9L9 3l-3 9H2' }] : []),
-      ],
-    },
+    COMMON_SHORTCUTS,
+  ]
+}
+/** Menu d'un espace pour ce compte (Genjutsu : accès Blowsome ; ancienne version et Admin : super-admin). */
+export function spaceNav(infra: InfraKey, o: { phoneCount: number | null; videoCount: number | null; canBlowsome: boolean; isAdmin: boolean }): NavSection[] {
+  const GENJUTSU_VIP: NavItem = { k: 'blowGenjutsu', l: 'Genjutsu ✦', i: GENJUTSU_ICON }
+  const GENJUTSU_OLD: NavItem = { k: 'genjutsu', l: 'Genjutsu IA (ancien)', i: GENJUTSU_ICON }
+  return [
+    ...navFor(infra, o.phoneCount, o.videoCount).map(g => infra === 'scaleflow' && g.g === 'Contenu'
+      ? { ...g, items: [...g.items, ...(o.canBlowsome || o.isAdmin ? [GENJUTSU_VIP] : []), ...(o.isAdmin ? [GENJUTSU_OLD] : [])] }
+      : g),
+    ...(o.isAdmin && infra === 'scaleflow' ? [{ g: 'Admin', items: [
+      { k: 'admin' as PageKey, l: 'Orgas & licences', i: 'M15 7a2 2 0 0 1 2 2m4-2a6 6 0 0 1-7.7 5.7L10 16H8v2H6v2H2v-4l6.3-6.3A6 6 0 1 1 21 7z' },
+    ] }] : []),
   ]
 }
 
-const TITLES: Record<PageKey, string[]> = {
-  hub: ['Tableau de bord'],
-  cloud: ['Pilotage', 'Mes appareils'],
-  phones: ['Pilotage', 'Téléphones'],
-  proxies: ['Pilotage', 'Proxies'],
-  bank: ['Pilotage', 'Banque'],
-  activity: ['Pilotage', 'Activité'],
-  connections: ['Analyse', 'Connexions IG'],
-  flows: ['Diffusion', 'Automatisation'],
-  recipes: ['Diffusion', 'Mes séquences'],
-  publish: ['Diffusion', 'Publication'],
-  automation: ['Diffusion', 'Automatisation'],
-  warmup: ['Diffusion', 'Warmup'],
-  flowBuilder: ['Diffusion', 'Flow Builder'],
-  studio: ['Production', 'Studio vidéo'],
-  insights: ['Analyse', 'Performances'],
-  health: ['Analyse', 'Santé des comptes'],
-  blowParc: ['Blowsome', 'Phone Farm'],
-  blowAuto: ['Blowsome', 'Pilote Auto'],
-  blowContent: ['Blowsome', 'Auto-contenu'],
-  blowTools: ['Blowsome', 'Outils VIP'],
-  blowGenjutsu: ['Blowsome', 'Genjutsu'],
-  blowDuo: ['Blowsome', 'DuoPlus'],
-  irtHome: ['iRemoTech', 'Accueil'],
-  irtSetup: ['iRemoTech', 'Setup compte'],
-  irtPhones: ['iRemoTech', 'Téléphones'],
-  irtPosting: ['iRemoTech', 'Posting'],
-  irtStory: ['iRemoTech', 'Story'],
-  irtWarmup: ['iRemoTech', 'Warm-up'],
-  irtAccount: ['iRemoTech', 'Création de compte'],
-  irtIgAccounts: ['iRemoTech', 'Comptes Instagram'],
-  irtComptes: ['iRemoTech', 'Comptes créés'],
-  irtResultats: ['iRemoTech', 'Suivi des comptes'],
-  irtServeur: ['iRemoTech', 'Serveur'],
-  scheduled: ['Diffusion', 'Programmé'],
-  links: ['Analyse', 'Liens'],
-  viral: ['Analyse', 'Veille Reels'],
-  genjutsu: ['Production', 'Genjutsu IA (ancien)'],
-  explore: ['Explorer'],
-  pricing: ['Abonnements'],
-  admin: ['Admin', 'Orgas & licences'],
-  settings: ['Réglages'],
+/** Nom de chaque page dans le fil d'Ariane (précédé du nom de l'espace). */
+const TITLES: Record<PageKey, string> = {
+  sfHome: 'Accueil', hub: 'Tableau de bord', cloud: 'Mes appareils', phones: 'Téléphones', proxies: 'Proxies', bank: 'Banque', activity: 'Activité',
+  connections: 'Connexions IG', flows: 'Automatisation', recipes: 'Mes séquences', publish: 'Publication', automation: 'Automatisation', warmup: 'Warmup',
+  flowBuilder: 'Flow Builder', studio: 'Studio vidéo', insights: 'Performances', health: 'Santé des comptes',
+  blowParc: 'Phone Farm', blowAuto: 'Pilote Auto', blowContent: 'Auto-contenu', blowTools: 'Studio vidéo', blowGenjutsu: 'Genjutsu', blowDuo: 'DuoPlus',
+  irtHome: 'Accueil', irtSetup: 'Setup compte', irtPhones: 'Téléphones', irtPosting: 'Posting', irtStory: 'Story', irtWarmup: 'Warm-up', irtAccount: 'Création de compte',
+  irtIgAccounts: 'Comptes Instagram', irtComptes: 'Comptes créés', irtResultats: 'Suivi des comptes', irtServeur: 'Serveur',
+  scheduled: 'Programmé', links: 'Liens', viral: 'Veille de contenu', genjutsu: 'Genjutsu IA (ancien)', explore: 'Tous les outils', pricing: 'Abonnements',
+  admin: 'Orgas & licences', settings: 'Réglages',
 }
 
 export default function Shell({
-  theme, infra, setInfra, page, setPage,
+  theme, infra, spaces, onSpace, page, setPage,
   userName, orgName, role, balance, phoneCount, videoCount, canBlowsome, isAdmin,
   orgs, currentOrgId, onSwitchOrg, onSignOut, children,
 }: {
-  theme: Theme; infra: InfraKey; setInfra: (k: InfraKey) => void
-  page: PageKey; setPage: (p: PageKey) => void
+  theme: Theme; infra: InfraKey
+  /** espaces visibles pour ce compte (ScaleFlow commun + services), et bascule vers l'un d'eux */
+  spaces: InfraKey[]; onSpace: (k: InfraKey) => void
+  /** ouvre une page ; elle bascule toute seule dans son espace (`space` force l'espace d'une page présente dans plusieurs) */
+  page: PageKey; setPage: (p: PageKey, space?: InfraKey) => void
   userName: string; orgName: string; role: string; balance: number | null
   phoneCount: number | null; videoCount: number | null; canBlowsome: boolean; isAdmin?: boolean
   orgs: { id: string; name: string; guest?: boolean }[]; currentOrgId: string | null; onSwitchOrg: (id: string | null) => void
@@ -195,30 +198,60 @@ export default function Shell({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(o => !o); setPaletteQ('') }
       if (e.key === 'Escape') { setInfraOpen(false); setUserMenu(false); setPaletteOpen(false); setBellOpen(false) }
     }
+    // l'accueil ScaleFlow ouvre la même palette avec sa grande barre de recherche
+    const onPalette = () => { setPaletteOpen(true); setPaletteQ('') }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener('sf-palette', onPalette)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('sf-palette', onPalette) }
   }, [])
 
   // Compteurs de nav = vrais counts (téléphones, banque) ; null tant que non chargés.
-  // Genjutsu (le générateur, intégré) : réservé à l'accès Blowsome (et aux admins), rangé dans
-  // Production. L'ancienne version interne reste visible des admins seulement.
-  const GENJUTSU_VIP: NavItem = { k: 'blowGenjutsu', l: 'Genjutsu ✦', i: GENJUTSU_ICON, soon: 'Nouveau' }
-  const GENJUTSU_OLD: NavItem = { k: 'genjutsu', l: 'Genjutsu IA (ancien)', i: GENJUTSU_ICON }
-  const NAV = [
-    ...navFor(infra, phoneCount, videoCount).map(g => g.g === 'Production'
-      ? { ...g, items: [...g.items, ...(canBlowsome || isAdmin ? [GENJUTSU_VIP] : []), ...(isAdmin ? [GENJUTSU_OLD] : [])] }
-      : g),
-    ...(isAdmin ? [{ g: 'Admin', items: [
-      { k: 'admin' as PageKey, l: 'Admin · Orgas & licences', i: 'M15 7a2 2 0 0 1 2 2m4-2a6 6 0 0 1-7.7 5.7L10 16H8v2H6v2H2v-4l6.3-6.3A6 6 0 1 1 21 7z' },
-    ] }] : []),
-  ]
+  const navOpts = { phoneCount, videoCount, canBlowsome, isAdmin: !!isAdmin }
+  const NAV = spaceNav(infra, navOpts)
 
-  const path = TITLES[page] ?? ['Accueil']
+  const path = [inf.name, TITLES[page] ?? 'Accueil']
   const navW = navOpen ? 224 : 56
+  const rail = !narrow   // barre des espaces : grands écrans ; sur petit écran, le sélecteur du menu la remplace
   const initial = (userName || 'U').charAt(0).toUpperCase()
 
   return (
     <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: T.appBg, transition: 'background 0.4s ease' }}>
+
+      {/* ══════════ BARRE DES ESPACES ══════════ */}
+      {rail && (
+        <div style={{ width: 68, flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '8px 0 10px', background: '#070708', borderRight: '1px solid rgba(255,255,255,0.06)' }}>
+          {spaces.map((k, i) => {
+            const o = INFRAS[k], on = infra === k, home = k === 'scaleflow'
+            return (
+              <Fragment key={k}>
+                <button type="button" onClick={() => onSpace(k)} title={`${o.name} — ${o.desc}`} aria-label={o.name} aria-current={on ? 'page' : undefined}
+                  className="sf-rail" style={{ position: 'relative', width: 60, padding: '5px 0 4px', border: 'none', borderRadius: 12, background: 'transparent', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                  <span aria-hidden style={{ position: 'absolute', left: -4, top: 12, width: 3, height: on ? 26 : 0, borderRadius: 99, background: home ? '#A78BFA' : o.color, transition: 'height .2s cubic-bezier(0.16,1,0.3,1)' }} />
+                  {home ? (
+                    <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 5, width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg,#8B7CF6,#6D5AE6)', boxShadow: on ? '0 0 0 2px #070708, 0 0 0 3.5px rgba(167,139,250,0.75), 0 10px 24px -8px rgba(124,98,232,0.9)' : '0 6px 16px -8px rgba(124,98,232,0.7)', transition: 'box-shadow .2s ease' }}>
+                      <span style={{ width: 17, height: 3.4, borderRadius: 99, background: '#fff', transform: 'skewX(-14deg)' }} />
+                      <span style={{ width: 17, height: 3.4, borderRadius: 99, background: '#fff', transform: 'skewX(14deg)' }} />
+                    </span>
+                  ) : (
+                    <span className="sf-rail-ic" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 12, boxSizing: 'border-box', color: on ? o.color : '#8B8B94', background: on ? `rgba(${o.tone},0.14)` : 'rgba(255,255,255,0.03)', border: `1px solid ${on ? `rgba(${o.tone},0.5)` : 'rgba(255,255,255,0.07)'}`, transition: 'all .18s ease' }}>
+                      <Icon d={o.icon} size={18} />
+                    </span>
+                  )}
+                  <span style={{ fontSize: 10, fontWeight: on ? 650 : 500, letterSpacing: '-0.015em', color: on ? '#EDEDEF' : '#7C7C86', lineHeight: 1 }}>{o.short}</span>
+                  {o.beta && <span aria-hidden style={{ position: 'absolute', top: 2, right: 6, width: 7, height: 7, borderRadius: 99, background: '#22D3EE', border: '2px solid #070708' }} />}
+                </button>
+                {i === 0 && spaces.length > 1 && <span aria-hidden style={{ width: 26, height: 1, margin: '4px 0', background: 'rgba(255,255,255,0.08)' }} />}
+              </Fragment>
+            )
+          })}
+          <span style={{ flex: 1 }} />
+          <button type="button" onClick={() => { setPaletteOpen(true); setPaletteQ('') }} title="Rechercher une page ou un outil (Ctrl + K)" aria-label="Rechercher" className="sf-rail-ic"
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 12, border: '1px solid rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.03)', color: '#8B8B94', cursor: 'pointer' }}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-4.35-4.35" /></svg>
+          </button>
+          <style>{`.sf-rail:hover .sf-rail-ic{color:#EDEDEF!important;border-color:rgba(255,255,255,0.18)!important}.sf-rail-ic:hover{color:#EDEDEF!important}`}</style>
+        </div>
+      )}
 
       {/* ══════════ SIDEBAR ══════════ */}
       <aside style={{
@@ -228,23 +261,45 @@ export default function Shell({
       }}>
         <span aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 1, background: T.rim, pointerEvents: 'none' }} />
 
-        {/* logo */}
-        <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 14px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, width: 28, height: 28, borderRadius: 8, background: '#7462E8', flexShrink: 0 }}>
-            <span style={{ width: 12, height: 2.5, borderRadius: 99, background: '#fff', transform: 'skewX(-14deg)' }} />
-            <span style={{ width: 12, height: 2.5, borderRadius: 99, background: '#fff', transform: 'skewX(14deg)' }} />
-          </span>
-          {navOpen && (
-            <>
+        {/* en-tête : l'espace où l'on est (grand écran) ; logo + sélecteur d'espace (petit écran, sans barre des espaces) */}
+        {rail ? (
+          <div title={inf.desc} style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: navOpen ? '0 14px' : '0', justifyContent: navOpen ? 'flex-start' : 'center', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+            {infra === 'scaleflow' ? (navOpen ? (
+              <>
+                <span style={{ fontSize: 16, fontWeight: 650, letterSpacing: '-0.025em', whiteSpace: 'nowrap' }}>
+                  <span style={{ color: '#EDEDEF' }}>scale</span><span style={{ color: '#8B8B94' }}>flow</span>
+                </span>
+                <span style={{ marginLeft: 'auto', padding: '2px 7px', borderRadius: 5, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', color: '#A1A1AA', fontSize: 11, fontWeight: 500 }}>PRO</span>
+              </>
+            ) : <span style={{ display: 'flex', color: T.accentText }}><Icon d={inf.icon} size={16} /></span>) : (
+              <>
+                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 8, flexShrink: 0, boxSizing: 'border-box', color: inf.color, background: `rgba(${inf.tone},0.12)`, border: `1px solid rgba(${inf.tone},0.35)` }}><Icon d={inf.icon} size={14} /></span>
+                {navOpen && (
+                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <span data-no-tr style={{ fontSize: 14, fontWeight: 650, letterSpacing: '-0.02em', color: '#EDEDEF', whiteSpace: 'nowrap' }}>{inf.name}</span>
+                    <span style={{ fontSize: 10.5, color: '#7C7C86', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{inf.desc.split(' · ')[0]}</span>
+                  </span>
+                )}
+                {navOpen && inf.beta && <span style={{ padding: '1px 6px', borderRadius: 4, background: 'rgba(6,182,212,0.08)', border: '1px solid rgba(6,182,212,0.18)', color: '#67E8F9', fontSize: 10.5, fontWeight: 600 }}>BETA</span>}
+              </>
+            )}
+          </div>
+        ) : (
+          <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 14px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+            <button type="button" onClick={() => onSpace('scaleflow')} aria-label="Accueil ScaleFlow" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, width: 28, height: 28, borderRadius: 8, background: '#7462E8', flexShrink: 0, border: 'none', cursor: 'pointer', padding: 0 }}>
+              <span style={{ width: 12, height: 2.5, borderRadius: 99, background: '#fff', transform: 'skewX(-14deg)' }} />
+              <span style={{ width: 12, height: 2.5, borderRadius: 99, background: '#fff', transform: 'skewX(14deg)' }} />
+            </button>
+            {navOpen && (
               <span style={{ fontFamily: 'inherit', fontSize: 15, fontWeight: 600, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
                 <span style={{ color: '#EDEDEF' }}>scale</span><span style={{ color: '#8B8B94' }}>flow</span>
               </span>
-              <span style={{ marginLeft: 'auto', padding: '2px 7px', borderRadius: 5, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', color: '#A1A1AA', fontSize: 11, fontWeight: 500 }}>PRO</span>
-            </>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
-        {/* sélecteur d'infrastructure */}
+        {/* sélecteur d'espace (petit écran seulement : la barre des espaces n'y est pas) */}
+        {!rail && (
         <div style={{ flexShrink: 0, position: 'relative', padding: '10px 10px 4px' }}>
           <button onClick={() => setInfraOpen(o => !o)} style={{
             display: 'flex', alignItems: 'center', gap: 9, width: '100%', height: navOpen ? 40 : 36,
@@ -257,44 +312,37 @@ export default function Shell({
             {navOpen && (
               <>
                 <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                  <span style={{ fontSize: 11, fontWeight: 500, color: '#7C7C86' }}>Infrastructure</span>
-                  <span style={{ fontSize: 13, fontWeight: 500, color: '#EDEDEF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{inf.name}</span>
+                  <span style={{ fontSize: 11, fontWeight: 500, color: '#7C7C86' }}>Espace</span>
+                  <span data-no-tr style={{ fontSize: 13, fontWeight: 500, color: '#EDEDEF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{inf.name}</span>
                 </span>
-                <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1, flexShrink: 0 }}>
-                  <span style={{ display: 'flex', color: '#7C7C86' }}><Icon d="M7 15l5 5 5-5|M7 9l5-5 5 5" size={13} /></span>
-                </span>
+                <span style={{ display: 'flex', color: '#7C7C86', flexShrink: 0 }}><Icon d="M7 15l5 5 5-5|M7 9l5-5 5 5" size={13} /></span>
               </>
             )}
           </button>
 
           {infraOpen && (
             <div style={{
-              position: 'absolute', top: 'calc(100% - 2px)', left: 10, right: 10, zIndex: 40, borderRadius: 10, overflow: 'hidden',
+              position: 'absolute', top: 'calc(100% - 2px)', left: 10, width: navOpen ? undefined : 250, right: navOpen ? 10 : undefined, zIndex: 40, borderRadius: 10, overflow: 'hidden',
               background: '#161618', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 16px 40px -12px rgba(0,0,0,0.7)',
               animation: 'aIn 0.2s cubic-bezier(0.16,1,0.3,1) both',
             }}>
-              {Object.values(INFRAS).filter(o => (o.k !== 'blowsome' && o.k !== 'cloud' && o.k !== 'iremotech') || canBlowsome || isAdmin).map(o => {
-                const on = infra === o.k
+              {spaces.map(k => {
+                const o = INFRAS[k], on = infra === k
                 return (
-                  <button key={o.k} onClick={() => { setInfra(o.k); setInfraOpen(false); setPage(o.k === 'iremotech' ? 'irtHome' : o.k === 'blowsome' ? 'hub' : 'explore') }}
+                  <button key={o.k} onClick={() => { onSpace(o.k); setInfraOpen(false) }}
                     style={{
                       display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '11px 12px', border: 'none', cursor: 'pointer', textAlign: 'left',
                       background: on ? 'rgba(255,255,255,0.07)' : 'transparent', transition: 'background .14s ease', boxSizing: 'border-box',
-                    }}
-                    onMouseEnter={e => { if (!on) e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
-                    onMouseLeave={e => { e.currentTarget.style.background = on ? 'rgba(255,255,255,0.07)' : 'transparent' }}>
-                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 6, flexShrink: 0, boxSizing: 'border-box', background: '#18181B', border: '1px solid rgba(255,255,255,0.08)', color: on ? T.accentText : '#A1A1AA' }}>
+                    }}>
+                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 6, flexShrink: 0, boxSizing: 'border-box', background: `rgba(${o.tone},0.12)`, border: `1px solid rgba(${o.tone},0.3)`, color: o.color }}>
                       <Icon d={o.icon} size={13} />
                     </span>
                     <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 600, color: '#EDEDEF' }}>{o.name}</span>
+                        <span data-no-tr style={{ fontSize: 12.5, fontWeight: 600, color: '#EDEDEF' }}>{o.name}</span>
                         {o.beta && <span style={{ padding: '1px 6px', borderRadius: 4, background: 'rgba(6,182,212,0.08)', border: '1px solid rgba(6,182,212,0.18)', color: '#67E8F9', fontSize: 11, fontWeight: 500, lineHeight: 1.3 }}>BETA</span>}
                       </span>
                       <span style={{ fontSize: 11.5, color: '#8B8B94' }}>{o.desc}</span>
-                      <span style={{ display: 'flex', gap: 10, marginTop: 2, fontFamily: MONO, fontSize: 11, color: '#7C7C86' }}>
-                        <span>boot {o.boot}</span><span>{o.quota}</span>
-                      </span>
                     </span>
                     {on && <span style={{ color: T.accentText, flexShrink: 0 }}><Icon d="M20 6L9 17l-5-5" size={14} sw={2.4} /></span>}
                   </button>
@@ -303,6 +351,7 @@ export default function Shell({
             </div>
           )}
         </div>
+        )}
 
         {/* recherche ⌘K (visuel) */}
         {navOpen && (
@@ -345,6 +394,7 @@ export default function Shell({
                     onMouseLeave={e => { if (!on) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#A1A1AA' } }}>
                     <span style={{ display: 'flex', flexShrink: 0, color: on ? T.accentText : '#71717A' }}><Icon d={it.i} size={15} /></span>
                     {navOpen && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.l}</span>}
+                    {navOpen && it.out && <span title="Dans l’espace ScaleFlow" style={{ display: 'flex', color: '#5A5A63', flexShrink: 0 }}><Icon d="M7 17L17 7|M8 7h9v9" size={12} /></span>}
                     {navOpen && it.soon && <span style={{ padding: '1px 6px', borderRadius: 5, fontSize: 11, fontWeight: 500, color: '#A1A1AA', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}>{it.soon}</span>}
                     {navOpen && it.n != null && <span style={{ fontSize: 11.5, fontVariantNumeric: 'tabular-nums', color: '#7C7C86' }}>{fmtNumber(it.n)}</span>}
                   </button>
@@ -509,10 +559,14 @@ export default function Shell({
       {paletteOpen && (() => {
         // Pages du menu + outils précis du catalogue (ouvre le bon onglet / format).
         type Entry = { id: string; l: string; i: string; sub?: string; on: boolean; run: () => void }
-        const pages: Entry[] = [...NAV.flatMap(s => s.items), { k: 'settings' as PageKey, l: 'Réglages', i: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' }]
-          .map(it => ({ id: `p:${it.k}`, l: it.l, i: it.i, on: page === it.k, run: () => setPage(it.k) }))
+        const seen = new Set<string>()
+        const pages: Entry[] = [
+          ...[infra, ...spaces.filter(k => k !== infra)].flatMap(k => spaceNav(k, navOpts).flatMap(sec => sec.items.filter(it => !it.out).map(it => ({ it, k })))),
+          { it: { k: 'settings' as PageKey, l: 'Réglages', i: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' }, k: infra },
+        ].filter(x => { const id = `${x.k}:${x.it.k}`; if (seen.has(id)) return false; seen.add(id); return true })
+          .map(({ it, k }) => ({ id: `p:${k}:${it.k}`, l: it.l, i: it.i, sub: k === infra ? undefined : INFRAS[k].name, on: k === infra && page === it.k, run: () => setPage(it.k, k) }))
         const ql = paletteQ.trim().toLowerCase()
-        const tools: Entry[] = searchTools(visibleTools(infra, !!isAdmin), paletteQ)
+        const tools: Entry[] = searchTools(visibleTools('scaleflow', !!isAdmin), paletteQ)
           .map(t => ({ id: `t:${t.id}`, l: t.label, i: t.icon, sub: 'Outil', on: false, run: () => openTool(setPage, t.page, t.arg, t.id) }))
         const list = [...(ql ? pages.filter(it => it.l.toLowerCase().includes(ql)) : pages), ...(ql ? tools : tools.slice(0, 8))]
         return (

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { themeFor, type InfraKey } from '@/lib/theme'
@@ -6,6 +6,8 @@ import { useOrg, useHubData, firstNameFrom } from '@/lib/data'
 import { useLicense } from '@/lib/license'
 import Shell, { type PageKey } from '@/Shell'
 import Home from '@/pages/Home'
+import { ANYWHERE_PAGES, SPACE_HOME, isIrtPage, pageFits, spaceFor, visibleSpaces } from '@/lib/spaces'
+import { IrtVisible } from '@/lib/irtVisible'
 import { setLeaseOwner, runClientWatchguard } from '@/lib/phoneWatch'
 import { fetchAllPhones, stopPhones } from '@/lib/geelark'
 import { useConnections } from '@/lib/connections'
@@ -57,8 +59,7 @@ const Genjutsu = lazy(() => import('@/pages/Genjutsu'))
 const GenjutsuVip = lazy(() => import('@/pages/GenjutsuVip'))
 const Explore = lazy(() => import('@/pages/Explore'))
 const Pricing = lazy(() => import('@/pages/Pricing'))
-// Annonce de lancement des Liens (bandeau en haut de chaque page) — passer à false pour la retirer.
-const SHOW_LINKS_LAUNCH = true
+const SfHome = lazy(() => import('@/pages/SfHome'))
 
 // Repli pendant le chargement d'une page (bref, discret, sans saut de mise en page).
 function PageLoader() {
@@ -135,20 +136,35 @@ export default function App() {
   return <AppInner user={user} />
 }
 
-function AppInner({ user }: { user: User }) {
-  // On ouvre sur l'infra GeeLark : c'est là que sont tes données aujourd'hui.
-  // ScaleFlow Cloud (auto-hébergé) reste vide tant que tu n'as pas branché tes serveurs.
-  const [infra, setInfra] = useState<InfraKey>('geelark')
-  // L'app s'ouvre sur l'Explorer (tous les outils, visuels « wow ») ; le tableau de bord est à côté.
-  const [page, setPage] = useState<PageKey>('explore')
+export function AppInner({ user }: { user: User }) {
+  // On ouvre sur l'espace COMMUN ScaleFlow : son accueil mène aux services (GeeLark, iRemoTech…) et aux outils communs.
+  const [infra, setInfra] = useState<InfraKey>('scaleflow')
+  const [pageRaw, setPageRaw] = useState<PageKey>('sfHome')
   // Écran « Nouveautés » : s'ouvre une fois à l'arrivée sur l'accueil, puis via la bannière.
   const [spot, setSpot] = useState(() => !spotlightSeen())
-  // Ouvre un outil précis du catalogue (Explorer, accueil) : bon onglet / format.
-  const openT = (t: Tool) => openTool(setPage, t.page, t.arg, t.id)
   const org = useOrg(user)
   const license = useLicense(user, org)
   const { data, loading, reload } = useHubData(user, org, infra)
   const theme = themeFor(infra)
+
+  // ── Espaces ──────────────────────────────────────────────────────────────────────────────────────────────
+  // Une page s'ouvre toujours dans SON espace : « Banque » depuis GeeLark ou iRemoTech bascule dans l'espace ScaleFlow,
+  // « Publication » depuis l'accueil bascule dans GeeLark (lib/spaces.ts). Revenir dans un espace rouvre sa dernière page.
+  const spaces = visibleSpaces(license.blowsome, license.isSuperAdmin)
+  const last = useRef<Partial<Record<InfraKey, PageKey>>>({})
+  const page: PageKey = pageFits(pageRaw, infra) ? pageRaw : SPACE_HOME[infra]
+  const setPage = (p: PageKey, space?: InfraKey) => {
+    const s = space && spaces.includes(space) && pageFits(p, space) ? space : spaceFor(p, infra, spaces)
+    if (!ANYWHERE_PAGES.includes(p)) last.current[s] = p
+    if (s !== infra) setInfra(s)
+    setPageRaw(p)
+  }
+  const goSpace = (s: InfraKey) => {
+    if (s === infra) { last.current[s] = SPACE_HOME[s]; setPageRaw(SPACE_HOME[s]); return }
+    setInfra(s); setPageRaw(last.current[s] ?? SPACE_HOME[s])
+  }
+  // Ouvre un outil précis du catalogue (accueil, Tous les outils) : bon onglet / format, dans son espace.
+  const openT = (t: Tool) => openTool(setPage, t.page, t.arg, t.id)
 
   // Baux anti-coût des téléphones (phoneWatch) : inscrits au nom de l'utilisateur / org courants.
   useEffect(() => { setLeaseOwner({ userId: user.id, orgId: org.currentOrg?.id ?? null }) }, [user.id, org.currentOrg?.id])
@@ -169,8 +185,8 @@ function AppInner({ user }: { user: User }) {
   // Garde-fou : si l'accès Blowsome n'est pas (ou plus) accordé, on ne reste jamais
   // sur cette infra VIP — retour GeeLark. (Même logique de porte que le web.)
   useEffect(() => {
-    // Cloud, Blowsome ET iRemoTech sont réservés au rôle Blowsome (ou admin) : sinon → GeeLark.
-    if ((infra === 'blowsome' || infra === 'cloud' || infra === 'iremotech') && !license.loading && !license.blowsome && !license.isSuperAdmin) setInfra('geelark')
+    // Cloud, Blowsome ET iRemoTech sont réservés au rôle Blowsome (ou admin) : sinon → accueil ScaleFlow.
+    if ((infra === 'blowsome' || infra === 'cloud' || infra === 'iremotech') && !license.loading && !license.blowsome && !license.isSuperAdmin) { setInfra('scaleflow'); setPageRaw('sfHome') }
   }, [infra, license.loading, license.blowsome, license.isSuperAdmin])
 
   // Le mot de passe du générateur Genjutsu n'est plus gardé dans le navigateur (mémoire seulement) :
@@ -197,81 +213,69 @@ function AppInner({ user }: { user: User }) {
   const IRT_TAB = { irtHome: 'home', irtSetup: 'setup', irtPhones: 'phones', irtIgAccounts: 'igaccounts', irtPosting: 'posting', irtStory: 'story', irtWarmup: 'warmup', irtAccount: 'account', irtComptes: 'comptes', irtResultats: 'resultats', irtServeur: 'serveur' } as const
   const IRT_PAGE = { home: 'irtHome', setup: 'irtSetup', phones: 'irtPhones', igaccounts: 'irtIgAccounts', posting: 'irtPosting', story: 'irtStory', warmup: 'irtWarmup', account: 'irtAccount', comptes: 'irtComptes', resultats: 'irtResultats', serveur: 'irtServeur' } as const
 
-  const content = infra === 'iremotech'
-    ? <ErrorBoundary name="iRemoTech" resetPrefix="sf-irt-"><BlowAutoPilot user={user} org={org}
-        tab={(IRT_TAB as Record<string, (typeof IRT_TAB)[keyof typeof IRT_TAB]>)[page] ?? 'home'}
-        onTab={(t) => setPage(IRT_PAGE[t] as PageKey)} /></ErrorBoundary>
+  // iRemoTech : monté à la 1re visite puis GARDÉ (caché) quand on va ailleurs — une automatisation lancée sur ce PC
+  // continue, la sélection et le journal restent. Sa dernière page est gardée pour le retour.
+  const irtShown = infra === 'iremotech' && isIrtPage(page)
+  const [irtSeen, setIrtSeen] = useState(false)
+  const [irtPage, setIrtPage] = useState<PageKey>('irtHome')
+  useEffect(() => { if (irtShown) { setIrtSeen(true); setIrtPage(page) } }, [irtShown, page])
+  const irtAllowed = license.blowsome || license.isSuperAdmin
+
+  const home = () => <Home theme={theme} infra={infra} user={user} org={org} data={data} loading={loading} reload={reload} onNavigate={setPage} onOpenTool={openT} isAdmin={license.isSuperAdmin} />
+  const nav = (p: string) => setPage(p as PageKey)
+  const content = irtShown ? null
+    // ── pages sans espace (s'ouvrent là où l'on est) ──
+    : page === 'settings' ? <Settings theme={theme} user={user} org={org} onSignOut={signOut} onNavigate={nav} />
+    : page === 'pricing' ? <Pricing theme={theme} org={org} />
+    : page === 'admin' ? (license.isSuperAdmin ? <Admin theme={theme} user={user} org={org} /> : <SfHome theme={theme} user={user} org={org} data={data} spaces={spaces} isAdmin={license.isSuperAdmin} canBlowsome={license.blowsome} onSpace={goSpace} onNavigate={setPage} onOpenTool={openT} />)
+    // ── espace commun ScaleFlow ──
+    : page === 'sfHome' ? <SfHome theme={theme} user={user} org={org} data={data} spaces={spaces} isAdmin={license.isSuperAdmin} canBlowsome={license.blowsome} onSpace={goSpace} onNavigate={setPage} onOpenTool={openT} />
+    : page === 'explore' ? <Explore theme={theme} infra={infra} isAdmin={license.isSuperAdmin} onOpen={openT} user={user} org={org} />
+    : page === 'bank' ? <Bank theme={theme} infra={infra} user={user} org={org} onNavigate={nav} />
+    : page === 'studio' || page === 'blowTools' ? <Studio theme={theme} infra={infra} user={user} org={org} onNavigate={nav} />
+    : page === 'blowContent' ? <BlowContent user={user} org={org} onNavigate={nav} />
+    : page === 'viral' ? <ViralWatch theme={theme} user={user} org={org} isAdmin={license.isSuperAdmin} onNavigate={nav} />
+    : page === 'links' ? <Links theme={theme} user={user} org={org} />
+    : page === 'blowGenjutsu' ? (license.blowsome || license.isSuperAdmin   // Genjutsu (générateur) : accès Blowsome
+      ? <GenjutsuVip user={user} org={org} isSuperAdmin={license.isSuperAdmin} />
+      : <SfHome theme={theme} user={user} org={org} data={data} spaces={spaces} isAdmin={license.isSuperAdmin} canBlowsome={license.blowsome} onSpace={goSpace} onNavigate={setPage} onOpenTool={openT} />)
+    : page === 'genjutsu' ? (license.isSuperAdmin   // ancienne version interne : admins uniquement
+      ? <Genjutsu theme={theme} user={user} org={org} onNavigate={nav} />
+      : <SfHome theme={theme} user={user} org={org} data={data} spaces={spaces} isAdmin={license.isSuperAdmin} canBlowsome={license.blowsome} onSpace={goSpace} onNavigate={setPage} onOpenTool={openT} />)
+    // ── Blowsome (VIP) ──
     : infra === 'blowsome'
     ? (page === 'blowParc' ? <BlowParc user={user} org={org} />
       : page === 'blowAuto' ? <ErrorBoundary name="iRemoTech" resetPrefix="sf-irt-"><BlowAutoPilot user={user} org={org} /></ErrorBoundary>
-      : page === 'blowContent' ? <BlowContent user={user} org={org} onNavigate={(p) => setPage(p as PageKey)} />
-      : page === 'blowTools' ? <Studio theme={theme} infra={infra} user={user} org={org} />
-      : page === 'blowGenjutsu' ? <GenjutsuVip user={user} org={org} isSuperAdmin={license.isSuperAdmin} />
       : page === 'blowDuo' ? <DuoPlus theme={theme} user={user} org={org} />
-      : page === 'publish' ? <Publish theme={theme} infra={infra} user={user} org={org} isSuperAdmin={license.isSuperAdmin} onNavigate={(p) => setPage(p as PageKey)} />
-      : page === 'bank' ? <Bank theme={theme} infra={infra} user={user} org={org} onNavigate={(p) => setPage(p as PageKey)} />
+      : page === 'publish' ? <Publish theme={theme} infra={infra} user={user} org={org} isSuperAdmin={license.isSuperAdmin} onNavigate={nav} />
       : page === 'insights' ? <Placeholder theme={theme} spec={SPECS.insights!} />
-      : <BlowsomeHome user={user} org={org} onNavigate={(p) => setPage(p as PageKey)} />)
-    : page === 'hub'
-    ? <Home theme={theme} infra={infra} user={user} org={org} data={data} loading={loading} reload={reload} onNavigate={setPage} onOpenTool={openT} isAdmin={license.isSuperAdmin} />
-    : (page === 'cloud' || page === 'phones')
-      ? <Phones theme={theme} infra={infra} user={user} org={org} isSuperAdmin={license.isSuperAdmin} onNavigate={(p) => setPage(p as PageKey)} />
-      : page === 'bank'
-        ? <Bank theme={theme} infra={infra} user={user} org={org} onNavigate={(p) => setPage(p as PageKey)} />
-        : page === 'proxies'
-        ? <Proxies theme={theme} infra={infra} user={user} org={org} />
-        : page === 'activity'
-        ? <Activity theme={theme} infra={infra} user={user} org={org} onNavigate={p => setPage(p as PageKey)} />
-        : page === 'health'
-        ? <Health theme={theme} infra={infra} user={user} org={org} onNavigate={(p) => setPage(p as PageKey)} />
-        : page === 'recipes'
-        ? <Recipes theme={theme} infra={infra} user={user} org={org} />
-        : page === 'publish'
-        ? <Publish theme={theme} infra={infra} user={user} org={org} isSuperAdmin={license.isSuperAdmin} onNavigate={(p) => setPage(p as PageKey)} />
-        : page === 'warmup'
-        ? <Warmup theme={theme} infra={infra} user={user} org={org} isSuperAdmin={license.isSuperAdmin} />
-        : page === 'flowBuilder'
-        ? (isReleased('flowBuilder') || license.isSuperAdmin
-          ? <FlowBuilder theme={theme} infra={infra} user={user} org={org} />
-          : <ComingSoon theme={theme} icon="M5 3h4v4H5z|M15 17h4v4h-4z|M7 7v4a2 2 0 0 0 2 2h6a2 2 0 0 1 2 2v2"
-              badge={`Sortie le ${releaseLabel('flowBuilder')}`} title="Flow Builder arrive bientôt"
-              text={<>Construis tes automatisations bloc par bloc — connexion, pseudo, photo, bio, chauffe, posts, stories, pauses — et lance-les sur tous tes comptes en un clic. Disponible le <b style={{ color: '#E4E4E7' }}>{releaseLabel('flowBuilder')}</b>.</>}
-              action={<Btn theme={theme} tone="ghost" label="Aller à la publication" onClick={() => setPage('publish')} />} />)
-        : page === 'studio'
-        ? <Studio theme={theme} infra={infra} user={user} org={org} onNavigate={(p) => setPage(p as PageKey)} />
-        : page === 'blowContent'
-        ? <BlowContent user={user} org={org} onNavigate={(p) => setPage(p as PageKey)} />
-        : page === 'scheduled'
-        ? <Scheduled theme={theme} infra={infra} user={user} org={org} />
-        : page === 'pricing'
-        ? <Pricing theme={theme} org={org} />
-        : page === 'explore'
-        ? <Explore theme={theme} infra={infra} isAdmin={license.isSuperAdmin} onOpen={openT} user={user} org={org} />
-        : page === 'viral'
-        ? <ViralWatch theme={theme} user={user} org={org} isAdmin={license.isSuperAdmin} onNavigate={(p) => setPage(p as PageKey)} />
-        : page === 'blowGenjutsu' && (license.blowsome || license.isSuperAdmin)   // Genjutsu (générateur) : accès Blowsome
-        ? <GenjutsuVip user={user} org={org} isSuperAdmin={license.isSuperAdmin} />
-        : page === 'genjutsu' && license.isSuperAdmin   // ancienne version interne : admins uniquement
-        ? <Genjutsu theme={theme} user={user} org={org} onNavigate={(p) => setPage(p as PageKey)} />
-        : page === 'links'
-        ? <Links theme={theme} user={user} org={org} />
-        : page === 'insights'
-        ? <Placeholder theme={theme} spec={SPECS.insights!} />
-        : page === 'connections'
-        ? <Connections theme={theme} infra={infra} user={user} org={org} />
-        : page === 'flows'
-        ? <Flows theme={theme} infra={infra} user={user} org={org} onNavigate={(p) => setPage(p as PageKey)} />
-        : page === 'automation'
-        ? <Automation theme={theme} infra={infra} user={user} org={org} />
-        : page === 'admin'
-        ? (license.isSuperAdmin ? <Admin theme={theme} user={user} org={org} /> : <Home theme={theme} infra={infra} user={user} org={org} data={data} loading={loading} reload={reload} onNavigate={setPage} onOpenTool={openT} isAdmin={license.isSuperAdmin} />)
-        : page === 'settings'
-        ? <Settings theme={theme} user={user} org={org} onSignOut={signOut} onNavigate={(p) => setPage(p as PageKey)} />
-        : <Placeholder theme={theme} spec={SPECS[page] ?? SPECS.settings!} />
+      : <BlowsomeHome user={user} org={org} onNavigate={nav} />)
+    // ── GeeLark / ScaleFlow Cloud ──
+    : page === 'hub' ? home()
+    : (page === 'cloud' || page === 'phones') ? <Phones theme={theme} infra={infra} user={user} org={org} isSuperAdmin={license.isSuperAdmin} onNavigate={nav} />
+    : page === 'proxies' ? <Proxies theme={theme} infra={infra} user={user} org={org} />
+    : page === 'activity' ? <Activity theme={theme} infra={infra} user={user} org={org} onNavigate={nav} />
+    : page === 'health' ? <Health theme={theme} infra={infra} user={user} org={org} onNavigate={nav} />
+    : page === 'recipes' ? <Recipes theme={theme} infra={infra} user={user} org={org} />
+    : page === 'publish' ? <Publish theme={theme} infra={infra} user={user} org={org} isSuperAdmin={license.isSuperAdmin} onNavigate={nav} />
+    : page === 'warmup' ? <Warmup theme={theme} infra={infra} user={user} org={org} isSuperAdmin={license.isSuperAdmin} />
+    : page === 'flowBuilder'
+    ? (isReleased('flowBuilder') || license.isSuperAdmin
+      ? <FlowBuilder theme={theme} infra={infra} user={user} org={org} />
+      : <ComingSoon theme={theme} icon="M5 3h4v4H5z|M15 17h4v4h-4z|M7 7v4a2 2 0 0 0 2 2h6a2 2 0 0 1 2 2v2"
+          badge={`Sortie le ${releaseLabel('flowBuilder')}`} title="Flow Builder arrive bientôt"
+          text={<>Construis tes automatisations bloc par bloc — connexion, pseudo, photo, bio, chauffe, posts, stories, pauses — et lance-les sur tous tes comptes en un clic. Disponible le <b style={{ color: '#E4E4E7' }}>{releaseLabel('flowBuilder')}</b>.</>}
+          action={<Btn theme={theme} tone="ghost" label="Aller à la publication" onClick={() => setPage('publish')} />} />)
+    : page === 'scheduled' ? <Scheduled theme={theme} infra={infra} user={user} org={org} />
+    : page === 'insights' ? <Placeholder theme={theme} spec={SPECS.insights!} />
+    : page === 'connections' ? <Connections theme={theme} infra={infra} user={user} org={org} />
+    : page === 'flows' ? <Flows theme={theme} infra={infra} user={user} org={org} onNavigate={nav} />
+    : page === 'automation' ? <Automation theme={theme} infra={infra} user={user} org={org} />
+    : <Placeholder theme={theme} spec={SPECS[page] ?? SPECS.settings!} />
 
   return (
     <Shell
-      theme={theme} infra={infra} setInfra={setInfra}
+      theme={theme} infra={infra} spaces={spaces} onSpace={goSpace}
       page={page} setPage={setPage}
       userName={userName} orgName={orgName} role={roleLabel}
       balance={data?.balance ?? null}
@@ -284,17 +288,21 @@ function AppInner({ user }: { user: User }) {
       onSwitchOrg={org.switchOrg}
       onSignOut={signOut}
     >
-      {/* Annonce des nouveautés (Liens + Veille Reels) : reste affichée tant que SHOW_LINKS_LAUNCH est vrai. */}
-      {/* Nouveautés : seulement sur l'accueil, en bandeau compact. */}
-      {SHOW_LINKS_LAUNCH && page === 'hub' && (
-        <div style={{ position: 'relative', overflow: 'hidden', display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16, padding: '14px 18px', borderRadius: 18, background: '#0C0C0D', border: '1px solid rgba(167,139,250,0.35)', flexWrap: 'wrap', boxShadow: '0 0 0 1px rgba(167,139,250,0.08), 0 20px 50px -30px rgba(139,92,246,.6)' }}>
-          <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase', color: '#A78BFA', padding: '5px 9px', borderRadius: 7, border: '1px solid rgba(167,139,250,0.4)', background: 'rgba(167,139,250,0.08)' }}>✦ Nouveautés</span>
-          <span style={{ flex: 1, minWidth: 220, fontSize: 15, fontWeight: 800, letterSpacing: '-0.02em', textTransform: 'uppercase', color: '#F4F4F5' }}>Liens ScaleFlow · Veille Reels · TikTok <span style={{ color: '#7C7C86' }}>· nouvelle interface</span></span>
-          <Btn theme={theme} label="Voir les nouveautés" onClick={() => setSpot(true)} />
+      {/* iRemoTech : gardé monté une fois ouvert, caché hors de son espace (voir plus haut). */}
+      {irtSeen && irtAllowed && (
+        <div style={{ display: irtShown ? 'block' : 'none' }}>
+          <IrtVisible.Provider value={irtShown}>
+            <Suspense fallback={<PageLoader />}>
+              <ErrorBoundary name="iRemoTech" resetPrefix="sf-irt-"><BlowAutoPilot user={user} org={org}
+                tab={(IRT_TAB as Record<string, (typeof IRT_TAB)[keyof typeof IRT_TAB]>)[irtShown ? page : irtPage] ?? 'home'}
+                onTab={(t) => setPage(IRT_PAGE[t] as PageKey)} /></ErrorBoundary>
+            </Suspense>
+          </IrtVisible.Provider>
         </div>
       )}
+      {irtShown && !irtSeen && <PageLoader />}
       <Suspense fallback={<PageLoader />}>{content}</Suspense>
-      {spot && (page === 'hub' || page === 'explore') && <LaunchSpotlight onClose={() => setSpot(false)} onNavigate={p => setPage(p)} />}
+      {spot && (page === 'sfHome' || page === 'hub' || page === 'explore') && <LaunchSpotlight onClose={() => setSpot(false)} onNavigate={p => setPage(p)} />}
       <RunWidget theme={theme} />
       <Toaster />
       <DialogHost theme={theme} />

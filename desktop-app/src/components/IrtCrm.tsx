@@ -5,6 +5,7 @@
 // lancement (Reels, Story CTA, warm-up). Calculs : lib/irtCrm.ts (pur, testé).
 import React, { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
+import { useIrtVisible } from '@/lib/irtVisible'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import { aggregateResults, startOfToday, shortNum, IRT_ACTIONS, type IrtAction, type IrtResultEntry } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
@@ -139,6 +140,7 @@ export default function IrtCrm(p: CrmProps) {
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [openKey, setOpenKey] = useState<string | null>(null)
+  const irtShown = useIrtVisible()   // iRemoTech en arrière-plan : la fiche ne reste pas par-dessus une autre page
   const counts = useMemo(() => segmentCounts(rows), [rows])
   const visible = useMemo(() => sortRows(rows.filter(r => inSegment(r, segK)), sort.k, sort.d), [rows, segK, sort])
   const groups = useMemo(() => groupRows(visible, groupBy, mLabel), [visible, groupBy])
@@ -304,7 +306,7 @@ export default function IrtCrm(p: CrmProps) {
 
       {/* Fiche rendue dans <body> (portail) : dans l'application, un bloc parent animé décale tout élément « fixed », et la
           fiche s'ouvrait tout en haut de la page au lieu de rester à l'écran (bug vu par le propriétaire le 30/11/2026) */}
-      {open && createPortal(<Sheet r={open} entries={p.entries ?? []} onClose={() => setOpenKey(null)} canLaunch={!!p.onLaunch} onLaunch={k => { setOpenKey(null); launch(k, [open]) }} run={p.statusRun?.[open.key]} onStatus={p.onStatus ? () => p.onStatus!([{ device: open.device, name: open.name }]) : undefined} onLink={p.onLink ? url => p.onLink!(open.device, open.name, url) : undefined}
+      {open && irtShown && createPortal(<Sheet r={open} entries={p.entries ?? []} onClose={() => setOpenKey(null)} canLaunch={!!p.onLaunch} onLaunch={k => { setOpenKey(null); launch(k, [open]) }} run={p.statusRun?.[open.key]} onStatus={p.onStatus ? () => p.onStatus!([{ device: open.device, name: open.name }]) : undefined} onLink={p.onLink ? url => p.onLink!(open.device, open.name, url) : undefined}
         onNote={patch => void saveNote(p.scope, open.user, patch, p.byName ?? null).then(setNotes, () => toast('Note non enregistrée', 'bad'))} />, document.body)}
     </div>
   )

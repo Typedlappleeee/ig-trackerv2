@@ -99,7 +99,8 @@ export const TOOLS: Tool[] = [
 /** Outils visibles pour cette infra et ce rôle (dates de sortie respectées, admin voit tout). */
 export function visibleTools(infra: InfraKey, isAdmin: boolean, now = new Date()): Tool[] {
   return TOOLS.filter(t => {
-    if (t.infra && !t.infra.includes(infra)) return false
+    // l'espace commun ScaleFlow montre les outils de TOUS les services (un clic bascule dans le bon espace)
+    if (t.infra && infra !== 'scaleflow' && !t.infra.includes(infra)) return false
     if (t.gate === 'admin') return isAdmin
     if (t.gate?.startsWith('release:')) return isAdmin || isReleased(t.gate.slice(8) as ReleaseKey, now)
     return true
