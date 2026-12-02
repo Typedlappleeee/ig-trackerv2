@@ -3,6 +3,7 @@
 // mauvaises nouvelles) à donner aux VA. Tout est calculé à partir des stats déjà lues (`IgStat.recent`) : aucune
 // requête de plus. Fonctions pures + tests (irtReels.test.ts).
 import type { IgStat } from './irtStats'
+import type { WinArchive } from './irtWinners'
 import type { Market } from './captionMarkets'
 import { shortNum } from './irtResults'
 
@@ -24,15 +25,26 @@ const userOf = (name: string) => name.replace(/^@/, '').toLowerCase()
 
 /** Reels publiés depuis `since` par ces comptes, les plus vus d'abord (un Reel une seule fois). Les stats lues par une
  *  ancienne version n'ont pas le code du Reel : ces Reels sont ignorés jusqu'à la prochaine lecture. Pure. */
-export function collectReels(accounts: ReelAccount[], stats: Record<string, IgStat>, since: number): ReelRow[] {
+export function collectReels(accounts: ReelAccount[], stats: Record<string, IgStat>, since: number, wins?: WinArchive): ReelRow[] {
   const seen = new Set<string>(), out: ReelRow[] = []
+  const byUser = new Map<string, ReelAccount>()
   for (const a of accounts) {
     const u = userOf(a.name)
+    if (!byUser.has(u)) byUser.set(u, a)
     for (const r of stats[u]?.recent ?? []) {
       if (!r.code || r.at < since || seen.has(r.code)) continue
       seen.add(r.code)
-      out.push({ code: r.code, at: r.at, views: r.views, likes: r.likes, comments: r.comments, thumb: r.thumb, username: u, device: a.device, phone: a.phone, market: a.market ?? null })
+      // vues : les plus hautes entre la dernière lecture et l'historique des winners
+      const w = wins?.[r.code], views = Math.max(r.views, w?.views ?? 0)
+      out.push({ code: r.code, at: r.at, views, likes: r.likes, comments: r.comments, thumb: r.thumb ?? w?.thumb, username: u, device: a.device, phone: a.phone, market: a.market ?? null })
     }
+  }
+  // winners sortis des 12 derniers Reels du compte : repris de l'historique (30 jours), pour les comptes affichés
+  for (const [code, w] of Object.entries(wins ?? {})) {
+    const a = byUser.get(w.u)
+    if (!a || w.at < since || seen.has(code)) continue
+    seen.add(code)
+    out.push({ code, at: w.at, views: w.views, likes: w.likes, comments: w.comments, thumb: w.thumb, username: w.u, device: a.device, phone: a.phone, market: a.market ?? null })
   }
   return out.sort((x, y) => y.views - x.views || y.at - x.at)
 }
@@ -55,9 +67,9 @@ const WEAK_MAX = 300   // « portée faible » : au moins 2 Reels sur la périod
 /** Rapport d'un marché sur la période : chiffres, winners, bonnes nouvelles (comptes avec un Reel ≥ 10 000 vues) et
  *  mauvaises nouvelles (compte introuvable, passé en privé, sans Reel publié, ou portée faible). Un compte ajouté il y a
  *  moins de 3 jours (`isNew`) n'est jamais une mauvaise nouvelle. Pure. */
-export function marketReport(market: Market | null, accounts: ReelAccount[], stats: Record<string, IgStat>, since: number): MarketReport {
+export function marketReport(market: Market | null, accounts: ReelAccount[], stats: Record<string, IgStat>, since: number, wins?: WinArchive): MarketReport {
   const mine = accounts.filter(a => (a.market ?? null) === market)
-  const rows = collectReels(mine, stats, since)
+  const rows = collectReels(mine, stats, since, wins)
   const winners = { t100: 0, t50: 0, t10: 0 } as Record<TierKey, number>
   for (const r of rows) { const t = tierOf(r.views); if (t) winners[t.k]++ }
   const good: MarketReport['good'] = [], bad: BadNews[] = []

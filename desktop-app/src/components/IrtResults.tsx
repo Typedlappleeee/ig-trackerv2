@@ -2,12 +2,13 @@
 // « Reels » (Reels récents, winners, rapport par marché, IrtReelsBoard.tsx) et « Automatisations » (ce qui a réussi ou raté,
 // compte par compte, sur la période choisie ; données `post_runs`, irtResults.ts). Les filtres du haut (iPhone, marché,
 // recherche) valent pour les trois.
-import React, { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import React, { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { aggregateResults, loadIrtResults, startOfToday, IRT_ACTIONS, type IrtAction, type IrtResultEntry, type ActionStat } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
 import { lastStatsError, type IgStat } from '@/lib/irtStats'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import IrtReelsBoard from '@/components/IrtReelsBoard'
+import { pullWinners, saveWinners, harvestWinners, type WinArchive } from '@/lib/irtWinners'
 import IrtCrm, { type StatusRun } from '@/components/IrtCrm'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
@@ -64,6 +65,24 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
 }) {
   const [statsBusy, setStatsBusy] = useState(false)
   const [statsErr, setStatsErr] = useState<string | null>(null)
+  // winners des 30 derniers jours : historique partagé, complété par les winners des stats à chaque chargement
+  // (écrit seulement s'il y a un nouveau winner ou des vues en hausse ; pas d'écriture si l'historique n'a pas pu être lu)
+  const [wins, setWins] = useState<WinArchive>({})
+  const [winsPulled, setWinsPulled] = useState(false)
+  const winsRef = useRef<WinArchive>({})
+  useEffect(() => {
+    let alive = true
+    setWinsPulled(false)
+    void pullWinners(scope).then(w => { if (!alive) return; winsRef.current = w ?? {}; setWins(winsRef.current); setWinsPulled(w != null) }, () => undefined)
+    return () => { alive = false }
+  }, [scope.orgId, scope.userId])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (loading || !winsPulled) return
+    const { next, changed } = harvestWinners(igstats, winsRef.current)
+    winsRef.current = next
+    setWins(next)
+    if (changed) void saveWinners(scope, next).then(w => { winsRef.current = w; setWins(w) }, () => undefined)
+  }, [igstats, loading, winsPulled])   // eslint-disable-line react-hooks/exhaustive-deps
   const [view, setView] = useState<'crm' | 'reels' | 'auto'>(() => { const v = lsGet<string>('sf-irt-res-view', 'crm'); return v === 'reels' || v === 'auto' ? v : 'crm' })
   const [period, setPeriod] = useState(() => { try { return localStorage.getItem('sf-irt-res-period') ?? '7' } catch { return '7' } })
   const [phone, setPhone] = useState('')
@@ -128,7 +147,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
       </div>
 
       {view === 'reels' && (
-        <IrtReelsBoard loading={loading} reading={reading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} busy={statsBusy} error={statsErr}
+        <IrtReelsBoard loading={loading} reading={reading} igstats={igstats} wins={wins} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} busy={statsBusy} error={statsErr}
           onRefresh={onRefreshStats ? async () => { setStatsBusy(true); setStatsErr(null); try { await onRefreshStats(); setStatsErr(lastStatsError) } finally { setStatsBusy(false) } } : undefined} />
       )}
       {view === 'crm' && (

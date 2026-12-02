@@ -4655,6 +4655,9 @@ export const EN: Dict = {
     "lu il y a moins de 30 min : iRemoTech refuse une nouvelle lecture, réessaie plus tard": "read less than 30 min ago: iRemoTech refuses a new read, try again later",
     "Heure du scan (heure de Paris). iRemoTech lit au plus 50 statuts par heure : pour 140 comptes, compter environ 3 h, à finir avant que les VA touchent aux iPhones (4 h conseillé).": "Scan time (Paris time). iRemoTech reads at most 50 statuses per hour: for 140 accounts, count about 3 h, to finish before the VAs touch the iPhones (4 am recommended).",
     "Heure non enregistrée": "Time not saved",
+    "30 derniers jours": "last 30 days",
+    "Les stats d’un compte ne gardent que ses 12 derniers Reels. Les winners sont gardés à part pendant 30 jours, même quand ils en sortent. Les miniatures des plus anciens peuvent avoir expiré (lien Instagram).": "An account's stats only keep its last 12 Reels. Winners are kept separately for 30 days, even after they drop out. Thumbnails of the oldest ones may have expired (Instagram link).",
+    "tous les winners (10k+) des 30 jours · les autres Reels : les 12 derniers de chaque compte ⓘ": "all winners (10k+) from the last 30 days · other Reels: each account's last 12 ⓘ",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

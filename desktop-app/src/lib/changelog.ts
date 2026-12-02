@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-02b',
+    date: '2026-12-02',
+    title: { fr: 'Winners des 30 derniers jours', en: 'Winners from the last 30 days' },
+    items: {
+      fr: ['Vue Reels (Suivi des comptes) : nouveau bouton « 30 jours ». Les winners (10 000 vues et plus) restent listés pendant 30 jours, même quand ils ne font plus partie des 12 derniers Reels du compte, et comptent dans le rapport par marché.'],
+      en: ['Reels view (Account tracking): new “30 days” button. Winners (10,000 views and up) stay listed for 30 days, even once they are no longer among the account’s last 12 Reels, and count in the per-market report.'],
+    },
+  },
+  {
     id: '2026-12-02a',
     date: '2026-12-02',
     title: { fr: 'Statut Instagram : tous les comptes lus, à la cadence permise par iRemoTech', en: 'Instagram status: every account read, at the pace iRemoTech allows' },

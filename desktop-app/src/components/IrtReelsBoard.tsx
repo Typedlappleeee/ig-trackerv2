@@ -1,9 +1,10 @@
-// iRemoTech › Résultats › Reels : les Reels publiés ces dernières 24 / 48 / 72 h (ou 7 jours) par les comptes, avec leur
+// iRemoTech › Résultats › Reels : les Reels publiés ces dernières 24 / 48 / 72 h (ou 7 / 30 jours) par les comptes, avec leur
 // miniature, classés par vues, les paliers winner (10k / 50k / 100k) en couleur, et un rapport par marché à copier pour
 // les consignes du jour. Données : les stats Instagram déjà lues (aucune requête de plus) — logique dans lib/irtReels.ts.
 import React, { useMemo, useState, type CSSProperties } from 'react'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import type { IgStat } from '@/lib/irtStats'
+import type { WinArchive } from '@/lib/irtWinners'
 import { shortNum } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
 import { TIERS, tierOf, collectReels, needsReread, marketReport, reportText, reelUrl, BAD_LABEL, type ReelAccount, type TierKey, type MarketReport } from '@/lib/irtReels'
@@ -12,14 +13,15 @@ import { CrmSkeleton, ReadingNote } from '@/components/IrtCrm'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
 const EDGE = 'rgba(255,255,255,0.07)', FIELD_BG = '#161618', FIELD_EDGE = 'rgba(255,255,255,0.09)'
-const PERIODS = [{ k: '24', l: '24 h', h: 24, t: 'dernières 24 h' }, { k: '48', l: '48 h', h: 48, t: 'dernières 48 h' }, { k: '72', l: '72 h', h: 72, t: 'dernières 72 h' }, { k: '168', l: '7 jours', h: 168, t: '7 derniers jours' }]
+const PERIODS = [{ k: '24', l: '24 h', h: 24, t: 'dernières 24 h' }, { k: '48', l: '48 h', h: 48, t: 'dernières 48 h' }, { k: '72', l: '72 h', h: 72, t: 'dernières 72 h' }, { k: '168', l: '7 jours', h: 168, t: '7 derniers jours' }, { k: '720', l: '30 jours', h: 720, t: '30 derniers jours' }]
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
 const seg = (on: boolean): CSSProperties => ({ height: 28, padding: '0 12px', borderRadius: 7, border: 'none', cursor: 'pointer', fontSize: 12.5, fontWeight: on ? 600 : 500, background: on ? 'rgba(255,255,255,0.1)' : 'transparent', color: on ? INK : MUTED })
 function lsGet(k: string, d: string): string { try { return localStorage.getItem(k) ?? d } catch { return d } }
 function lsSet(k: string, v: string) { try { localStorage.setItem(k, v) } catch { /* noop */ } }
 const mLabel = (m: Market | null) => m ? MARKETS.find(x => x.k === m)?.label ?? m.toUpperCase() : 'Sans marché'
 
-export default function IrtReelsBoard({ accounts, igstats, busy, error, onRefresh, loading, reading }: {
+export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, onRefresh, loading, reading }: {
+  wins?: WinArchive                // winners (≥ 10 000 vues) gardés 30 jours, même sortis des 12 derniers Reels du compte
   accounts: ReelAccount[]          // déjà filtrés (iPhone, marché, recherche) par la page Résultats
   igstats: Record<string, IgStat>
   busy?: boolean; error?: string | null; loading?: boolean
@@ -34,11 +36,11 @@ export default function IrtReelsBoard({ accounts, igstats, busy, error, onRefres
   const P = PERIODS.find(p => p.k === period) ?? PERIODS[0]
   // la période part de l'heure d'ouverture de la page, arrondie à la minute (sinon la liste serait recalculée sans cesse)
   const since = useMemo(() => Math.floor(Date.now() / 60_000) * 60_000 - P.h * 3600_000, [P.h, igstats]) // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = useMemo(() => collectReels(accounts, igstats, since), [accounts, igstats, since])
+  const rows = useMemo(() => collectReels(accounts, igstats, since, wins), [accounts, igstats, since, wins])
   const reports = useMemo(() => {
     const ms = [...MARKETS.map(m => m.k as Market), null].filter(m => accounts.some(a => (a.market ?? null) === m))
-    return ms.map(m => marketReport(m, accounts, igstats, since))
-  }, [accounts, igstats, since])
+    return ms.map(m => marketReport(m, accounts, igstats, since, wins))
+  }, [accounts, igstats, since, wins])
   const count = (k: TierKey) => rows.filter(r => tierOf(r.views)?.k === k).length
   const minViews = tier ? TIERS.find(t => t.k === tier)!.min : 0
   const shown = rows.filter(r => r.views >= minViews).sort((a, b) => sort === 'new' ? b.at - a.at : b.views - a.views || b.at - a.at)
@@ -69,6 +71,7 @@ export default function IrtReelsBoard({ accounts, igstats, busy, error, onRefres
         <div style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
           {PERIODS.map(p => <button key={p.k} onClick={() => { setPeriod(p.k); lsSet('sf-irt-reels-period', p.k); setMore(60) }} style={seg(period === p.k)}>{p.l}</button>)}
         </div>
+        {P.h > 168 && <span title="Les stats d’un compte ne gardent que ses 12 derniers Reels. Les winners sont gardés à part pendant 30 jours, même quand ils en sortent. Les miniatures des plus anciens peuvent avoir expiré (lien Instagram)." style={{ fontSize: 12, color: DIM, cursor: 'help' }}>tous les winners (10k+) des 30 jours · les autres Reels : les 12 derniers de chaque compte ⓘ</span>}
         <select value={sort} onChange={e => { setSort(e.target.value); lsSet('sf-irt-reels-sort', e.target.value) }} style={{ ...FIELD, cursor: 'pointer' }}>
           <option value="views">Tri : les plus vus</option>
           <option value="new">Tri : les plus récents</option>
