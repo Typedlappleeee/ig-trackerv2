@@ -12,6 +12,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-02f',
+    date: '2026-12-02',
+    title: { fr: 'Veille plus simple : 4 rubriques, recherche, classement des comptes', en: 'Simpler Watch: 4 sections, search, account ranking' },
+    items: {
+      fr: [
+        'La Veille passe de 6 à 4 rubriques : À la une, Explorer, Tendances, Comptes. Reels, photos et favoris sont réunis dans Explorer. La Veille n’est plus dans le menu ni sur l’accueil ScaleFlow : elle est dans la barre de gauche.',
+        'Explorer : recherche par mot, #hashtag ou @compte, filtres « Niveau » (×2, ×3, ×10 la normale) et « Durée », bouton « Copier les liens » (à coller dans Genjutsu ou à envoyer à l’équipe), « Afficher plus » sans limite.',
+        'Comptes : le classement de tous les comptes suivis (abonnés, Reels et vues sur 7 jours, vues médianes, record, courbe, dernier post), triable et filtrable par pays.',
+        'Tendances : les marchés France / Allemagne / USA comparés côte à côte ; un clic sur un hashtag ou une durée ouvre Explorer déjà filtré.',
+        'À la une : point vert sur les contenus publiés depuis ta dernière visite. Nouveaux logos : Veille, Blowsome (la rose) et ScaleFlow Cloud.',
+      ],
+      en: [
+        'Watch goes from 6 to 4 sections: Highlights, Explore, Trends, Accounts. Reels, photos and favourites now live together in Explore. Watch is no longer in the ScaleFlow menu or home page: it sits in the left bar.',
+        'Explore: search by word, #hashtag or @account, “Level” (×2, ×3, ×10 the usual) and “Length” filters, a “Copy links” button (paste into Genjutsu or send to the team), unlimited “Show more”.',
+        'Accounts: the ranking of every tracked account (followers, Reels and views over 7 days, median views, record, curve, last post), sortable and filterable by country.',
+        'Trends: France / Germany / USA markets compared side by side; clicking a hashtag or a length opens Explore already filtered.',
+        'Highlights: a green dot on content posted since your last visit. New logos: Watch, Blowsome (the rose) and ScaleFlow Cloud.',
+      ],
+    },
+  },
+  {
     id: '2026-12-02e',
     date: '2026-12-02',
     title: { fr: 'La Veille a son espace, les chiffres ne se mélangent plus', en: 'Watch gets its own space, figures no longer mix' },

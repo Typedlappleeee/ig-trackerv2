@@ -107,7 +107,7 @@ export const INFRAS: Record<InfraKey, Infra> = {
     k: 'scaleflow', name: 'ScaleFlow', short: 'Accueil',
     tone: '139,92,246', color: '#C4B5FD',
     icon: 'M3 11l9-8 9 8|M5 10v10h14V10|M10 20v-6h4v6',
-    desc: 'Accueil · Banque, Studio, Veille : ce qui sert à tous tes services',
+    desc: 'Accueil · Banque, Studio, Liens : ce qui sert à tous tes services',
     boot: '—', quota: '—',
   },
   veille: {

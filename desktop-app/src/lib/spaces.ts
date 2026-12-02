@@ -22,8 +22,8 @@ export const ANYWHERE_PAGES: PageKey[] = ['settings', 'pricing', 'admin']
 /** Pages propres à un ou plusieurs services (le 1er de la liste = celui où on va par défaut). */
 const SERVICE_PAGES: Partial<Record<PageKey, InfraKey[]>> = {
   hub: ['geelark', 'blowsome', 'cloud'],
-  // Veille de contenu : chaque rubrique est une page de son espace
-  viral: ['veille'], viralReels: ['veille'], viralFeed: ['veille'], viralTrends: ['veille'], viralFavs: ['veille'], viralMine: ['veille'],
+  // Veille de contenu : 4 rubriques, une page chacune (À la une, Explorer, Tendances, Comptes)
+  viral: ['veille'], viralReels: ['veille'], viralTrends: ['veille'], viralMine: ['veille'],
   phones: ['geelark'], publish: ['geelark', 'blowsome'], flowBuilder: ['geelark'], scheduled: ['geelark'], warmup: ['geelark'],
   activity: ['geelark', 'cloud'], connections: ['geelark'], flows: ['geelark'], automation: ['geelark'], health: ['geelark', 'cloud'], insights: ['geelark', 'cloud', 'blowsome'],
   cloud: ['cloud'], proxies: ['cloud'], recipes: ['cloud'],
@@ -54,7 +54,7 @@ export function pageFits(page: PageKey, space: InfraKey): boolean {
   return (SERVICE_PAGES[page] ?? ['geelark']).includes(space)
 }
 /** Rubrique de la Veille affichée par une page (null = pas une page de la Veille). Pure. */
-export const VIRAL_TABS = { viral: 'dash', viralReels: 'reels', viralFeed: 'feed', viralTrends: 'trends', viralFavs: 'favs', viralMine: 'mine' } as const
+export const VIRAL_TABS = { viral: 'dash', viralReels: 'explore', viralTrends: 'trends', viralMine: 'accounts' } as const
 export type ViralTab = typeof VIRAL_TABS[keyof typeof VIRAL_TABS]
 export function viralTabOf(page: PageKey): ViralTab | null {
   return (VIRAL_TABS as Record<string, ViralTab>)[page] ?? null

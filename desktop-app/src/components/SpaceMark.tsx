@@ -1,6 +1,7 @@
-// Marque d'un espace (barre des espaces, en-tête du menu, accueil) : le logo ScaleFlow, les vrais logos de GeeLark et
-// d'iRemoTech (demande du propriétaire, 02/12/2026), et pour Blowsome / ScaleFlow Cloud une simple initiale — pas de
-// pictogramme tant que leur logo n'est pas fourni. Les logos sont dans public/brands/.
+// Marque d'un espace (barre des espaces, en-tête du menu, accueil) : le logo ScaleFlow, les vrais logos de GeeLark,
+// d'iRemoTech et de Blowsome (la rose, fournie par le propriétaire le 02/12/2026). Veille et ScaleFlow Cloud sont de la
+// FAMILLE ScaleFlow (« faut qu'il y ait un rapport avec ScaleFlow ») : les deux barres du logo dans un œil (Veille) ou
+// dans un téléphone (Cloud). Les logos sont dans public/brands/.
 import { INFRAS, type InfraKey } from '@/lib/theme'
 
 const BRAND = (f: string) => `${import.meta.env.BASE_URL}brands/${f}`
@@ -17,13 +18,8 @@ export default function SpaceMark({ k, size = 40, on = false }: { k: InfraKey; s
       </span>
     )
   }
-  if (k === 'veille') {
-    return (
-      <span style={{ ...base, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', background: 'linear-gradient(135deg,#8B5CF6,#EC4899)', opacity: on ? 1 : 0.85 }}>
-        <svg viewBox="0 0 24 24" width={size * 0.5} height={size * 0.5} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M2 12h4l3-9 6 18 3-9h4" /></svg>
-      </span>
-    )
-  }
+  // Veille : l'œil dont la pupille est le logo ScaleFlow (dessiné avec Higgsfield à partir du logo, 02/12/2026)
+  if (k === 'veille') return <img src={BRAND('veille.webp')} alt="" draggable={false} style={{ ...base, display: 'block', objectFit: 'cover', opacity: on ? 1 : 0.86, boxShadow: on ? `${ring}, 0 10px 24px -8px rgba(236,72,153,0.8)` : 'none' }} />
   if (k === 'geelark') return <img src={BRAND('geelark.webp')} alt="" draggable={false} style={{ ...base, display: 'block', objectFit: 'cover', opacity: on ? 1 : 0.82 }} />
   if (k === 'iremotech') {
     return (
@@ -32,10 +28,22 @@ export default function SpaceMark({ k, size = 40, on = false }: { k: InfraKey; s
       </span>
     )
   }
-  // Blowsome, ScaleFlow Cloud : initiale à la couleur de l'espace (logo à venir)
+  if (k === 'blowsome') {
+    return (
+      <span style={{ ...base, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff', opacity: on ? 1 : 0.86, overflow: 'hidden' }}>
+        <img src={BRAND('blowsome.webp')} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+      </span>
+    )
+  }
+  // ScaleFlow Cloud : les deux barres du logo ScaleFlow à l'écran d'un téléphone, aux couleurs du Cloud
   return (
-    <span data-no-tr style={{ ...base, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: Math.round(size * 0.42), fontWeight: 800, letterSpacing: '-0.03em', color: on ? o.color : '#A1A1AA', background: on ? `rgba(${o.tone},0.16)` : 'rgba(255,255,255,0.04)', border: `1px solid ${on ? `rgba(${o.tone},0.5)` : 'rgba(255,255,255,0.08)'}` }}>
-      {o.short.charAt(0)}
+    <span style={{ ...base, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg,#7C6CF0 0%,#22B8E0 70%,#22D3EE 100%)', opacity: on ? 1 : 0.85, boxShadow: on ? `${ring}, 0 10px 24px -8px rgba(34,184,224,0.85)` : 'none' }}>
+      <svg viewBox="0 0 40 40" width={size} height={size} fill="none" aria-hidden>
+        <rect x="11.6" y="5.6" width="16.8" height="28.8" rx="4.6" fill="rgba(7,7,8,0.22)" stroke="#fff" strokeWidth="2.1" />
+        <path d="M18 9.4h4" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" opacity="0.85" />
+        <path d="M16.3 18.6h8.2" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" transform="skewX(-14) translate(4.6 0)" />
+        <path d="M16.3 23.6h8.2" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" transform="skewX(14) translate(-5.9 0)" />
+      </svg>
     </span>
   )
 }

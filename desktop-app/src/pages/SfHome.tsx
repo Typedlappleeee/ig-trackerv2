@@ -242,7 +242,6 @@ export default function SfHome({ user, org, data, spaces, isAdmin, canBlowsome, 
   const GJ: Tool = { ...tool('genjutsu'), id: 'genjutsu', label: 'Genjutsu', page: 'blowGenjutsu', gate: undefined }
   const commons: { t: Tool; kicker: string; title: string; text: string; art?: ReactNode; open: () => void }[] = [
     { t: tool('bank-videos'), kicker: 'Contenu', title: 'Banque', text: `Tes vidéos, photos et légendes, rangées par modèle.${data ? ` ${fmtNumber(data.videoCount)} média(s).` : ''}`, open: go('bank') },
-    { t: tool('viral'), kicker: 'Veille', title: 'Veille de contenu', text: 'Les Reels qui explosent, les comptes en forme, tes favoris.', art: top.length >= 3 ? <ReelsArt reels={top} n={3} /> : undefined, open: go('viral') },
     { t: tool('autocontent'), kicker: 'Création', title: 'Auto-contenu', text: 'Une vidéo devient des dizaines de vidéos uniques, texte compris.', art: <AutoContentArt />, open: go('blowContent') },
     { t: tool('remix'), kicker: 'Création', title: 'Studio vidéo', text: 'Remix, spoof, sous-titres, montage, téléchargeur Insta.', open: go('studio') },
     { t: tool('links'), kicker: 'Analyse', title: 'Liens', text: 'Un lien suivi par compte : visites et clics en direct.', open: go('links') },

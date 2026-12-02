@@ -20,7 +20,7 @@ export type PageKey =
   | 'insights' | 'health'
   | 'blowParc' | 'blowContent' | 'blowTools' | 'blowAuto' | 'blowGenjutsu' | 'blowDuo'
   | 'irtHome' | 'irtSetup' | 'irtPhones' | 'irtIgAccounts' | 'irtPosting' | 'irtStory' | 'irtWarmup' | 'irtAccount' | 'irtComptes' | 'irtResultats' | 'irtServeur'
-  | 'scheduled' | 'links' | 'viral' | 'viralReels' | 'viralFeed' | 'viralTrends' | 'viralFavs' | 'viralMine' | 'explore' | 'pricing' | 'genjutsu'
+  | 'scheduled' | 'links' | 'viral' | 'viralReels' | 'viralTrends' | 'viralMine' | 'explore' | 'pricing' | 'genjutsu'
   | 'admin'
   | 'settings'
 
@@ -60,9 +60,8 @@ function navFor(infra: InfraKey, phoneCount: number | null, videoCount: number |
         { k: 'studio', l: 'Studio vidéo', i: IC.studio },
         { k: 'blowContent', l: 'Auto-contenu', i: IC.bolt },
       ] },
-      { g: 'Veille et analyse', items: [
-        // la Veille a son propre espace (barre de gauche) : ici, un raccourci
-        { k: 'viral', l: 'Veille de contenu', i: IC.pulse, out: true },
+      // (la Veille n'est plus ici : elle a son espace dans la barre de gauche — demande du propriétaire, 02/12/2026)
+      { g: 'Trafic', items: [
         { k: 'links', l: 'Liens', i: IC.link },
       ] },
       // Publication SANS téléphone, par l'API officielle : ne dépend d'aucun service (demande du propriétaire, 02/12/2026).
@@ -76,20 +75,14 @@ function navFor(infra: InfraKey, phoneCount: number | null, videoCount: number |
       ] },
     ]
   }
-  // Veille de contenu : une rubrique par page (Reels et Feed séparés, Tendances, favoris, comptes suivis).
+  // Veille de contenu : 4 rubriques à plat (« trop d'onglets », 02/12/2026) — Reels, photos et favoris sont dans Explorer.
   if (infra === 'veille') {
     return [
       { g: null, items: [
         { k: 'viral', l: 'À la une', i: IC.chart },
+        { k: 'viralReels', l: 'Explorer', i: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z|M21 21l-4.3-4.3' },
         { k: 'viralTrends', l: 'Tendances', i: IC.pulse },
-      ] },
-      { g: 'Contenus', items: [
-        { k: 'viralReels', l: 'Reels', i: 'M6 4l14 8-14 8V4z' },
-        { k: 'viralFeed', l: 'Feed (photos)', i: 'M3 3h18v18H3z|M8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z|M21 15l-5-5L5 21' },
-      ] },
-      { g: 'Mes listes', items: [
-        { k: 'viralFavs', l: 'Favoris', i: 'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z' },
-        { k: 'viralMine', l: 'Comptes suivis', i: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M23 21v-2a4 4 0 0 0-3-3.87|M16 3.13a4 4 0 0 1 0 7.75' },
+        { k: 'viralMine', l: 'Comptes', i: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M23 21v-2a4 4 0 0 0-3-3.87|M16 3.13a4 4 0 0 1 0 7.75' },
       ] },
     ]
   }
@@ -182,7 +175,7 @@ const TITLES: Record<PageKey, string> = {
   blowParc: 'Phone Farm', blowAuto: 'Pilote Auto', blowContent: 'Auto-contenu', blowTools: 'Studio vidéo', blowGenjutsu: 'Genjutsu', blowDuo: 'DuoPlus',
   irtHome: 'Accueil', irtSetup: 'Setup compte', irtPhones: 'Téléphones', irtPosting: 'Posting', irtStory: 'Story', irtWarmup: 'Warm-up', irtAccount: 'Création de compte',
   irtIgAccounts: 'Comptes Instagram', irtComptes: 'Comptes créés', irtResultats: 'Suivi des comptes', irtServeur: 'Serveur',
-  scheduled: 'Programmé', links: 'Liens', viral: 'À la une', viralReels: 'Reels', viralFeed: 'Feed', viralTrends: 'Tendances', viralFavs: 'Favoris', viralMine: 'Comptes suivis', genjutsu: 'Genjutsu IA (ancien)', explore: 'Tous les outils', pricing: 'Abonnements',
+  scheduled: 'Programmé', links: 'Liens', viral: 'À la une', viralReels: 'Explorer', viralTrends: 'Tendances', viralMine: 'Comptes', genjutsu: 'Genjutsu IA (ancien)', explore: 'Tous les outils', pricing: 'Abonnements',
   admin: 'Orgas & licences', settings: 'Réglages',
 }
 

@@ -1,8 +1,9 @@
 // Veille de contenu › Tendances : ce qui marche chez les comptes suivis, d'après les Reels déjà relevés.
 // `InsightCards` = les 3 chiffres clés (aussi sur « À la une ») ; `ViralTrends` = la page complète (créneaux jour × heure,
-// durées, hashtags). Calculs : lib/viralInsights.ts (purs, testés). Aucune requête.
+// durées, hashtags, marchés comparés). Les hashtags et les durées se cliquent : ils ouvrent Explorer déjà filtré.
+// Calculs : lib/viralInsights.ts (purs, testés). Aucune requête.
 import { useMemo, type ReactNode } from 'react'
-import { DAYS, DAYS_LONG, SLOTS, slotGrid, durationBuckets, topHashtags, hitRate, type InsightReel } from '@/lib/viralInsights'
+import { DAYS, DAYS_LONG, SLOTS, slotGrid, durationBuckets, topHashtags, hitRate, type InsightReel, type MarketRow } from '@/lib/viralInsights'
 import { compact } from '@/lib/data'
 
 const V = '#A78BFA', GRAD = 'linear-gradient(135deg,#8B5CF6,#EC4899)'
@@ -50,16 +51,63 @@ export function InsightCards({ reels, onMore }: { reels: InsightReel[]; onMore?:
   )
 }
 
-export default function ViralTrends({ reels, period }: { reels: InsightReel[]; period: string }) {
+export default function ViralTrends({ reels, period, markets, marketName, onMarket, onTag, onDuration }: {
+  reels: InsightReel[]; period: string
+  /** marchés comparés (affichés s'il y en a au moins deux avec des Reels) ; `marketName` dessine drapeau + nom */
+  markets?: MarketRow[]; marketName?: (region: string) => ReactNode; onMarket?: (region: string) => void
+  /** clic sur un hashtag / une durée → Explorer filtré */
+  onTag?: (tag: string) => void; onDuration?: (id: string) => void
+}) {
   const g = useMemo(() => slotGrid(reels), [reels])
   const d = useMemo(() => durationBuckets(reels), [reels])
   const tags = useMemo(() => topHashtags(reels, 18), [reels])
   const dMax = Math.max(0.1, ...d.buckets.map(b => b.n >= 2 ? b.score : 0))
   const tMax = Math.max(1, ...tags.map(t => t.n))
+  const mk = (markets ?? []).filter(m => m.n > 0)
+  const lead = mk.filter(m => m.n >= 3).reduce<MarketRow | null>((a, m) => !a || m.score > a.score ? m : a, null)
   if (!reels.length) return <div style={{ ...CARD, textAlign: 'center', color: '#8B8B94', fontSize: 13.5, padding: 36 }}>Aucun Reel sur la période choisie : élargis la période ou le pays.</div>
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <InsightCards reels={reels} />
+
+      {/* Marchés comparés : les mêmes chiffres pour chaque pays */}
+      {mk.length >= 2 && (
+        <section style={CARD}>
+          <Head kicker={`Marchés · ${period}`} title="Les marchés comparés" sub={onMarket ? 'Les mêmes chiffres pour chaque pays. Clique sur un marché pour ne voir que lui.' : 'Les mêmes chiffres pour chaque pays.'} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(230px, 100%), 1fr))', gap: 12 }}>
+            {(markets ?? []).map(m => {
+              const top = lead?.region === m.region, empty = m.n === 0
+              const line = (l: string, v: ReactNode) => (
+                <span style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12.5 }}>
+                  <span style={{ color: '#8B8B94' }}>{l}</span><b data-no-tr style={{ color: '#EDEDEF', fontWeight: 700, fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>{v}</b>
+                </span>
+              )
+              return (
+                <button key={m.region} type="button" disabled={!onMarket || empty} onClick={() => onMarket?.(m.region)}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 9, padding: 15, borderRadius: 16, textAlign: 'left', color: 'inherit', cursor: onMarket && !empty ? 'pointer' : 'default', opacity: empty ? 0.5 : 1,
+                    background: top ? 'linear-gradient(160deg, rgba(139,92,246,0.16), rgba(236,72,153,0.06) 60%, #121214)' : '#121214', border: `1px solid ${top ? 'rgba(167,139,250,0.5)' : 'rgba(255,255,255,0.07)'}`, transition: 'border-color .2s ease, transform .2s ease' }}
+                  onMouseEnter={e => { if (onMarket && !empty) e.currentTarget.style.transform = 'translateY(-2px)' }} onMouseLeave={e => { e.currentTarget.style.transform = 'none' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14.5, fontWeight: 800, color: '#F4F4F5' }}>{marketName ? marketName(m.region) : m.region}</span>
+                    {top && <span style={{ height: 20, padding: '0 8px', display: 'inline-flex', alignItems: 'center', borderRadius: 99, background: GRAD, fontSize: 10.5, fontWeight: 800, letterSpacing: '.04em', color: '#fff' }}>En tête</span>}
+                  </span>
+                  <span style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
+                    <span data-no-tr style={{ fontSize: 30, fontWeight: 900, letterSpacing: '-0.045em', lineHeight: 1, color: '#F4F4F5' }}>{empty ? '—' : x(m.score)}</span>
+                    <span style={{ fontSize: 11.5, color: '#8B8B94' }}>la normale (médiane)</span>
+                  </span>
+                  {empty ? <span style={{ fontSize: 12.5, color: '#7C7C86' }}>Aucun Reel sur la période.</span> : <>
+                    {line('Reels · comptes', `${m.n} · ${m.accounts}`)}
+                    {line('Vues médianes', compact(m.views))}
+                    {line('Reels qui explosent', `${Math.round(m.rate * 100)} %`)}
+                    {line('Meilleur créneau', m.slot ? `${DAYS[m.slot.day]} ${SLOTS[m.slot.slot]}` : '—')}
+                    {line('Durée qui marche', m.dur ?? '—')}
+                  </>}
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Créneaux : jour × tranche de 3 h */}
       <section style={CARD}>
@@ -103,33 +151,35 @@ export default function ViralTrends({ reels, period }: { reels: InsightReel[]; p
             {d.buckets.map(b => {
               const best = d.best?.label === b.label, ok = b.n >= 2
               return (
-                <div key={b.label} style={{ display: 'grid', gridTemplateColumns: '96px 1fr 104px', alignItems: 'center', gap: 10 }}>
+                <button key={b.label} type="button" disabled={!onDuration || !b.n} onClick={() => onDuration?.(b.id)} title={onDuration && b.n ? 'Voir ces Reels dans Explorer' : undefined}
+                  style={{ display: 'grid', gridTemplateColumns: '96px 1fr 104px', alignItems: 'center', gap: 10, padding: '3px 6px', margin: '0 -6px', border: 'none', borderRadius: 9, background: 'transparent', color: 'inherit', textAlign: 'left', cursor: onDuration && b.n ? 'pointer' : 'default' }}
+                  onMouseEnter={e => { if (onDuration && b.n) e.currentTarget.style.background = 'rgba(255,255,255,0.04)' }} onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}>
                   <span style={{ fontSize: 12.5, fontWeight: best ? 800 : 600, color: best ? '#F4F4F5' : '#A1A1AA' }}>{b.label}</span>
                   <span style={{ height: 12, borderRadius: 99, background: '#151517', overflow: 'hidden' }}>
                     <span style={{ display: 'block', height: '100%', width: `${ok ? Math.max(4, Math.round((b.score / dMax) * 100)) : 0}%`, borderRadius: 99, background: best ? GRAD : 'rgba(167,139,250,0.5)', transition: 'width .5s cubic-bezier(.2,.8,.2,1)' }} />
                   </span>
                   <span data-no-tr style={{ textAlign: 'right', fontSize: 12, color: '#8B8B94', fontVariantNumeric: 'tabular-nums' }}>{ok ? <b style={{ color: '#EDEDEF' }}>{x(b.score)}</b> : '—'} · {b.n}</span>
-                </div>
+                </button>
               )
             })}
           </div>
-          <div style={{ marginTop: 12, fontSize: 11.5, color: '#7C7C86' }}>×normale médiane · nombre de Reels. Une tranche avec moins de 2 Reels n’est pas notée.</div>
+          <div style={{ marginTop: 12, fontSize: 11.5, color: '#7C7C86' }}>×normale médiane · nombre de Reels. Une tranche avec moins de 2 Reels n’est pas notée.{onDuration ? ' Clique sur une durée pour voir ses Reels.' : ''}</div>
         </section>
 
         {/* Hashtags */}
         <section style={CARD}>
-          <Head kicker={`Hashtags · ${period}`} title="Les hashtags qui reviennent" sub="Ceux qu’utilisent les comptes suivis, avec la ×normale moyenne des Reels qui les portent." />
+          <Head kicker={`Hashtags · ${period}`} title="Les hashtags qui reviennent" sub={`Ceux qu’utilisent les comptes suivis, avec la ×normale moyenne des Reels qui les portent.${onTag ? ' Clique sur un hashtag pour voir ses Reels.' : ''}`} />
           {tags.length === 0 ? <div style={{ fontSize: 13, color: '#7C7C86' }}>Aucun hashtag dans les légendes de ces Reels.</div> : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
               {tags.map(t => {
                 const w = t.n / tMax
                 return (
-                  <span key={t.tag} data-no-tr title={`${t.n} Reel(s) · ${x(t.score)} la normale en moyenne · ${compact(t.views)} vues cumulées`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 30, padding: '0 11px', borderRadius: 99, fontSize: 12 + Math.round(w * 2), fontWeight: 650, color: '#EDEDEF', background: `rgba(167,139,250,${0.07 + 0.2 * w})`, border: `1px solid rgba(167,139,250,${0.18 + 0.35 * w})` }}>
+                  <button key={t.tag} type="button" data-no-tr disabled={!onTag} onClick={() => onTag?.(t.tag)} title={`${t.n} Reel(s) · ${x(t.score)} la normale en moyenne · ${compact(t.views)} vues cumulées`}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 30, padding: '0 11px', borderRadius: 99, fontSize: 12 + Math.round(w * 2), fontWeight: 650, color: '#EDEDEF', background: `rgba(167,139,250,${0.07 + 0.2 * w})`, border: `1px solid rgba(167,139,250,${0.18 + 0.35 * w})`, cursor: onTag ? 'pointer' : 'default' }}>
                     {t.tag}
                     <span style={{ fontSize: 11, fontWeight: 800, color: t.score >= 3 ? '#F9A8D4' : '#A1A1AA' }}>{x(t.score)}</span>
                     <span style={{ fontSize: 10.5, color: '#7C7C86' }}>{t.n}</span>
-                  </span>
+                  </button>
                 )
               })}
             </div>

@@ -58,13 +58,17 @@ export function slotGrid(reels: InsightReel[], minN = 3): SlotGrid {
   return { cells, max: Math.max(0, ...cells.flat().filter(c => c.n >= 2).map(c => c.score)), total, best }
 }
 
-export interface DurBucket { label: string; min: number; max: number; n: number; score: number; views: number }
-const DUR: [string, number, number][] = [['moins de 8 s', 0, 8], ['8 à 12 s', 8, 12], ['12 à 20 s', 12, 20], ['20 à 30 s', 20, 30], ['30 à 60 s', 30, 60], ['plus de 60 s', 60, Infinity]]
+/** Tranches de durée : les mêmes pour Tendances et pour le filtre « Durée » d'Explorer. */
+export const DURATIONS: { id: string; label: string; min: number; max: number }[] = [
+  { id: 'lt8', label: 'moins de 8 s', min: 0, max: 8 }, { id: '8-12', label: '8 à 12 s', min: 8, max: 12 }, { id: '12-20', label: '12 à 20 s', min: 12, max: 20 },
+  { id: '20-30', label: '20 à 30 s', min: 20, max: 30 }, { id: '30-60', label: '30 à 60 s', min: 30, max: 60 }, { id: 'gt60', label: 'plus de 60 s', min: 60, max: Infinity },
+]
+export interface DurBucket { id: string; label: string; min: number; max: number; n: number; score: number; views: number }
 /** Reels rangés par durée. `best` = tranche à la meilleure ×normale médiane avec au moins `minN` Reels. Pure. */
 export function durationBuckets(reels: InsightReel[], minN = 3): { buckets: DurBucket[]; best: DurBucket | null; total: number } {
-  const buckets = DUR.map(([label, min, max]) => {
+  const buckets = DURATIONS.map(({ id, label, min, max }) => {
     const l = reels.filter(r => (r.kind ?? 'reel') === 'reel' && typeof r.duration === 'number' && r.duration > 0 && r.duration >= min && r.duration < max)
-    return { label, min, max, n: l.length, score: Math.round(median(l.map(r => r.score)) * 10) / 10, views: Math.round(median(l.map(r => r.views))) }
+    return { id, label, min, max, n: l.length, score: Math.round(median(l.map(r => r.score)) * 10) / 10, views: Math.round(median(l.map(r => r.views))) }
   })
   const ok = buckets.filter(b => b.n >= minN)
   return { buckets, best: ok.length ? ok.reduce((a, b) => b.score > a.score ? b : a) : null, total: buckets.reduce((n, b) => n + b.n, 0) }
@@ -89,4 +93,68 @@ export function hitRate(reels: InsightReel[]): { n: number; hits: number; rate: 
   const l = reels.filter(r => (r.kind ?? 'reel') === 'reel')
   const hits = l.filter(r => r.score >= 3).length
   return { n: l.length, hits, rate: l.length ? hits / l.length : 0, score: Math.round(median(l.map(r => r.score)) * 10) / 10 }
+}
+
+// ── Explorer : recherche et filtres fins ─────────────────────────────────────
+const plain = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+export interface Refine { q?: string; minScore?: number; dur?: string }
+/** Recherche + niveau + durée sur une liste déjà filtrée. Recherche : chaque mot doit se retrouver — « @nom » dans le
+ *  compte, « #tag » = ce hashtag exact dans la légende, sinon dans le compte ou la légende (accents ignorés). Pure. */
+export function refineReels<T extends InsightReel>(list: T[], o: Refine): T[] {
+  const words = plain(o.q ?? '').split(/\s+/).filter(Boolean)
+  const d = o.dur ? DURATIONS.find(x => x.id === o.dur) : undefined
+  const min = o.minScore ?? 0
+  if (!words.length && !d && !(min > 0)) return list
+  return list.filter(r => {
+    if (min > 0 && !(r.score >= min)) return false
+    if (d && !(typeof r.duration === 'number' && r.duration > 0 && r.duration >= d.min && r.duration < d.max)) return false
+    if (!words.length) return true
+    const user = plain(r.username), cap = plain(r.caption ?? '')
+    return words.every(w => w.startsWith('@') ? user.includes(w.slice(1))
+      : w.startsWith('#') ? w.length > 1 && new RegExp(`${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\d_])`, 'u').test(cap)
+      : user.includes(w) || cap.includes(w))
+  })
+}
+
+// ── Comptes : le classement ──────────────────────────────────────────────────
+export interface AccountRow {
+  username: string; n: number; views: number; median: number; best: number; hits: number
+  days: number[]          // vues par jour sur la fenêtre (le dernier = aujourd'hui)
+  last: number | null     // dernier post connu (ms), Reel ou photo, même hors fenêtre
+}
+/** Une ligne par compte : Reels publiés sur `days` jours, vues cumulées et médianes, record ×normale, Reels à ×3
+ *  ou plus, courbe par jour, dernier post. Les Reels en double (même code) ne comptent qu'une fois. Pure. */
+export function accountBoard(reels: (InsightReel & { code?: string })[], now = Date.now(), days = 7): AccountRow[] {
+  const m = new Map<string, { v: number[]; best: number; hits: number; days: number[]; last: number | null }>()
+  const seen = new Set<string>()
+  for (const r of reels) {
+    if (r.code) { if (seen.has(r.code)) continue; seen.add(r.code) }
+    const t = r.taken_at ? Date.parse(r.taken_at) : NaN
+    const a = m.get(r.username) ?? { v: [], best: 0, hits: 0, days: Array(days).fill(0) as number[], last: null }
+    if (Number.isFinite(t) && (a.last == null || t > a.last)) a.last = t
+    if ((r.kind ?? 'reel') === 'reel' && Number.isFinite(t) && now - t <= days * 86400000 && now - t >= 0) {
+      a.v.push(r.views); a.best = Math.max(a.best, r.score); if (r.score >= 3) a.hits++
+      a.days[Math.min(days - 1, Math.max(0, days - 1 - Math.floor((now - t) / 86400000)))] += r.views
+    }
+    m.set(r.username, a)
+  }
+  return [...m.entries()].map(([username, a]) => ({ username, n: a.v.length, views: a.v.reduce((s, x) => s + x, 0), median: Math.round(median(a.v)), best: a.best, hits: a.hits, days: a.days, last: a.last }))
+}
+
+// ── Marchés comparés ─────────────────────────────────────────────────────────
+export interface MarketRow { region: string; accounts: number; n: number; views: number; score: number; rate: number; slot: SlotGrid['best']; dur: string | null }
+/** Un marché par ligne (dans l'ordre de `regions`) : comptes, Reels, vues médianes, ×normale médiane, part des Reels
+ *  qui explosent, meilleur créneau et meilleure durée. Un marché sans Reel reste dans la liste, à zéro. Pure. */
+export function marketCompare<T extends InsightReel>(reels: T[], regionOf: (r: T) => string, regions: string[]): MarketRow[] {
+  return regions.map(region => {
+    const l = reels.filter(r => (r.kind ?? 'reel') === 'reel' && regionOf(r) === region)
+    const h = hitRate(l)
+    return { region, accounts: new Set(l.map(r => r.username)).size, n: l.length, views: Math.round(median(l.map(r => r.views))), score: h.score, rate: h.rate, slot: slotGrid(l).best, dur: durationBuckets(l).best?.label ?? null }
+  })
+}
+
+/** Nombre de contenus publiés après `since` (« depuis ta dernière visite »). Pure. */
+export function newSince(reels: { taken_at: string | null }[], since: number | null): number {
+  if (!since) return 0
+  return reels.filter(r => r.taken_at && Date.parse(r.taken_at) > since).length
 }

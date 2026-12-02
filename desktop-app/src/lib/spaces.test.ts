@@ -13,9 +13,9 @@ describe('espaces de ScaleFlow', () => {
     for (const from of ALL) for (const p of ['bank', 'studio', 'links', 'blowContent', 'blowGenjutsu', 'explore', 'fbReels'] as const) expect(spaceFor(p, from, ALL)).toBe('scaleflow')
     expect(pageFits('bank', 'geelark')).toBe(false); expect(pageFits('bank', 'scaleflow')).toBe(true)
   })
-  it('la Veille a son espace : chaque rubrique est une page, ouverte de partout', () => {
-    for (const from of ALL) for (const p of ['viral', 'viralReels', 'viralFeed', 'viralTrends', 'viralFavs', 'viralMine'] as const) expect(spaceFor(p, from, ALL)).toBe('veille')
-    expect(viralTabOf('viralFeed')).toBe('feed'); expect(viralTabOf('viral')).toBe('dash'); expect(viralTabOf('bank')).toBeNull()
+  it('la Veille a son espace : 4 rubriques, une page chacune, ouvertes de partout', () => {
+    for (const from of ALL) for (const p of ['viral', 'viralReels', 'viralTrends', 'viralMine'] as const) expect(spaceFor(p, from, ALL)).toBe('veille')
+    expect(viralTabOf('viralReels')).toBe('explore'); expect(viralTabOf('viralMine')).toBe('accounts'); expect(viralTabOf('viral')).toBe('dash'); expect(viralTabOf('bank')).toBeNull()
     expect(pageFits('viralReels', 'veille')).toBe(true); expect(pageFits('viralReels', 'scaleflow')).toBe(false)
   })
   it('une page d’un service ouverte depuis l’accueil bascule dans ce service', () => {
