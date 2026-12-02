@@ -26,7 +26,7 @@ export interface RoutineDef {
   // domain / domains = domaines des liens automatiques (par défaut / par marché) au moment de la création ; markets /
   // acctMarkets = marché de chaque iPhone / compte à ce moment-là — secours quand le programme serveur est trop ancien
   // pour les relire (VERSION < 11)
-  story?: { links: Record<string, string>; defaultLink: string; texts: RoutineText; domain?: string; domains?: Partial<Record<Market, string>>; markets?: Record<string, Market>; acctMarkets?: Record<string, Market> }
+  story?: { links: Record<string, string>; defaultLink: string; texts: RoutineText; domain?: string; domains?: Partial<Record<Market, string>>; phoneDomains?: Record<string, string>; markets?: Record<string, Market>; acctMarkets?: Record<string, Market> }
   opts: ServerOpts
 }
 export interface RoutineState { enabled?: boolean; next?: string | null; last?: string | null; lastError?: string | null; fired?: number }
@@ -120,7 +120,7 @@ export interface RoutineEnv {
   /** vidéos d'origine déjà publiées par compte (`dev::compte` → titres de base) et liens CTA de l'équipe */
   // linkDomain / linkDomains = domaines des liens CTA automatiques, par défaut / par marché (irtLinks.ts) ; raw = réglages
   // d'équipe bruts (marché des iPhones et des comptes) — ces deux derniers : programme serveur VERSION 11+
-  team: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string; linkDomains?: Partial<Record<Market, string>>; raw?: unknown }>
+  team: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string; linkDomains?: Partial<Record<Market, string>>; linkPhones?: Record<string, string>; raw?: unknown }>
   /** tous les iPhones de l'espace à cet instant (scan quotidien) — absent sur un programme serveur trop ancien */
   devices?: () => Promise<{ dev: string; name: string }[]>
   /** médias déjà pris par une session en attente / en cours (jamais donnés deux fois) */
@@ -219,9 +219,10 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
     const out = phones.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map((c): ServerJob | null => {
       // lien écrit à la main pour le compte, sinon lien AUTOMATIQUE `domaine/nomducompte` (domaine actuel de l'espace ;
       // un nouveau compte a donc son lien sans rien saisir), sinon liens gardés à la création de la routine
-      // lien automatique : domaine du MARCHÉ du compte (le sien, sinon celui de son iPhone), sinon le domaine par défaut
+      // lien automatique : domaine assigné à l'iPHONE, sinon celui du MARCHÉ du compte (le sien, sinon celui de son iPhone),
+      // sinon le domaine par défaut
       const market = liveTeam ? accountMarket(liveTeam, p.dev, c, p.name) : st.acctMarkets?.[`${p.dev}::${c}`] ?? st.markets?.[p.dev] ?? null
-      const link = team.links[`${p.dev}::${c}`] || autoLink(domainFor({ domain: team.linkDomain ?? st.domain ?? '', domains: team.linkDomains ?? st.domains }, market), c) || st.links[`${p.dev}::${c}`] || st.defaultLink
+      const link = team.links[`${p.dev}::${c}`] || autoLink(domainFor({ domain: team.linkDomain ?? st.domain ?? '', domains: team.linkDomains ?? st.domains, phones: team.linkPhones ?? st.phoneDomains }, market, p.dev), c) || st.links[`${p.dev}::${c}`] || st.defaultLink
       if (!link) return null   // compte sans lien CTA : sauté
       const v = pool.pop()!
       return { container: c, vids: [toVid(v, isVideo(v) ? 'mp4' : 'jpg')], caption: st.texts.mode === 'ai' ? (texts.pop() ?? '') : (list.length ? list[Math.floor(rnd() * list.length)] : ''), link }

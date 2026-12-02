@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-02j',
+    date: '2026-12-02',
+    title: { fr: 'Liens CTA : un domaine assigné à des iPhones', en: 'CTA links: a domain assigned to iPhones' },
+    items: {
+      fr: [
+        'Story CTA : coche des iPhones, écris un domaine dans « iPhones cochés » : il leur est assigné et gardé pour toute l’équipe.',
+        'Ordre pour chaque compte : lien écrit à la main, sinon domaine de son iPhone, sinon domaine de son marché, sinon « Autres marchés ».',
+        'Champ vidé = ces iPhones reprennent le domaine de leur marché. Les routines Story sur serveur suivent la même règle.',
+      ],
+      en: [
+        'Story CTA: check iPhones, type a domain in “Checked iPhones”: it is assigned to them and kept for the whole team.',
+        'Order for each account: link typed by hand, otherwise its iPhone’s domain, otherwise its market’s domain, otherwise “Other markets”.',
+        'Emptied field = these iPhones go back to their market’s domain. Server Story routines follow the same rule.',
+      ],
+    },
+  },
+  {
     id: '2026-12-02i',
     date: '2026-12-02',
     title: { fr: 'Liens CTA : un domaine par marché, enregistré une fois', en: 'CTA links: one domain per market, saved once' },

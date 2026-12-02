@@ -268,8 +268,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // domaines des liens CTA : un par marché + un par défaut, enregistrés une fois pour l'équipe ; chaque compte prend
   // celui de SON marché (le sien, sinon celui de son iPhone)
   const anyDomain = hasDomain(cta)
-  const domainOf = (dev: string, c: string) => { const x = devices.find(d => d.public_id === dev); return domainFor(cta, accountMarket(team, dev, c, x ? deviceLabel(x) : null)) }
-  const saveDomains = (next: Pick<CtaDomain, 'domain' | 'domains'>) => {
+  const domainOf = (dev: string, c: string) => { const x = devices.find(d => d.public_id === dev); return domainFor(cta, accountMarket(team, dev, c, x ? deviceLabel(x) : null), dev) }
+  const saveDomains = (next: Pick<CtaDomain, 'domain' | 'domains' | 'phones'>) => {
     setCta(c => ({ ...c, ...next, at: Date.now() }))
     void saveCta(teamScope, next, myName).then(r => { setCta(r.cta); toast(r.shared ? (hasDomain(r.cta) ? 'Domaines des liens enregistrés pour toute l’équipe' : 'Liens automatiques coupés') : 'Enregistré sur ce navigateur seulement (synchro équipe indisponible).', r.shared ? 'ok' : 'bad') })
   }
@@ -1025,7 +1025,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         kind, phones: routinePhones(sel, selConts), folder: src.folder, perAcct,
         opts: { airplaneOn, gapMin, gapScroll, parallel, storyUnique, trash: kind === 'story' ? false : reelOnce, trial: kind === 'reel' && reelTrial },
         ...(kind === 'story'
-          ? { story: { links, defaultLink: storyLink.trim(), domain: cta.domain, domains: cta.domains, markets: Object.fromEntries([...sel].map(dev => { const x = devices.find(d => d.public_id === dev); return [dev, phoneMarket(team, dev, x ? deviceLabel(x) : null).market] as const }).filter((e): e is readonly [string, Market] => !!e[1])), acctMarkets: Object.fromEntries(Object.entries(team.acctMarkets).filter(([k]) => sel.has(k.split('::')[0]))), texts: ctaMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: ctaPrompt(capMarket) } : { mode: 'list' as const, list: captions } } }
+          ? { story: { links, defaultLink: storyLink.trim(), domain: cta.domain, domains: cta.domains, phoneDomains: Object.fromEntries(Object.entries(cta.phones ?? {}).filter(([k]) => sel.has(k))), markets: Object.fromEntries([...sel].map(dev => { const x = devices.find(d => d.public_id === dev); return [dev, phoneMarket(team, dev, x ? deviceLabel(x) : null).market] as const }).filter((e): e is readonly [string, Market] => !!e[1])), acctMarkets: Object.fromEntries(Object.entries(team.acctMarkets).filter(([k]) => sel.has(k.split('::')[0]))), texts: ctaMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: ctaPrompt(capMarket) } : { mode: 'list' as const, list: captions } } }
           : { captions: capMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: marketPrompt(capMarket), location: capLocation } : { mode: 'list' as const, list: captions } }),
       }, m => setLogs(l => [...l, m]))
       return
@@ -2588,10 +2588,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           {/* Liens automatiques : un domaine réglé une fois → chaque compte a domaine/nomducompte, nouveaux comptes compris */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 6px' }}>
             <span style={{ ...lbl, margin: 0 }}>Domaines des liens CTA, par marché</span>
-            <Hint t="Écris une fois le domaine de chaque marché : il est enregistré pour toute l’équipe. Chaque compte reçoit tout seul son lien, domaine de son marché/nomducompte (son nom Instagram en minuscules, sans point, tiret bas ni autre signe). Les nouveaux comptes aussi, sans rien saisir. « Autres marchés » sert aux comptes dont le marché n’a pas de domaine. Un lien écrit à la main pour un compte reste prioritaire." />
-            <span style={{ fontSize: 12, color: anyDomain ? GOLD : DIM }}>{anyDomain ? '→ domaine du marché/nomducompte pour chaque compte' : 'vide : pas de lien automatique'}</span>
+            <Hint t="Écris une fois le domaine de chaque marché : il est enregistré pour toute l’équipe. Chaque compte reçoit tout seul son lien, domaine/nomducompte (son nom Instagram en minuscules, sans point, tiret bas ni autre signe). Les nouveaux comptes aussi, sans rien saisir. Pour un domaine propre à certains iPhones : coche-les, puis écris-le dans « iPhones cochés » ; il leur reste assigné et passe avant celui du marché. « Autres marchés » sert aux comptes dont le marché n’a pas de domaine. Un lien écrit à la main pour un compte reste prioritaire." />
+            <span style={{ fontSize: 12, color: anyDomain ? GOLD : DIM }}>{anyDomain ? '→ domaine de l’iPhone ou du marché/nomducompte pour chaque compte' : 'vide : pas de lien automatique'}</span>
           </div>
-          <IrtCtaDomains cta={cta} onSave={saveDomains} inputStyle={inp} />
+          <IrtCtaDomains cta={cta} checked={[...sel]} onSave={saveDomains} inputStyle={inp} />
           <div style={{ ...lbl, margin: '0 0 6px' }}>{anyDomain ? 'Lien CTA par défaut (containers sans nom de compte)' : 'Lien CTA par défaut'}</div>
           <input value={storyLink} onChange={e => setStoryLink(e.target.value.replace(/^\s*https?:\/\//i, ''))} placeholder="mon-lien.com" data-no-tr style={{ ...inp, width: '100%', height: 32, marginBottom: 12 }} />
           {totalJobs > 0 && (() => {

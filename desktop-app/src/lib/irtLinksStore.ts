@@ -21,8 +21,8 @@ export async function pullCta(s: Scope): Promise<CtaDomain | null> {
 }
 /** Enregistre les domaines (par défaut + par marché) pour tout l'espace. `shared` = false si l'envoi a échoué (gardé
  *  sur ce navigateur). */
-export async function saveCta(s: Scope, next: Pick<CtaDomain, 'domain' | 'domains'>, by: string | null): Promise<{ cta: CtaDomain; shared: boolean }> {
-  const cta: CtaDomain = { ...parseCta({ domain: next.domain, domains: next.domains }), at: Date.now(), by }
+export async function saveCta(s: Scope, next: Pick<CtaDomain, 'domain' | 'domains' | 'phones'>, by: string | null): Promise<{ cta: CtaDomain; shared: boolean }> {
+  const cta: CtaDomain = { ...parseCta({ domain: next.domain, domains: next.domains, phones: next.phones }), at: Date.now(), by }
   try { localStorage.setItem(cacheKey(s), JSON.stringify(cta)) } catch { /* plein */ }
   const { error } = await supabase.from('iremotech_device_meta').upsert({ ...rowOf(s), device_id: ROW, accounts: cta, updated_at: new Date().toISOString() }, { onConflict: 'scope_id,device_id' })
   return { cta, shared: !error }

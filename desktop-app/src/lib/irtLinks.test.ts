@@ -1,7 +1,7 @@
 // Liens CTA automatiques : domaine réglé une fois + nom du compte Instagram sans signe.
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
-import { cleanDomain, linkSlug, autoLink, resolveLink, parseCta, domainFor, hasDomain } from './irtLinks'
+import { cleanDomain, linkSlug, autoLink, resolveLink, parseCta, domainFor, hasDomain, commonPhoneDomain, withPhoneDomain } from './irtLinks'
 
 describe('liens CTA automatiques', () => {
   it('nom du compte : minuscules, lettres et chiffres seulement', () => {
@@ -35,9 +35,9 @@ describe('liens CTA automatiques', () => {
     expect(resolveLink('', '', '@kenza.fr')).toBe('')
   })
   it('réglage partagé lu proprement', () => {
-    expect(parseCta({ domain: 'https://MyMain.page/', at: 5, by: 'Quentin' })).toEqual({ domain: 'mymain.page', domains: {}, at: 5, by: 'Quentin' })
-    expect(parseCta(null)).toEqual({ domain: '', domains: {}, at: 0, by: null })
-    expect(parseCta({ domain: 42 })).toEqual({ domain: '', domains: {}, at: 0, by: null })
+    expect(parseCta({ domain: 'https://MyMain.page/', at: 5, by: 'Quentin' })).toEqual({ domain: 'mymain.page', domains: {}, phones: {}, at: 5, by: 'Quentin' })
+    expect(parseCta(null)).toEqual({ domain: '', domains: {}, phones: {}, at: 0, by: null })
+    expect(parseCta({ domain: 42 })).toEqual({ domain: '', domains: {}, phones: {}, at: 0, by: null })
   })
 })
 
@@ -56,9 +56,34 @@ describe('liens CTA : un domaine par marché', () => {
     expect(autoLink(domainFor(cta, 'fr'), '@lea')).toBe('defaut.com/lea')
   })
   it('réglage lu : domaines par marché nettoyés, valeurs invalides jetées, ancien réglage (un seul domaine) gardé', () => {
-    expect(parseCta({ domain: 'https://A.com/', domains: { fr: 'fr.page', us: 'pas un domaine', xx: 'autre.com' }, at: 5 })).toEqual({ domain: 'a.com', domains: { fr: 'fr.page' }, at: 5, by: null })
-    expect(parseCta({ domain: 'seul.com', at: 1 })).toEqual({ domain: 'seul.com', domains: {}, at: 1, by: null })
+    expect(parseCta({ domain: 'https://A.com/', domains: { fr: 'fr.page', us: 'pas un domaine', xx: 'autre.com' }, phones: { d1: 'Tel.page/', d2: 'non' }, at: 5 })).toEqual({ domain: 'a.com', domains: { fr: 'fr.page' }, phones: { d1: 'tel.page' }, at: 5, by: null })
+    expect(parseCta({ domain: 'seul.com', at: 1 })).toEqual({ domain: 'seul.com', domains: {}, phones: {}, at: 1, by: null })
     expect(hasDomain(parseCta({ domains: { de: 'de.page' } }))).toBe(true)
     expect(hasDomain(parseCta({}))).toBe(false)
+  })
+})
+
+describe('liens CTA : un domaine assigné à des iPhones', () => {
+  const cta = { domain: 'defaut.com', domains: { us: 'us-links.com' }, phones: { d1: 'modele-a.com' } }
+  it('le domaine de l’iPhone passe avant celui du marché, puis le défaut', () => {
+    expect(domainFor(cta, 'us', 'd1')).toBe('modele-a.com')
+    expect(domainFor(cta, 'us', 'd2')).toBe('us-links.com')
+    expect(domainFor(cta, 'fr', 'd2')).toBe('defaut.com')
+    expect(autoLink(domainFor(cta, 'us', 'd1'), '@amy.x')).toBe('modele-a.com/amyx')
+  })
+  it('assigner à des iPhones cochés, puis retirer (ils reprennent le marché)', () => {
+    const p = withPhoneDomain(cta.phones, ['d2', 'd3'], 'https://Modele-B.com/')
+    expect(p).toEqual({ d1: 'modele-a.com', d2: 'modele-b.com', d3: 'modele-b.com' })
+    expect(withPhoneDomain(p, ['d1', 'd2'], '')).toEqual({ d3: 'modele-b.com' })
+    expect(withPhoneDomain(undefined, ['d9'], 'pas un domaine')).toEqual({})
+  })
+  it('domaine commun des iPhones cochés : le même, aucun, ou plusieurs', () => {
+    const p = { ...cta, phones: { d1: 'a.com', d2: 'a.com', d3: 'b.com' } }
+    expect(commonPhoneDomain(p, ['d1', 'd2'])).toBe('a.com')
+    expect(commonPhoneDomain(p, ['d8', 'd9'])).toBe('')
+    expect(commonPhoneDomain(p, ['d1', 'd3'])).toBeNull()
+    expect(commonPhoneDomain(p, ['d1', 'd9'])).toBeNull()             // un avec, un sans : pas le même
+    expect(commonPhoneDomain(p, [])).toBe('')
+    expect(hasDomain({ domain: '', phones: { d1: 'a.com' } })).toBe(true)
   })
 })

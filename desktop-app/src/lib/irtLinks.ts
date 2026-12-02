@@ -5,6 +5,7 @@
 // `accounts`, aucun SQL) : dans les réglages d'équipe, un ScaleFlow resté sur une ancienne version l'effacerait.
 // Depuis le 02/12/2026 : un domaine PAR MARCHÉ (France, USA, Allemagne), enregistré une fois (« c'est chiant de remettre à
 // chaque fois les noms de domaine ») — chaque compte prend le domaine de son marché, sinon le domaine par défaut.
+// Et un domaine PAR iPHONE (« ou par tel, je le mets, ça l'assigne direct aux tels ») : il passe avant celui du marché.
 import type { Market } from './captionMarkets'
 
 /** Domaine saisi → forme propre : sans « https:// » ni « / » final, hôte en minuscules (« https://Mon-Lien.com/ » →
@@ -32,15 +33,27 @@ export function resolveLink(manual: string | null | undefined, domain: string | 
 }
 
 // ── Réglage partagé du domaine (lecture / écriture : irtLinksStore.ts) ───────────────────────────────────────────
-export interface CtaDomain { domain: string; domains?: Partial<Record<Market, string>>; at: number; by?: string | null }
+export interface CtaDomain { domain: string; domains?: Partial<Record<Market, string>>; phones?: Record<string, string>; at: number; by?: string | null }
 const CTA_MARKETS: Market[] = ['fr', 'us', 'de']
-/** Domaine des liens d'un marché : le sien, sinon le domaine par défaut. Pure. */
-export function domainFor(cta: Pick<CtaDomain, 'domain' | 'domains'> | null | undefined, market: Market | null | undefined): string {
-  return (market && cleanDomain(cta?.domains?.[market])) || cleanDomain(cta?.domain) || ''
+type CtaSet = Pick<CtaDomain, 'domain' | 'domains' | 'phones'>
+/** Domaine des liens d'un compte : celui assigné à son iPHONE, sinon celui de son MARCHÉ, sinon le domaine par défaut. Pure. */
+export function domainFor(cta: CtaSet | null | undefined, market: Market | null | undefined, dev?: string | null): string {
+  return (dev && cleanDomain(cta?.phones?.[dev])) || (market && cleanDomain(cta?.domains?.[market])) || cleanDomain(cta?.domain) || ''
 }
-/** Au moins un domaine est réglé (par défaut ou pour un marché). Pure. */
-export function hasDomain(cta: Pick<CtaDomain, 'domain' | 'domains'> | null | undefined): boolean {
-  return !!cleanDomain(cta?.domain) || CTA_MARKETS.some(m => !!cleanDomain(cta?.domains?.[m]))
+/** Au moins un domaine est réglé (par défaut, pour un marché ou pour un iPhone). Pure. */
+export function hasDomain(cta: CtaSet | null | undefined): boolean {
+  return !!cleanDomain(cta?.domain) || CTA_MARKETS.some(m => !!cleanDomain(cta?.domains?.[m])) || Object.values(cta?.phones ?? {}).some(v => !!cleanDomain(v))
+}
+/** Domaine assigné à TOUS ces iPhones : le même pour tous → lui ; aucun → '' ; plusieurs différents → null. Pure. */
+export function commonPhoneDomain(cta: CtaSet | null | undefined, devs: string[]): string | null {
+  const set = new Set(devs.map(d => cleanDomain(cta?.phones?.[d])))
+  return set.size === 0 ? '' : set.size === 1 ? [...set][0] : null
+}
+/** Assigne un domaine à des iPhones (domaine vide = on retire leur domaine propre, ils reprennent celui de leur marché). Pure. */
+export function withPhoneDomain(phones: Record<string, string> | undefined, devs: string[], domain: string): Record<string, string> {
+  const out = { ...(phones ?? {}) }, d = cleanDomain(domain)
+  for (const dev of devs) { if (d) out[dev] = d; else delete out[dev] }
+  return out
 }
 /** Lecture brute → réglage propre. Pure. */
 export function parseCta(raw: unknown): CtaDomain {
@@ -48,5 +61,8 @@ export function parseCta(raw: unknown): CtaDomain {
   const d = o.domains && typeof o.domains === 'object' && !Array.isArray(o.domains) ? o.domains as Record<string, unknown> : {}
   const domains: Partial<Record<Market, string>> = {}
   for (const m of CTA_MARKETS) { const v = cleanDomain(typeof d[m] === 'string' ? d[m] as string : ''); if (v) domains[m] = v }
-  return { domain: cleanDomain(typeof o.domain === 'string' ? o.domain : ''), domains, at: Number(o.at) || 0, by: typeof o.by === 'string' ? o.by.slice(0, 60) : null }
+  const ph = o.phones && typeof o.phones === 'object' && !Array.isArray(o.phones) ? o.phones as Record<string, unknown> : {}
+  const phones: Record<string, string> = {}
+  for (const [k, v] of Object.entries(ph).slice(0, 600)) { const d = cleanDomain(typeof v === 'string' ? v : ''); if (d && k.length <= 80) phones[k] = d }
+  return { domain: cleanDomain(typeof o.domain === 'string' ? o.domain : ''), domains, phones, at: Number(o.at) || 0, by: typeof o.by === 'string' ? o.by.slice(0, 60) : null }
 }

@@ -4949,6 +4949,11 @@ export const EN: Dict = {
     "Domaines des liens CTA, par marché": "CTA link domains, per market",
     "Écris une fois le domaine de chaque marché : il est enregistré pour toute l’équipe. Chaque compte reçoit tout seul son lien, domaine de son marché/nomducompte (son nom Instagram en minuscules, sans point, tiret bas ni autre signe). Les nouveaux comptes aussi, sans rien saisir. « Autres marchés » sert aux comptes dont le marché n’a pas de domaine. Un lien écrit à la main pour un compte reste prioritaire.": "Type each market’s domain once: it is saved for the whole team. Every account gets its link on its own, its market’s domain/accountname (its Instagram name in lowercase, without dots, underscores or other signs). New accounts too, with nothing to type. “Other markets” is used for accounts whose market has no domain. A link typed by hand for an account still wins.",
     "→ domaine du marché/nomducompte pour chaque compte": "→ market domain/accountname for every account",
+    "pas le même pour tous": "not the same for all",
+    "selon leur marché": "by their market",
+    "Écris un domaine : il est assigné à tous les iPhones cochés et gardé pour l’équipe. Il passe avant le domaine de leur marché. Vide = ils reprennent le domaine de leur marché.": "Type a domain: it is assigned to every checked iPhone and kept for the team. It comes before their market’s domain. Empty = they go back to their market’s domain.",
+    "Écris une fois le domaine de chaque marché : il est enregistré pour toute l’équipe. Chaque compte reçoit tout seul son lien, domaine/nomducompte (son nom Instagram en minuscules, sans point, tiret bas ni autre signe). Les nouveaux comptes aussi, sans rien saisir. Pour un domaine propre à certains iPhones : coche-les, puis écris-le dans « iPhones cochés » ; il leur reste assigné et passe avant celui du marché. « Autres marchés » sert aux comptes dont le marché n’a pas de domaine. Un lien écrit à la main pour un compte reste prioritaire.": "Type each market’s domain once: it is saved for the whole team. Every account gets its link on its own, domain/accountname (its Instagram name in lowercase, without dots, underscores or other signs). New accounts too, with nothing to type. For a domain specific to some iPhones: check them, then type it in “Checked iPhones”; it stays assigned to them and comes before the market’s. “Other markets” is used for accounts whose market has no domain. A link typed by hand for an account still comes first.",
+    "→ domaine de l’iPhone ou du marché/nomducompte pour chaque compte": "→ iPhone’s or market’s domain/accountname for each account",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6531,5 +6536,6 @@ export const EN: Dict = {
     ["⏰ lecture des statuts jusqu’à {0} (heure de Paris) : {1} lectures par heure, les comptes restants passeront au prochain scan", "⏰ reading statuses until {0} (Paris time): {1} reads per hour, remaining accounts will go to the next scan"],
     ["🏁 statuts lus : {0}/{1}{2}{3}", "🏁 statuses read: {0}/{1}{2}{3}"],
     ["· arrêt à {0} (heure de Paris), {1} iPhone(s) pas finis : ils passeront au prochain scan (l’ordre des iPhones tourne chaque jour)", "· stopped at {0} (Paris time), {1} iPhone(s) not finished: they will go to the next scan (the iPhone order rotates every day)"],
+    ["iPhones cochés ({0})", "Checked iPhones ({0})"],
   ],
 }

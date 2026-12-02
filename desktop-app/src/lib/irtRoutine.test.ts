@@ -192,4 +192,10 @@ describe('routine Story : le lien automatique prend le domaine du marché du com
     const plan = await buildRoutinePlan(base, mkEnv({ posted: {}, links: { 'd1::@amy': 'a-la-main.com/x' }, linkDomain: 'defaut.com', linkDomains: { us: 'us-links.com' }, raw: { markets: { d1: 'us' } } }))
     expect(linkOf(plan, '@amy')).toBe('a-la-main.com/x')
   })
+  it('un domaine assigné à l’iPhone passe avant celui du marché', async () => {
+    const plan = await buildRoutinePlan(base, mkEnv({ posted: {}, links: {}, linkDomain: 'defaut.com', linkDomains: { us: 'us-links.com' }, linkPhones: { d1: 'modele-a.com' }, raw: { markets: { d1: 'us' } } }))
+    expect(linkOf(plan, '@amy')).toBe('modele-a.com/amy')
+    const old = await buildRoutinePlan({ ...base, story: { ...base.story!, phoneDomains: { d2: 'modele-b.com' } } }, mkEnv({ posted: {}, links: {}, linkDomain: 'defaut.com' }))
+    expect(linkOf(old, '@lea')).toBe('modele-b.com/lea')         // programme serveur ancien : gardé dans la recette
+  })
 })
