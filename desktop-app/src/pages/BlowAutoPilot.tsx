@@ -58,6 +58,9 @@ import { themeFor } from '@/lib/theme'
 import { confirmDialog, toast } from '@/lib/ui'
 import IrtKeyForm from '@/components/IrtKeyForm'
 import { UnderlineTabs } from '@/components/Kit'
+import { createStatusGate, accountLimited, fmtWait, STATUS_AGENCY_PER_HOUR } from '@/lib/irtStatusGate'
+// lectures de statut lancées depuis ce PC : au plus 48 par heure (iRemoTech : 50 comptes par heure pour l'agence)
+const pcStatusGate = createStatusGate()
 
 const BLOW_THEME = themeFor('blowsome')
 
@@ -2065,18 +2068,34 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     toast(`Lecture du statut de ${todo.length} compte(s) : environ 2 min par compte, ne touche pas aux iPhones concernés`, 'ok')
     const byDev = new Map<string, string[]>()
     for (const a of todo) byDev.set(a.device, [...(byDev.get(a.device) ?? []), a.name])
+    const jobsNow = irtJobs
+    pcStatusGate.seed(Object.values(jobsNow).flat())
+    pcStatusGate.onWait = ms => toast(`Limite iRemoTech : ${STATUS_AGENCY_PER_HOUR} comptes par heure pour toute l’agence → prochaine lecture dans ${fmtWait(ms)}`, 'ok')
     for (const [dev, names] of byDev) void (async () => {
       for (const name of names) {
         const id = k(dev, name), u = name.slice(1).toLowerCase()
+        let token = await pcStatusGate.take(() => false)
         setStatusRun(m => ({ ...m, [id]: { s: 'run' } }))
         let res: { s: 'ok' | 'err'; msg: string; url?: string }
         try {
-          const r = await accountStatusAndWait(key, dev, u)
+          let r = await accountStatusAndWait(key, dev, u)
+          // refus « limite de l'agence » (50 comptes par heure) : attente puis le même compte est relu (3 fois au plus) ;
+          // refus parce que CE compte a été lu il y a moins de 30 min : « lu trop récemment »
+          const mine = accountLimited(jobsNow[dev] ?? [], u, Date.now())
+          for (let waits = 0; r.recent && !mine && waits < 3; waits++) {
+            if (token != null) pcStatusGate.release(token)   // un refus ne compte pas chez iRemoTech
+            pcStatusGate.pause(r.retryAfter)
+            setStatusRun(m => ({ ...m, [id]: { s: 'wait', msg: `limite iRemoTech atteinte (${STATUS_AGENCY_PER_HOUR} comptes par heure pour l’agence) : relu dans ${fmtWait((r.retryAfter ?? 600) * 1000)}` } }))
+            token = await pcStatusGate.take(() => false)
+            setStatusRun(m => ({ ...m, [id]: { s: 'run' } }))
+            r = await accountStatusAndWait(key, dev, u)
+          }
+          if (r.recent && token != null) pcStatusGate.release(token)
           const st = r.job?.status === 'completed' ? Object.values(statusFromJobs([r.job]))[0] : undefined
           if (r.job) { const job = r.job; setIrtJobs(m => ({ ...m, [dev]: [job, ...(m[dev] ?? []).filter(x => x.job_id !== job.job_id)] })) }
           const reason = String(r.job?.failure?.reason ?? '')
           res = st ? { s: 'ok', msg: statusLine(st) }
-            : r.recent ? { s: 'err', msg: 'lu trop récemment pour iRemoTech, réessaie plus tard' }
+            : r.recent ? { s: 'err', msg: mine ? 'lu il y a moins de 30 min : iRemoTech refuse une nouvelle lecture, réessaie plus tard' : `limite iRemoTech (${STATUS_AGENCY_PER_HOUR} comptes par heure pour l’agence) : réessaie plus tard` }
             : r.code === 'account_not_found' ? { s: 'err', msg: 'pas enregistré sur cet iPhone dans le tableau de bord iRemoTech (ou sous un autre nom)', url: String(devices.find(d => d.public_id === dev)?.dashboard_url ?? '') || undefined }
             : r.busy ? { s: 'err', msg: 'pas fini à temps : iPhone utilisé pendant la lecture ?' }
             : { s: 'err', msg: r.job ? STATUS_FAIL[reason] ?? (reason || r.job.status) : r.error ?? 'sans réponse' }

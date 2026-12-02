@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-02a',
+    date: '2026-12-02',
+    title: { fr: 'Statut Instagram : tous les comptes lus, à la cadence permise par iRemoTech', en: 'Instagram status: every account read, at the pace iRemoTech allows' },
+    items: {
+      fr: [
+        'iRemoTech ne lit que 50 comptes par heure pour toute l’agence : ce matin, le scan s’est arrêté à 50 et a sauté les autres. Maintenant il attend et reprend là où il s’était arrêté, jusqu’au dernier compte.',
+        'Le scan relit d’abord les comptes et les stats de tous les iPhones, puis lit les statuts (environ 3 h pour 140 comptes) : mieux vaut le programmer tôt, vers 4 h. L’heure se change maintenant directement sur la carte du scan (Serveur › Routines).',
+        'La lecture du statut à la demande suit la même limite et dit combien de temps attendre.',
+      ],
+      en: [
+        'iRemoTech only reads 50 accounts per hour for the whole agency: this morning the scan stopped at 50 and skipped the rest. It now waits and picks up where it stopped, down to the last account.',
+        'The scan first re-reads accounts and stats on every iPhone, then reads statuses (about 3 h for 140 accounts): better schedule it early, around 4 am. Its time can now be changed right on the scan card (Server › Routines).',
+        'On-demand status reads follow the same limit and say how long to wait.',
+      ],
+    },
+  },
+  {
     id: '2026-12-01n',
     date: '2026-12-01',
     title: { fr: 'Serveur : vidéo disparue de la Banque remplacée toute seule', en: 'Server: a video missing from the Bank is replaced automatically' },

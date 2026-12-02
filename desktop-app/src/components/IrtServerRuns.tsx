@@ -6,7 +6,7 @@
 import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, rescheduleServerRun, relaunchFailed, resumeInterrupted, deleteServerRun, listWorkers, phoneProgress, failedJobs, runStats,
-  listRoutines, setRoutineEnabled, setRoutineOpt, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
+  listRoutines, setRoutineEnabled, setRoutineOpt, setRoutineTime, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
 import { describeRhythm, ROUTINE_LABEL, fmtZoned, PARIS, parisInputToUtc, utcToParisInput } from '@/lib/irtRoutine'
@@ -63,7 +63,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
   const [runs, setRuns] = useState<ServerRun[] | null | undefined>(undefined)   // undefined = pas encore chargé (rien n'est affiché : pas de flash)
   const [workers, setWorkers] = useState<WorkerInfo[] | null>(null)
   const [routines, setRoutines] = useState<Routine[]>([])
-  const [scanAt, setScanAt] = useState('06:30')   // heure du scan quotidien des comptes + stats
+  const [scanAt, setScanAt] = useState('04:00')   // heure du scan quotidien : statuts limités à 50 comptes / h → ~3 h, à finir avant les VA
   const [open, setOpen] = useState<string | null>(null)
   const picked = useRef(false)          // l'utilisateur a choisi lui-même la session ouverte → plus d'ouverture auto
   const [logs, setLogs] = useState<ServerLog[]>([])
@@ -341,7 +341,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
               <span title="Chaque matin, le serveur relit les comptes de tous les iPhones (nouveaux comptes ajoutés, déconnectés retirés), lit les stats Instagram de tous les comptes, puis le statut Instagram de chaque compte (sain ou signalé). Pour le statut, iRemoTech pilote l’iPhone environ 2 minutes par compte : pendant ce temps l’iPhone ne fait rien d’autre. Les jailbreaks sont laissés de côté." style={{ display: 'inline-grid', placeItems: 'center', width: 16, height: 16, borderRadius: 99, fontSize: 10.5, fontWeight: 700, color: '#A1A1AA', border: '1px solid rgba(255,255,255,0.18)', cursor: 'help' }}>i</span>
               <span style={{ fontSize: 12, fontWeight: 400, color: DIM }}>pas encore activé</span>
             </span>
-            <input type="time" value={scanAt} onChange={e => setScanAt(e.target.value || '06:30')} style={{ ...btn, cursor: 'text', colorScheme: 'dark', width: 96 }} />
+            <input type="time" value={scanAt} onChange={e => setScanAt(e.target.value || '04:00')} style={{ ...btn, cursor: 'text', colorScheme: 'dark', width: 96 }} />
             <span style={{ fontSize: 12, fontWeight: 600, color: GOLD }}>heure de Paris</span>
             <button type="button" style={{ ...btn, color: GOLD, borderColor: 'rgba(233,196,106,0.4)', background: 'rgba(233,196,106,0.1)' }} disabled={busy === 'scan'}
               onClick={() => void act('scan', async () => {
@@ -380,6 +380,9 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
                 <span style={{ display: 'block', color: DIM }}>{r.state.last ? `Dernier : ${ago(r.state.last)} · ${r.state.fired ?? 0} passage(s)` : 'Jamais lancée'}</span>
               </span>
               <span style={{ flex: 'none', display: 'flex', gap: 6 }}>
+                {d.kind === 'scan' && <input type="time" key={`${r.id}-${d.times[0]}`} defaultValue={d.times[0]} disabled={busy === r.id} style={{ ...btn, cursor: 'text', colorScheme: 'dark', width: 92 }}
+                  title="Heure du scan (heure de Paris). iRemoTech lit au plus 50 statuts par heure : pour 140 comptes, compter environ 3 h, à finir avant que les VA touchent aux iPhones (4 h conseillé)."
+                  onBlur={e => { const t = e.target.value; if (t && t !== d.times[0]) void act(r.id, async () => { const out = await setRoutineTime(r, t); toast(out.ok ? `Scan quotidien à ${t} (heure de Paris)` : 'Heure non enregistrée', out.ok ? 'ok' : 'bad') }) }} />}
                 {d.kind === 'scan' && <button type="button" style={{ ...btn, color: d.opts?.status === false ? MUTED : GOLD }} disabled={busy === r.id}
                   title="Lire aussi le statut Instagram de chaque compte (sain ou signalé). iRemoTech pilote l’iPhone environ 2 minutes par compte : pendant ce temps l’iPhone ne fait rien d’autre."
                   onClick={() => void act(r.id, () => setRoutineOpt(r, { status: d.opts?.status === false }))}>{d.opts?.status === false ? '🩺 Statut : non' : '🩺 Statut : oui'}</button>}

@@ -151,7 +151,13 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
       out.push({ dev: d.dev, name: d.name, known, jobs: [{ container: 'comptes + stats', vids: [], caption: '' }] })
     }
     if (!out.length) throw new Error('aucun iPhone à scanner (clé iRemoTech absente, ou seulement des jailbreaks)')
-    return { kind: 'scan', opts: { ...def.opts, parallel: false, pool: SCAN_POOL }, phones: out }
+    // statuts : une tâche FINALE pour tous les iPhones (comptes + stats d'abord, partout ; puis les statuts, limités par
+    // iRemoTech à 50 comptes par heure pour l'agence — iPhone par iPhone, ils retenaient les autres iPhones des heures)
+    const status = def.opts?.status !== false
+    const phones: ServerPlan['phones'] = status
+      ? [...out, { dev: '__status__', name: 'Statut Instagram', step: 'status', jobs: [], targets: out.map(p => ({ dev: p.dev, name: p.name, n: (p.known ?? []).filter(c => c.startsWith('@')).length })) }]
+      : out
+    return { kind: 'scan', opts: { ...def.opts, parallel: false, pool: SCAN_POOL, statusLater: status }, phones }
   }
   // comptes de chaque iPhone : la sélection gardée, sinon tous ceux connus à cet instant
   const phones: { dev: string; name: string; targets: string[] }[] = []

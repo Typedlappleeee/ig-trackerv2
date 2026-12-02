@@ -43,9 +43,15 @@ describe('routine « scan quotidien »', () => {
       containers: async d => conts[d] ?? [], team: async () => ({ posted: {}, links: {}, jb: ['jb2'] }),
     }))
     expect(plan.kind).toBe('scan')
-    expect(plan.phones.map(p => p.name)).toEqual(['STEVIE1', 'NEUF'])          // jailbreak vérifié (« Default ») et marqué à la main : laissés
+    // jailbreak vérifié (« Default ») et marqué à la main : laissés ; statuts = tâche FINALE pour tous les iPhones
+    expect(plan.phones.map(p => p.name)).toEqual(['STEVIE1', 'NEUF', 'Statut Instagram'])
     expect(plan.phones[0].known).toEqual(['@a', '@b']); expect(plan.phones[0].jobs).toHaveLength(1)
-    expect(plan.opts).toMatchObject({ parallel: false, pool: 12 })
+    expect(plan.phones[2]).toMatchObject({ step: 'status', jobs: [], targets: [{ dev: 'n1', name: 'STEVIE1', n: 2 }, { dev: 'neuf', name: 'NEUF', n: 0 }] })
+    expect(plan.opts).toMatchObject({ parallel: false, pool: 12, statusLater: true })
+  })
+  it('statut coupé : pas de tâche finale', async () => {
+    const plan = await buildRoutinePlan({ ...def, opts: { ...def.opts, status: false } }, env([], { devices: async () => [{ dev: 'n1', name: 'STEVIE1' }], containers: async () => ['@a'], team: async () => ({ posted: {}, links: {} }) }))
+    expect(plan.phones.map(p => p.name)).toEqual(['STEVIE1']); expect(plan.opts.statusLater).toBe(false)
   })
   it('programme serveur trop ancien (pas de liste des iPhones) : erreur claire', async () => {
     await expect(buildRoutinePlan(def, env([]))).rejects.toThrow(/programme serveur trop ancien/)

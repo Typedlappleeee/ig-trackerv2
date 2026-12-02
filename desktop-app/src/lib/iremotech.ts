@@ -264,7 +264,7 @@ export async function scanAccountsAndWait(key: string, deviceId: string, opts?: 
  *  capture ou une action interrompt le job, repoussé de 5 à 7 min, abandonné à la 3e fois). `recent` = iRemoTech refuse
  *  une lecture si rapprochée (la précédente reste valable) ; `busy` = pas fini à temps (iPhone utilisé) ; le job
  *  continue alors chez iRemoTech et son résultat arrivera dans l'historique. */
-export async function accountStatusAndWait(key: string, deviceId: string, account: string, opts?: { maxMs?: number; pollMs?: number; shouldStop?: () => boolean }): Promise<{ job: IrtJob | null; error?: string; code?: string; recent?: boolean; busy?: boolean; stopped?: boolean }> {
+export async function accountStatusAndWait(key: string, deviceId: string, account: string, opts?: { maxMs?: number; pollMs?: number; shouldStop?: () => boolean }): Promise<{ job: IrtJob | null; error?: string; code?: string; recent?: boolean; retryAfter?: number | null; busy?: boolean; stopped?: boolean }> {
   const a: IrtAutomation = { type: 'account_status', account }
   const wait = (ms: number) => new Promise(res => setTimeout(res, ms))
   const pendingJob = (j: IrtJob) => j.status === 'queued' || j.status === 'dispatched'
@@ -275,7 +275,8 @@ export async function accountStatusAndWait(key: string, deviceId: string, accoun
     await wait(((shortLimit ? r.retryAfter! : 10) + 2) * 1000)
     r = await launchAutomation(key, deviceId, a)
   }
-  if (!r.ok && r.code === 'too_recent') return { job: null, recent: true, error: r.error, code: r.code }
+  // refus 429 : limite du compte (2 lectures / 30 min) OU de l'agence (50 comptes / heure) — l'appelant tranche (irtStatusGate)
+  if (!r.ok && r.code === 'too_recent') return { job: null, recent: true, error: r.error, code: r.code, retryAfter: r.retryAfter ?? null }
   let job = r.ok ? r.job ?? null : null
   // « déjà en cours » : la lecture lancée juste avant (1er essai parti malgré l'erreur, autre ScaleFlow) est suivie
   if (!r.ok && r.code === 'automation_pending') {

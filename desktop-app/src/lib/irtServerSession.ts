@@ -9,6 +9,7 @@ import { uploadMedia, lastUploadError, scanAccountsAndWait, listJobs, accountSta
 import { irtScannedAccounts, reconcileWithIrt } from './irtAccounts'
 import { fetchIgStats, type IgStat } from './irtStats'
 import { statusFromJobs, statusDue, statusLine, statusView, STATUS_FAIL, type IgStatusRaw } from './irtIgStatus'
+import { createStatusGate, accountLimited, fmtWait, STATUS_AGENCY_PER_HOUR } from './irtStatusGate'
 import { isSpoofCopy } from './bankSpaces'
 import {
   recalibrateTouch, disableAutoCorrect, forceCloseForegroundApp, airplaneReset, warmupEditsByVision, openTargetByVision,
@@ -24,7 +25,13 @@ export interface ServerVid { id: string; title: string; filename: string; storag
 /** Une tâche d'un iPhone. Posting : `vids` + `caption` (+ `location`) ; Story CTA : `vids` + `link` + `caption` (texte du
  *  sticker) ; setup : `bio` (déjà générée) ; warm-up : seulement `container`. */
 export interface ServerJob { container: string; vids: ServerVid[]; caption: string; location?: ServerLoc | null; link?: string; bio?: string | null }
-export interface ServerPhone { dev: string; name: string; jobs: ServerJob[]; known?: string[] }   // known = comptes connus de l'iPhone (scan quotidien)
+export interface ServerPhone {
+  dev: string; name: string; jobs: ServerJob[]
+  known?: string[]   // comptes connus de l'iPhone (scan quotidien)
+  /** scan quotidien : tâche FINALE « statut Instagram » de tous les iPhones (`targets`), une fois leurs comptes relus */
+  step?: 'status'
+  targets?: { dev: string; name: string; n?: number }[]
+}
 export type ServerKind = 'reel' | 'carousel' | 'story' | 'setup' | 'warmup' | 'scan'
 export interface ServerWarmup { minMs: number; maxMs: number; likeRate: number; commentRate: number; comments?: string[] }
 export interface ServerOpts {
@@ -32,6 +39,7 @@ export interface ServerOpts {
   carMusic?: boolean          // carrousel : musique obligatoire
   storyUnique?: boolean       // Story : métadonnées uniques (photos)
   trash?: boolean             // média publié → retiré de la Banque (corbeille)
+  statusLater?: boolean       // scan : statuts lus par la tâche finale « statut Instagram » (pas iPhone par iPhone)
   pool?: number               // iPhones traités en même temps (scan quotidien) ; sinon `parallel` = tous, ou un par un
   status?: boolean            // scan quotidien : statut Instagram de chaque compte (iRemoTech `account_status`) — oui par défaut
   trial?: boolean             // Reel : Reel d'essai (« Trial ») — interrupteur vérifié, sinon rien n'est publié
@@ -51,7 +59,7 @@ export const locFromServer = (l: ServerLoc | undefined | null): LocTarget | unde
 /** Nombre total de tâches d'un plan. Pure. */
 export const planTotal = (p: ServerPlan) => p.phones.reduce((n, ph) => n + ph.jobs.length, 0)
 /** Titre d'une session (« Story CTA · 3 iPhone(s) · 12 compte(s) »). Pure. */
-export const planTitle = (p: ServerPlan) => `${KIND_LABEL[p.kind]} · ${p.phones.length} iPhone(s) · ${planTotal(p)} ${p.kind === 'scan' ? 'lecture(s)' : p.kind === 'setup' || p.kind === 'warmup' || p.kind === 'story' ? 'compte(s)' : 'post(s)'}`
+export const planTitle = (p: ServerPlan) => `${KIND_LABEL[p.kind]} · ${p.phones.filter(x => !x.step).length} iPhone(s) · ${planTotal(p)} ${p.kind === 'scan' ? 'lecture(s)' : p.kind === 'setup' || p.kind === 'warmup' || p.kind === 'story' ? 'compte(s)' : 'post(s)'}`
 
 export interface ServerHooks {
   log: (m: string) => void
@@ -94,6 +102,7 @@ export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOp
   const vh = { log, shouldStop: h.shouldStop }
   const rec: Rec = (c, ok, error, job, tapped) => h.rec?.(p.dev, p.name, c, ok, error, job, tapped)
   // scan quotidien : rien n'est touché à l'écran par ScaleFlow (iRemoTech lit les comptes lui-même)
+  if (kind === 'scan' && p.step === 'status') { await statusAll(key, p, h); return }
   if (kind === 'scan') { await scanPhone(key, p, opts, h, log); log('🏁 iPhone terminé'); return }
   try {
     // iPhone hors ligne chez iRemoTech ou resté verrouillé : sauté TOUT DE SUITE (sinon chaque compte perd ~5 minutes)
@@ -338,6 +347,13 @@ async function warmupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Ser
  *  même si la lecture des comptes a raté (sur la liste déjà connue). */
 async function scanPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, log: (m: string) => void): Promise<void> {
   const known = p.known ?? []
+  // comptes relus → remis à la tâche finale « statut Instagram » (même page, même session)
+  let finish!: (v: ScanOut) => void
+  scanDone.set(p.dev, new Promise<ScanOut>(r => { finish = r }))
+  const out: ScanOut = { users: [...new Set(known.filter(c => c.startsWith('@')).map(c => c.slice(1).toLowerCase()).filter(Boolean))], offline: false }
+  try { await scanPhoneBody(key, p, opts, h, log, known, out) } finally { finish(out) }
+}
+async function scanPhoneBody(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, log: (m: string) => void, known: string[], out: ScanOut): Promise<void> {
   // départs étalés : 12 iPhones lancés à la même seconde dépasseraient la limite de lancements d'iRemoTech
   if ((opts.pool ?? 0) > 1) await sleep(Math.random() * 6000)
   if (h.shouldStop()) { log('⏹ arrêt demandé'); return }
@@ -363,13 +379,14 @@ async function scanPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Serve
     } else log(`   ✓ ${accs.length} compte(s) lu(s), rien de nouveau`)
   } else if (accs) log('⚠ aucun compte lu par iRemoTech → liste gardée telle quelle')
   const users = [...new Set(list.filter(c => c.startsWith('@')).map(c => c.slice(1).toLowerCase()).filter(Boolean))]
+  out.users = users; out.offline = offline
   if (users.length && !h.shouldStop()) {
     log(`📊 stats Instagram de ${users.length} compte(s)…`)
     const st = await withStatsSlot(() => fetchIgStats(key, users, b => { h.stats?.(b) })).catch(() => ({} as Record<string, IgStat>))
     const read = Object.values(st).filter(x => !x.missing).length
     log(read === users.length ? `   ✓ stats lues : ${read}/${users.length}` : `   ⚠ stats lues : ${read}/${users.length}`)
   }
-  if (opts.status !== false && users.length && !h.shouldStop()) {
+  if (opts.status !== false && !opts.statusLater && users.length && !h.shouldStop()) {
     if (offline) log('🩺 statut Instagram : iPhone hors ligne → pas lu')
     else await statusPhone(key, p, users, h, log).catch(e => { log(`⚠ statut Instagram : ${e instanceof Error ? e.message : String(e)}`) })
   }
@@ -389,18 +406,34 @@ async function withStatsSlot<T>(fn: () => Promise<T>): Promise<T> {
  *  iRemoTech pilote l'iPhone lui-même et ScaleFlow ne lui envoie RIEN pendant ce temps (une capture interromprait la
  *  lecture). Un statut de moins de 20 h n'est pas relu. On laisse l'iPhone dès qu'il est hors ligne, utilisé par
  *  quelqu'un, ou après 2 ratés de suite. Chaque statut lu est rangé pour l'équipe (`h.status`). */
-async function statusPhone(key: string, p: ServerPhone, users: string[], h: ServerHooks, log: (m: string) => void): Promise<void> {
-  const known = statusFromJobs(await listJobs(key, p.dev, 100).catch(() => []))
+async function statusPhone(key: string, p: ServerPhone, users: string[], h: ServerHooks, log: (m: string) => void): Promise<StatusTally> {
+  const jobs = await listJobs(key, p.dev, 100).catch(() => [])
+  statusGate.seed(jobs)
+  const known = statusFromJobs(jobs)
   const due = statusDue(users, known, Date.now())
   // statuts encore récents : (re)rangés pour l'équipe, une lecture faite hors du scan n'est pas perdue
   const fresh = Object.fromEntries(users.filter(u => known[u] && !due.includes(u)).map(u => [u, known[u]]))
   if (Object.keys(fresh).length) h.status?.(fresh)
-  if (!due.length) { log(`🩺 statut Instagram : déjà lu il y a moins de 20 h pour les ${users.length} compte(s)`); return }
-  log(`🩺 statut Instagram de ${due.length} compte(s) — iRemoTech pilote l’iPhone, environ 2 min par compte…`)
-  let read = 0, flagged = 0, missed = 0
+  if (!due.length) { log(`🩺 statut Instagram : déjà lu il y a moins de 20 h pour les ${users.length} compte(s)`); return { read: 0, due: 0, flagged: 0 } }
+  log(`🩺 statut Instagram de ${due.length} compte(s) — iRemoTech pilote l’iPhone, environ 1 à 2 min par compte…`)
+  let read = 0, flagged = 0, missed = 0, stop = false
   for (const u of due) {
     if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
-    const r = await accountStatusAndWait(key, p.dev, u, { shouldStop: h.shouldStop })
+    let r: Awaited<ReturnType<typeof accountStatusAndWait>> | null = null
+    for (let waits = 0; ; waits++) {
+      // au plus 48 lectures par heure pour toute l'agence (iRemoTech : 50 comptes différents par heure)
+      const token = await statusGate.take(h.shouldStop)
+      if (token == null) { stop = true; break }
+      r = await accountStatusAndWait(key, p.dev, u, { shouldStop: h.shouldStop })
+      if (!r.recent) break
+      statusGate.release(token)
+      // refus : le compte lui-même a été lu il y a moins de 30 min → on garde son dernier statut ; sinon c'est la
+      // limite de l'agence → pause de toutes les lectures puis le MÊME compte est relu (3 fois au plus)
+      if (accountLimited(jobs, u, Date.now()) || waits >= 3) break
+      statusGate.pause(r.retryAfter)
+      log(`   ⏸ @${u} : limite iRemoTech atteinte (${STATUS_AGENCY_PER_HOUR} comptes par heure pour toute l’agence) → relu dès que possible${r.retryAfter ? ` (dans ${fmtWait(r.retryAfter * 1000)})` : ''}`)
+    }
+    if (stop || !r) { log('⏹ arrêt demandé'); break }
     if (r.stopped) { log('⏹ arrêt demandé'); break }
     const st = r.job?.status === 'completed' ? Object.values(statusFromJobs([r.job]))[0] : undefined
     if (st) {
@@ -421,4 +454,43 @@ async function statusPhone(key: string, p: ServerPhone, users: string[], h: Serv
     if (reason === 'device_offline' || reason === 'excessive_user_takeover' || r.code === 'forbidden' || ++missed >= 2) { log('   → statuts suivants laissés pour cet iPhone'); break }
   }
   log(`   🩺 statuts lus : ${read}/${due.length}${flagged ? ` · ${flagged} signalé(s) par Instagram` : ''}`)
+  return { read, due: due.length, flagged }
 }
+
+/** Tâche FINALE du scan quotidien : statut Instagram des comptes de tous les iPhones, chacun dès que ses comptes ont été
+ *  relus par sa propre tâche (comptes + stats ne sont plus retenus pendant les heures de statuts). Jusqu'à 12 iPhones
+ *  à la fois, mais au plus 48 lectures par heure pour toute l'agence (`statusGate`) : ~3 h pour 140 comptes. */
+async function statusAll(key: string, p: ServerPhone, h: ServerHooks): Promise<void> {
+  const targets = p.targets ?? []
+  const head = (m: string) => h.log(`[${p.name}] ${m}`)
+  const n = targets.reduce((a, t) => a + (t.n ?? 0), 0)
+  head(`🩺 statut Instagram des comptes de ${targets.length} iPhone(s), chacun dès que ses comptes sont relus — iRemoTech en lit au plus ${STATUS_AGENCY_PER_HOUR} par heure pour toute l’agence${n ? ` (environ ${fmtWait(n / 48 * 3_600_000)} pour ${n} comptes)` : ''}`)
+  statusGate.onWait = ms => head(`⏸ limite iRemoTech (${STATUS_AGENCY_PER_HOUR} comptes par heure pour l’agence) : prochaine lecture dans ${fmtWait(ms)}`)
+  const queue = [...targets]
+  const tot: StatusTally = { read: 0, due: 0, flagged: 0 }
+  await Promise.all(Array.from({ length: Math.min(12, queue.length) }, async () => {
+    for (let t = queue.shift(); t; t = queue.shift()) {
+      if (h.shouldStop()) return
+      const log = (m: string) => h.log(`[${t!.name}] ${m}`)
+      const res = await waitScan(t.dev, h.shouldStop)
+      if (!res) { if (!h.shouldStop()) log('🩺 statut Instagram : comptes pas relus → pas lu'); continue }
+      if (res.offline) { log('🩺 statut Instagram : iPhone hors ligne → pas lu'); continue }
+      if (!res.users.length) continue
+      const r = await statusPhone(key, { ...p, dev: t.dev, name: t.name }, res.users, h, log).catch(e => { log(`⚠ statut Instagram : ${e instanceof Error ? e.message : String(e)}`); return null })
+      if (r) { tot.read += r.read; tot.due += r.due; tot.flagged += r.flagged }
+    }
+  }))
+  statusGate.onWait = undefined
+  head(`🏁 statuts lus : ${tot.read}/${tot.due}${tot.flagged ? ` · ${tot.flagged} signalé(s) par Instagram` : ''}`)
+}
+async function waitScan(dev: string, shouldStop: () => boolean): Promise<ScanOut | null> {
+  for (let i = 0; i < 600 && !scanDone.has(dev); i++) { if (shouldStop()) return null; await sleep(1000) }   // 10 min au plus
+  const pr = scanDone.get(dev)
+  return pr ? await pr : null
+}
+interface ScanOut { users: string[]; offline: boolean }
+interface StatusTally { read: number; due: number; flagged: number }
+/** comptes relus par chaque iPhone pendant la session (la page moteur ne sert qu'à UNE session) */
+const scanDone = new Map<string, Promise<ScanOut>>()
+/** cadence des lectures de statut, commune à tous les iPhones de la session */
+export const statusGate = createStatusGate()

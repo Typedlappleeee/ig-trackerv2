@@ -15,7 +15,7 @@ vi.mock('./iremotech', () => ({
   uploadMedia: vi.fn(async () => { calls.push('upload'); return true }), lastUploadError: () => null,
   scanAccountsAndWait: async () => { calls.push('scan'); return scan.recent ? { job: null, recent: true } : { job: { job_id: 'j', type: 'list_accounts', status: scan.status, created_at: '2026-11-30T05:30:00Z', finished_at: '2026-11-30T05:31:00Z', result: { accounts: scan.accounts }, failure: scan.failure } } },
   listJobs: async () => [{ job_id: 'old', type: 'list_accounts', status: 'completed', created_at: '2026-11-30T05:00:00Z', finished_at: '2026-11-30T05:01:00Z', result: { accounts: scan.accounts } }, ...scan.history],
-  accountStatusAndWait: async (_k: string, _d: string, u: string) => { calls.push(`status:${u}`); scan.statusFor.push(u); return scan.statusRes[u] ?? { job: statusJob(u, STATE) } },
+  accountStatusAndWait: async (_k: string, _d: string, u: string) => { calls.push(`status:${u}`); scan.statusFor.push(u); const v = scan.statusRes[u]; return (Array.isArray(v) ? v.shift() : v) ?? { job: statusJob(u, STATE) } },
 }))
 vi.mock('./irtStats', () => ({ fetchIgStats: async (_k: string, us: string[], onBatch?: (b: Record<string, unknown>) => void) => { scan.statsFor = us; const b = Object.fromEntries(us.map(u => [u, { username: u, at: '2026-11-30T05:32:00Z' }])); onBatch?.(b); return b } }))
 vi.mock('./pfpGenerator', () => ({ generatePfp: async () => ({ bytes: new Uint8Array([1, 2, 3]) }) }))
@@ -32,7 +32,7 @@ vi.mock('./iremotechVision', () => ({
   setupProfileByVision: async (_k: string, _d: string, o: { pfp?: boolean; bio?: string }) => { calls.push(`setup ${o.pfp} ${o.bio ?? ''}`); return { ...state.setup } },
   claudeCleanup: async () => false, resetPublishFlag: () => undefined, publishTapped: () => state.publishTapped, targetNotInList: () => state.notInList,
 }))
-const { runServerPhone, planTitle } = await import('./irtServerSession')
+const { runServerPhone, planTitle, statusGate } = await import('./irtServerSession')
 type Opts = import('./irtServerSession').ServerOpts
 
 const vid = (id: string, title: string) => ({ id, title, filename: `${title}.jpg`, storage_path: `p/${id}.jpg`, file_url: null })
@@ -128,7 +128,7 @@ describe('scan quotidien (comptes + stats)', () => {
       { ...h, log: (m: string) => { got.logs.push(m) }, accounts: (_d: string, l: string[]) => { got.accounts.push(l) }, stats: (b: Record<string, unknown>) => { got.stats.push(...Object.keys(b)) } }, 'scan')
     return { out, got }
   }
-  beforeEach(() => { Object.assign(scan, { status: 'completed', accounts: ['a', 'new1'], recent: false, statsFor: [], history: [], statusFor: [], statusRes: {}, failure: null }) })
+  beforeEach(() => { statusGate.reset(); Object.assign(scan, { status: 'completed', accounts: ['a', 'new1'], recent: false, statsFor: [], history: [], statusFor: [], statusRes: {}, failure: null }) })
   it('nouveau compte ajouté, déconnecté retiré, liste enregistrée, stats lues sur la nouvelle liste — l’écran n’est pas touché', async () => {
     const { out, got } = await run(['@a', '@gone'])
     expect(calls).toEqual(['scan', 'status:a', 'status:new1'])        // ni recalibrage, ni tap : iRemoTech lit seul
@@ -197,9 +197,10 @@ describe('scan quotidien (comptes + stats)', () => {
     expect(r.got.status).toEqual([])
     expect(r.got.logs.some(l => l.includes('@a : pas enregistré sur cet iPhone dans le tableau de bord iRemoTech'))).toBe(true)
   })
-  it('lecture refusée car trop rapprochée : le dernier statut connu est gardé', async () => {
+  it('lecture refusée car CE compte vient d’être lu (moins de 30 min) : le dernier statut connu est gardé', async () => {
     scan.accounts = ['a']
-    scan.history = [statusJob('a', STATE, new Date(Date.now() - 30 * 3600_000).toISOString())]
+    scan.history = [statusJob('a', STATE, new Date(Date.now() - 30 * 3600_000).toISOString()),
+      statusJob('a', STATE, new Date(Date.now() - 10 * 60_000).toISOString(), { job_id: 's-a2', status: 'failed', result: null })]
     scan.statusRes = { a: { job: null, recent: true, code: 'too_recent' } }
     const { got } = await runStatus(['@a'])
     expect(got.status.map(b => Object.keys(b)[0])).toEqual(['a'])
@@ -272,5 +273,63 @@ describe('média disparu de la Banque (journal du 01/12/2026, LINAGER7)', () => 
     const { out, asked } = await run(async () => vid('1', 'toujours absent'))
     expect(asked.length).toBe(2)
     expect(out.ticks).toEqual([false])
+  })
+})
+
+describe('statut Instagram : limites d’iRemoTech (scan du 02/12/2026 arrêté net à 50 comptes)', () => {
+  beforeEach(() => { statusGate.reset(); Object.assign(scan, { status: 'completed', accounts: ['a', 'b'], recent: false, statsFor: [], history: [], statusFor: [], statusRes: {}, failure: null }) })
+  const phone = (dev: string, name: string, known: string[]) => ({ dev, name, jobs: [{ container: 'comptes + stats', vids: [], caption: '' }], known })
+  const hk = () => {
+    const { out, h } = hooks()
+    const got = { status: [] as string[], logs: [] as string[] }
+    return { out, got, h: { ...h, log: (m: string) => { got.logs.push(m) }, status: (b: Record<string, unknown>) => { got.status.push(...Object.keys(b)) } } }
+  }
+  it('limite de l’agence (50 comptes / heure) : pause, puis le MÊME compte est relu — plus aucun compte sauté', async () => {
+    vi.useFakeTimers()
+    scan.statusRes = { a: [{ job: null, recent: true, code: 'too_recent', retryAfter: 900 }] }
+    const { got, h } = hk()
+    const p = runServerPhone('k', phone('d1', 'SEDRA1', ['@a', '@b']), base, h, 'scan')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(scan.statusFor).toEqual(['a', 'a', 'b'])
+    expect(got.status).toEqual(['a', 'b'])
+    expect(got.logs.some(l => l.includes('limite iRemoTech atteinte (50 comptes par heure pour toute l’agence)') && l.includes('15 min'))).toBe(true)
+    expect(got.logs.some(l => l.includes('statuts lus : 2/2'))).toBe(true)
+  })
+  it('au plus 48 lectures par heure : la 49e attend que la plus ancienne ait une heure', async () => {
+    vi.useFakeTimers()
+    const t0 = Date.now()
+    statusGate.seed(Array.from({ length: 48 }, (_, i) => ({ job_id: `old${i}`, type: 'account_status', account: `x${i}`, created_at: new Date(t0 - 50 * 60_000).toISOString() })))
+    scan.accounts = ['a']
+    const { h } = hk()
+    let at = 0
+    const p = runServerPhone('k', phone('d1', 'SEDRA1', ['@a']), base, { ...h, status: () => { at = Date.now() } }, 'scan')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(scan.statusFor).toEqual(['a'])
+    expect(at - t0).toBeGreaterThanOrEqual(10 * 60_000 - 1000)            // 10 min d'attente (la plus ancienne avait 50 min)
+  })
+  it('scan en deux temps : comptes + stats de chaque iPhone d’abord, puis la tâche finale lit les statuts', async () => {
+    const { out, got, h } = hk()
+    const opts = { ...base, statusLater: true }
+    await runServerPhone('k', phone('d1', 'SEDRA1', ['@a']), opts, h, 'scan')
+    expect(scan.statusFor).toEqual([])                                    // pas de statut pendant la tâche de l’iPhone
+    expect(out.ticks).toEqual([true])
+    await runServerPhone('k', { dev: '__status__', name: 'Statut Instagram', step: 'status', jobs: [], targets: [{ dev: 'd1', name: 'SEDRA1', n: 2 }] }, opts, h, 'scan')
+    expect(scan.statusFor).toEqual(['a', 'b'])                            // comptes relus par la 1re tâche (« b » nouveau)
+    expect(got.status).toEqual(['a', 'b'])
+    expect(out.ticks).toEqual([true])                                     // la tâche finale ne compte pas dans le total
+    expect(got.logs.some(l => l.startsWith('[SEDRA1]') && l.includes('✓ @b'))).toBe(true)
+    expect(got.logs.some(l => l.startsWith('[Statut Instagram] 🏁 statuts lus : 2/2'))).toBe(true)
+    expect(planTitle({ kind: 'scan', opts, phones: [phone('d1', 'SEDRA1', []), { dev: '__status__', name: 'Statut Instagram', step: 'status', jobs: [] }] })).toBe('Scan des comptes + stats · 1 iPhone(s) · 1 lecture(s)')
+  })
+  it('tâche finale : iPhone hors ligne pendant la lecture des comptes → pas de statut', async () => {
+    scan.failure = { reason: 'device_offline' }; scan.status = 'failed'
+    const { got, h } = hk()
+    const opts = { ...base, statusLater: true }
+    await runServerPhone('k', phone('d2', 'SEDRA9', ['@a']), opts, h, 'scan')
+    await runServerPhone('k', { dev: '__status__', name: 'Statut Instagram', step: 'status', jobs: [], targets: [{ dev: 'd2', name: 'SEDRA9' }] }, opts, h, 'scan')
+    expect(scan.statusFor).toEqual([])
+    expect(got.logs.some(l => l.includes('[SEDRA9] 🩺 statut Instagram : iPhone hors ligne → pas lu'))).toBe(true)
   })
 })

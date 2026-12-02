@@ -388,7 +388,7 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
           <button style={{ ...BTN, height: 30, opacity: run?.s === 'wait' || run?.s === 'run' ? 0.6 : 1 }} disabled={run?.s === 'wait' || run?.s === 'run'} onClick={onStatus}
             title="iRemoTech vérifie le statut de ce compte, environ 2 minutes. Ne touche pas à l’iPhone pendant ce temps.">{run?.s === 'run' ? '🩺 Lecture en cours…' : run?.s === 'wait' ? '🩺 En attente…' : '🩺 Lire le statut maintenant'}</button>
           {run?.s === 'run' && <span style={{ fontSize: 12, color: GOLD }}>iRemoTech pilote l’iPhone, environ 2 min : n’y touche pas</span>}
-          {run?.s === 'wait' && <span style={{ fontSize: 12, color: MUTED }}>un autre compte de cet iPhone passe d’abord</span>}
+          {run?.s === 'wait' && <span style={{ fontSize: 12, color: MUTED }}>{run.msg ?? 'un autre compte de cet iPhone passe d’abord'}</span>}
           {run?.s === 'err' && <span data-no-tr style={{ fontSize: 12, color: BAD }}>{run.msg}</span>}
         </div>}
         {run?.s === 'err' && run.url && <div style={{ margin: '-2px 0 8px', fontSize: 12, color: MUTED, lineHeight: 1.5 }}>

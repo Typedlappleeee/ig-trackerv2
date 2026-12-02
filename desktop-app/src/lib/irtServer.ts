@@ -196,7 +196,7 @@ export function phoneProgress(lines: string[]): PhoneProgress[] {
     if (/^✅/.test(msg)) p.ok++
     else if (/^⚠ « .* » interrompu|^⏭ .*non atteint|^⏭ « .* » sauté|^❌ .*→ (suivant|post suivant|compte suivant)|^⚠ .* : photo/.test(msg)) p.fail++
     else if (/^🔎 compte .* introuvable/.test(msg)) p.skipped++
-    if (/^🏁 iPhone terminé/.test(msg)) p.finished = true
+    if (/^🏁 (iPhone terminé|statuts lus)/.test(msg)) p.finished = true
     else if (msg.trim()) p.last = msg.replace(/^[^\p{L}\d«(@]+/u, '').slice(0, 140)
     m.set(phone, p)
   }
@@ -229,6 +229,14 @@ export async function setRoutineEnabled(r: Routine, enabled: boolean): Promise<v
  *  l'état ne changent pas ; pris en compte au prochain passage. */
 export async function setRoutineOpt(r: Routine, patch: Partial<RoutineDef['opts']>): Promise<void> {
   await supabase.from('irt_server_runs').update({ plan: { ...r.def, opts: { ...r.def.opts, ...patch } } }).eq('id', r.id).eq('status', 'routine')
+}
+/** Change l'heure d'une routine à une seule heure par jour (scan quotidien) ; le prochain passage est recalculé. */
+export async function setRoutineTime(r: Routine, time: string): Promise<{ ok: boolean; next?: number | null }> {
+  if (!/^\d{2}:\d{2}$/.test(time)) return { ok: false }
+  const def = { ...r.def, times: [time] }
+  const next = r.state.enabled !== false ? nextRun(def, Date.now()) : null
+  const { error } = await supabase.from('irt_server_runs').update({ plan: def, progress: { ...r.state, next: next ? new Date(next).toISOString() : r.state.next ?? null } }).eq('id', r.id).eq('status', 'routine')
+  return { ok: !error, next }
 }
 /** Un passage tout de suite (le serveur le prend dans les 20 s), sans changer le rythme. */
 export async function fireRoutineNow(r: Routine): Promise<void> {
