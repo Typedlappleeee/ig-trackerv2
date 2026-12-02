@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-02g',
+    date: '2026-12-02',
+    title: { fr: 'Nouvelle page d’accueil du site et animation d’entrée', en: 'New website home page and entry animation' },
+    items: {
+      fr: [
+        'À chaque ouverture de ScaleFlow, une courte animation d’entrée : le logo se pose, puis l’écran s’ouvre sur l’application. Un clic la passe.',
+        'La page publique du site (avant connexion) est refaite : tous les services (GeeLark, iRemoTech, ScaleFlow Cloud, Reels Facebook), le suivi des comptes, le serveur, la Veille, la Banque et le Studio, avec des animations au défilement.',
+      ],
+      en: [
+        'Every time ScaleFlow opens, a short entry animation: the logo lands, then the screen opens onto the app. One click skips it.',
+        'The public website page (before login) has been rebuilt: every service (GeeLark, iRemoTech, ScaleFlow Cloud, Facebook Reels), account tracking, the server, Watch, the Bank and the Studio, with scroll animations.',
+      ],
+    },
+  },
+  {
     id: '2026-12-02f',
     date: '2026-12-02',
     title: { fr: 'Veille plus simple : 4 rubriques, recherche, classement des comptes', en: 'Simpler Watch: 4 sections, search, account ranking' },

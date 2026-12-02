@@ -50,6 +50,7 @@ const Connections = lazy(() => import('@/pages/Connections'))
 const Automation = lazy(() => import('@/pages/Automation'))
 const Flows = lazy(() => import('@/pages/Flows'))
 const Settings = lazy(() => import('@/pages/Settings'))
+import Intro from '@/components/Intro'
 const SiteLanding = lazy(() => import('@/pages/SiteLanding').then(m => ({ default: m.SiteLanding })))
 const Admin = lazy(() => import('@/pages/Admin'))
 const Scheduled = lazy(() => import('@/pages/Scheduled'))
@@ -127,14 +128,14 @@ export default function App() {
     return () => sub.subscription.unsubscribe()
   }, [])
 
-  if (checking) return <Loader />
-  if (recovery && user) return <><Auth initial="reset" onDone={() => { setRecovery(false); setAuth(null); cleanAuthUrl() }} /><FloatingLang /></>
-  // Pas connecté → devanture publique ; « Commencer » ouvre l'écran de connexion.
-  if (!user) {
-    if (auth) return <><Auth initial={auth === 'reset' ? 'login' : auth} onDone={cleanAuthUrl} /><FloatingLang /></>
-    return <Suspense fallback={<Loader />}><SiteLanding onStudio={() => setAuth('login')} /><FloatingLang /></Suspense>
-  }
-  return <AppInner user={user} />
+  // L'animation d'entrée (components/Intro) recouvre l'écran à chaque ouverture : elle s'ouvre une fois la session lue.
+  const screen = checking ? <div style={{ height: '100vh', background: '#060607' }} />
+    : recovery && user ? <><Auth initial="reset" onDone={() => { setRecovery(false); setAuth(null); cleanAuthUrl() }} /><FloatingLang /></>
+    // Pas connecté → devanture publique ; « Commencer » ouvre l'écran de connexion.
+    : !user ? (auth ? <><Auth initial={auth === 'reset' ? 'login' : auth} onDone={cleanAuthUrl} /><FloatingLang /></>
+      : <Suspense fallback={<Loader />}><SiteLanding onStudio={() => setAuth('login')} /><FloatingLang /></Suspense>)
+    : <AppInner user={user} />
+  return <>{screen}<Intro ready={!checking} /></>
 }
 
 export function AppInner({ user }: { user: User }) {
