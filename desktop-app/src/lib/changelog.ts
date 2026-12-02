@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-02c',
+    date: '2026-12-02',
+    title: { fr: 'Fichiers envoyés sur les iPhones : un nom de vrai iPhone, jamais deux fois le même', en: 'Files sent to iPhones: a real iPhone name, never the same twice' },
+    items: {
+      fr: ['Avant, la vidéo ou la photo arrivait sur l’iPhone avec son titre de la Banque (« kenz 127 · v1 · copie 2 »). Maintenant elle s’appelle comme un fichier d’iPhone (IMG_4821.MP4, IMG_0937.JPG), avec un numéro au hasard différent à chaque fois. Les photos d’un même carrousel se suivent, comme une rafale. Vaut pour Reels, carrousels, Story CTA et photos de profil, sur PC et sur le serveur.'],
+      en: ['Before, a video or photo reached the iPhone with its Bank title (“kenz 127 · v1 · copie 2”). It is now named like an iPhone file (IMG_4821.MP4, IMG_0937.JPG), with a different random number every time. Photos of one carousel follow each other, like a burst. Applies to Reels, carousels, Story CTA and profile photos, on PC and on the server.'],
+    },
+  },
+  {
     id: '2026-12-02b',
     date: '2026-12-02',
     title: { fr: 'Winners des 30 derniers jours', en: 'Winners from the last 30 days' },

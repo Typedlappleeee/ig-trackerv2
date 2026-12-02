@@ -10,6 +10,7 @@ import { irtScannedAccounts, reconcileWithIrt } from './irtAccounts'
 import { fetchIgStats, type IgStat } from './irtStats'
 import { statusFromJobs, statusDue, statusLine, statusView, STATUS_FAIL, type IgStatusRaw } from './irtIgStatus'
 import { createStatusGate, accountLimited, fmtWait, STATUS_AGENCY_PER_HOUR } from './irtStatusGate'
+import { phoneFileNames, withExt } from './irtFileNames'
 import { isSpoofCopy } from './bankSpaces'
 import {
   recalibrateTouch, disableAutoCorrect, forceCloseForegroundApp, airplaneReset, warmupEditsByVision, openTargetByVision,
@@ -91,7 +92,7 @@ export interface ServerHooks {
 }
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-const imgName = () => `IMG_${1000 + Math.floor(Math.random() * 9000)}.jpg`
+const imgName = () => phoneFileNames([{ src: null, video: false }])[0]   // photo de profil : IMG_xxxx.JPG jamais réutilisé
 const baseOf = (v: ServerVid) => (v.title || v.id).split(' · ')[0].trim().toLowerCase()
 const unit = (c: string) => c.startsWith('@') ? 'compte' : 'container'
 
@@ -188,6 +189,8 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
       // à la même place (2 fois max par tâche) ; sans remplaçant sûr, la tâche est sautée comme avant.
       let injected = true, why = '', subs = 0
       const order = [...job.vids].reverse()
+      // nom de fichier comme sorti d'un iPhone (IMG_4821.MP4), jamais le titre de la Banque ; un remplaçant garde le nom de sa place
+      const names = phoneFileNames(order.map(v => ({ src: v.storage_path ?? v.file_url ?? v.filename, video: kind === 'reel' })))
       for (let i = 0; i < order.length; i++) {
         const v = order[i]
         let missing = false
@@ -202,11 +205,11 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
               const src = new Uint8Array(await (await fetch(url)).arrayBuffer())
               const iphones = SPOOF_DEVICES.filter(d => /iphone/i.test(d.k))
               const spoofed = await runImageSpoof(src, { seed: Math.random() * 1e6, intensity: 'subtle', device: iphones[Math.floor(Math.random() * iphones.length)]?.k ?? null })
-              if (!await h.uploadBytes(p.dev, spoofed, imgName())) { injected = false; why = 'envoi refusé par iRemoTech'; break }
+              if (!await h.uploadBytes(p.dev, spoofed, withExt(names[i], 'JPG'))) { injected = false; why = 'envoi refusé par iRemoTech'; break }
               continue
             } catch { log('   (métadonnées uniques impossibles sur ce fichier → original)') }
           }
-          if (await uploadMedia(key, p.dev, url, v.filename)) {
+          if (await uploadMedia(key, p.dev, url, names[i])) {
             if (job.vids.length > 1) await sleep(2500) // dates distinctes → ordre de la galerie garanti
             continue
           }

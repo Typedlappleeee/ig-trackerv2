@@ -253,6 +253,14 @@ describe('média disparu de la Banque (journal du 01/12/2026, LINAGER7)', () => 
     vi.useRealTimers()
     return { out, asked }
   }
+  it('fichier envoyé sur l’iPhone : nom de vrai fichier iPhone (IMG_xxxx.MP4), jamais le titre « … · copie 2 »', async () => {
+    const irt = await import('./iremotech')
+    vi.mocked(irt.uploadMedia).mockClear()
+    await run(async () => vid('7', 'kenz 130 · v1 · copie 1'))
+    const names = vi.mocked(irt.uploadMedia).mock.calls.map(c => String(c[3]))
+    expect(names.length).toBeGreaterThan(0)
+    for (const n of names) { expect(n).toMatch(/^IMG_\d{4}\.(MP4|JPG)$/); expect(n).not.toMatch(/copie|kenz/i) }
+  })
   it('remplacé par un autre média jamais publié du même dossier : publié, compteur sur le remplaçant', async () => {
     const { out, asked } = await run(async () => vid('7', 'kenz 130 · v1 · copie 1'))
     expect(asked).toEqual(['1:reel:1'])

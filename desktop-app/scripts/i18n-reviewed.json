@@ -1131,5 +1131,12 @@
  "About Reels",
  "Update on your original audio",
  "Confirm the sheet shown after Share (\"Update on your original audio\" or \"About Reels\") by tapping ITS blue \"Share\" button (inside the sheet). Do not tap anything else.",
- "Auto-Correction"
+ "Auto-Correction",
+ "MP4",
+ "MOV",
+ "JPG",
+ "PNG",
+ "HEIC",
+ "WEBP",
+ "WEBM"
 ]

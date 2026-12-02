@@ -59,6 +59,7 @@ import { confirmDialog, toast } from '@/lib/ui'
 import IrtKeyForm from '@/components/IrtKeyForm'
 import { UnderlineTabs } from '@/components/Kit'
 import { createStatusGate, accountLimited, fmtWait, STATUS_AGENCY_PER_HOUR } from '@/lib/irtStatusGate'
+import { phoneFileNames, withExt } from '@/lib/irtFileNames'
 // lectures de statut lancées depuis ce PC : au plus 48 par heure (iRemoTech : 50 comptes par heure pour l'agence)
 const pcStatusGate = createStatusGate()
 
@@ -964,7 +965,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       return !!data?.signedUrl && await uploadMedia(key, dev, data.signedUrl, filename)
     } finally { void supabase.storage.from('content').remove([path]) }
   }
-  const imgName = () => `IMG_${1000 + Math.floor(Math.random() * 9000)}.jpg`
+  const imgName = () => phoneFileNames([{ src: null, video: false }])[0]   // photo de profil : IMG_xxxx.JPG jamais réutilisé
   async function signedUrlFor(v: VidRef): Promise<string | undefined> {
     if (v.storage_path) { const { data } = await supabase.storage.from('content').createSignedUrl(v.storage_path, 3600); return data?.signedUrl ?? undefined }
     return v.file_url ?? undefined
@@ -1257,6 +1258,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         for (let swap = 0; swap < 3; swap++) {
         injected = true; injectWhy = ''
         let missing = false
+        // nom de fichier comme sorti d'un iPhone (IMG_4821.MP4), jamais le titre de la Banque (« … · copie 2 »)
+        const names = phoneFileNames([...job.vids].reverse().map(v => ({ src: v.storage_path ?? v.file_url, video: kind === 'reel' })))
         for (const [i, v] of [...job.vids].reverse().entries()) {
           const url = await signedUrlFor(v)
           if (!url) { injected = false; missing = true; injectWhy = `fichier « ${v.title} » absent du stockage de la Banque`; break }
@@ -1270,11 +1273,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
               const iphones = SPOOF_DEVICES.filter(d => /iphone/i.test(d.k))
               const device = iphones[Math.floor(Math.random() * iphones.length)]?.k ?? null
               const spoofed = isVid ? await runVideoMetaSpoof(src, { device }) : await runImageSpoof(src, { seed: Math.random() * 1e6, intensity: 'subtle', device })
-              if (!await uploadBytesToPhone(key, p.dev, spoofed, isVid ? `IMG_${Math.floor(1000 + Math.random() * 8999)}.mp4` : imgName())) { injected = false; break }
+              if (!await uploadBytesToPhone(key, p.dev, spoofed, withExt(names[i], isVid ? 'MP4' : 'JPG'))) { injected = false; break }
               continue
             } catch { push(`${tag}    (métadonnées uniques impossibles sur ce fichier → original)`) }
           }
-          if (!await uploadMedia(key, p.dev, url, mediaFilename(v, kind))) {
+          if (!await uploadMedia(key, p.dev, url, names[i])) {
             injected = false
             const e = lastUploadError(p.dev) ?? ''
             missing = /fetch média 4\d\d/.test(e)
