@@ -1,6 +1,7 @@
 // Série quotidienne des publications (accueil) : comptes publiés / en échec par jour,
 // à partir des runs directs (post_runs) et des posts programmés exécutés (scheduled_posts).
 import { useCallback, useEffect, useState } from 'react'
+import { onlyDevicesRuns } from './runSource'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import type { OrgState } from './data'
@@ -52,7 +53,8 @@ export function useActivitySeries(user: User, org: OrgState, nDays = 14) {
     const since = new Date(Date.now() - nDays * 86400000).toISOString()
     const scope = (q: any) => currentOrg ? q.eq('org_id', currentOrg.id) : q.eq('user_id', user.id).is('org_id', null)
     const [pr, sp] = await Promise.all([
-      scope(supabase.from('post_runs').select('created_at,ok_count,err_count')).gte('created_at', since).limit(2000),
+      // sans les lancements iRemoTech (même table) : ce graphique est celui des téléphones GeeLark / Cloud
+      onlyDevicesRuns(scope(supabase.from('post_runs').select('created_at,ok_count,err_count'))).gte('created_at', since).limit(2000),
       scope(supabase.from('scheduled_posts').select('executed_at,created_at,status,phones,result')).in('status', ['done', 'failed']).gte('created_at', since).limit(2000),
     ])
     setData(buildDailySeries((pr.data ?? []) as RunRow[], (sp.data ?? []) as SchedRow[], nDays))

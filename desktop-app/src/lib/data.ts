@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
+import { onlyDevicesRuns } from './runSource'
 import {
   supabase,
   type Organization, type OrgMember, type OrgRole, type PermOverrides,
@@ -174,12 +175,12 @@ export function useHubData(user: User, org: OrgState, infra: InfraKey) {
       bankQ,
       spQ(supabase.from('scheduled_posts').select('id', { count: 'exact', head: true }))
         .in('status', ['done', 'failed']).gte('created_at', weekAgo),
-      prQ(supabase.from('post_runs').select('ok_count')).gte('created_at', weekAgo),
+      onlyDevicesRuns(prQ(supabase.from('post_runs').select('ok_count'))).gte('created_at', weekAgo),   // sans iRemoTech (lib/runSource.ts)
       spQ(supabase.from('scheduled_posts').select('*'))
         .eq('status', 'pending').order('scheduled_at', { ascending: true }).limit(5),
       spQ(supabase.from('scheduled_posts').select('*'))
         .in('status', ['done', 'failed']).order('executed_at', { ascending: false }).limit(8),
-      prQ(supabase.from('post_runs').select('*')).order('created_at', { ascending: false }).limit(8),
+      onlyDevicesRuns(prQ(supabase.from('post_runs').select('*'))).order('created_at', { ascending: false }).limit(8),
       supabase.from('profiles').select('display_name').eq('id', user.id).maybeSingle(),
       balanceP,
     ])

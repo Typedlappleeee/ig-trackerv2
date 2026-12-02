@@ -16,6 +16,11 @@ import { AutoContentArt } from '@/components/ToolArt'
 import { useTopReels, sharpest } from '@/components/CineHero'
 import { imgFallback } from '@/lib/curated'
 import { locale, useLang } from '@/lib/i18n'
+import { supabase } from '@/lib/supabase'
+import { onlyIrtRuns } from '@/lib/runSource'
+import { useConnections } from '@/lib/connections'
+import { openTool } from '@/lib/openTool'
+import SpaceMark from '@/components/SpaceMark'
 
 const ARROW = 'M5 12h14|M13 6l6 6-6 6'
 const KEYFRAMES = `
@@ -47,8 +52,27 @@ function irtLocal(): { phones: number; accounts: number } | null {
   } catch { return null }
 }
 
+/** Publications iRemoTech des 7 derniers jours (réussies / ratées), lues dans l'historique — jamais mélangées à GeeLark. */
+function useIrtWeek(user: User, org: OrgState, enabled: boolean): { ok: number; failed: number } | null {
+  const [v, setV] = useState<{ ok: number; failed: number } | null>(null)
+  const orgId = org.currentOrg?.id ?? null
+  useEffect(() => {
+    if (!enabled) return
+    let alive = true
+    const since = new Date(Date.now() - 7 * 864e5).toISOString()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let q: any = supabase.from('post_runs').select('ok_count,err_count').gte('created_at', since).limit(2000)
+    q = orgId ? q.eq('org_id', orgId) : q.eq('user_id', user.id).is('org_id', null)
+    void onlyIrtRuns(q).then((r: { data: { ok_count: number | null; err_count: number | null }[] | null }) => {
+      if (alive && r.data) setV({ ok: r.data.reduce((n, x) => n + (x.ok_count ?? 0), 0), failed: r.data.reduce((n, x) => n + (x.err_count ?? 0), 0) })
+    }, () => undefined)
+    return () => { alive = false }
+  }, [enabled, orgId, user.id])
+  return v
+}
+
 interface Svc {
-  id: string; name: string; tone: string; color: string; icon: string; tagline: string; badge?: string; big?: boolean
+  id: string; space?: InfraKey; name: string; tone: string; color: string; icon: string; tagline: string; badge?: string; big?: boolean
   stats: { v: ReactNode; l: string }[]; links: { l: string; go: () => void }[]; open: () => void; art: 'android' | 'iphone' | 'farm' | 'cloud' | 'page'
 }
 
@@ -118,7 +142,7 @@ function ServiceCard({ s, i, span, pick }: { s: Svc; i: number; span: number; pi
       <span aria-hidden style={{ position: 'absolute', inset: 0, zIndex: 3, background: s.big ? 'linear-gradient(90deg, #0E0E10 0%, rgba(14,14,16,0.96) 46%, rgba(14,14,16,0) 66%)' : 'linear-gradient(90deg, #0E0E10 0%, rgba(14,14,16,0.95) 55%, rgba(14,14,16,0.25) 100%)', pointerEvents: 'none' }} />
       <div style={{ position: 'relative', zIndex: 4, display: 'flex', flexDirection: 'column', gap: 12, height: '100%', boxSizing: 'border-box', padding: s.big ? '22px 24px 20px' : '20px 22px 18px', maxWidth: s.big ? 'calc(100% - 218px)' : '84%' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 38, height: 38, borderRadius: 11, flexShrink: 0, color: s.color, background: `rgba(${s.tone},0.14)`, border: `1px solid rgba(${s.tone},0.4)` }}><Icon d={s.icon} size={18} /></span>
+          {s.space ? <SpaceMark k={s.space} size={38} on /> : <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 38, height: 38, borderRadius: 11, flexShrink: 0, color: s.color, background: `rgba(${s.tone},0.14)`, border: `1px solid rgba(${s.tone},0.4)` }}><Icon d={s.icon} size={18} /></span>}
           <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span data-no-tr style={{ fontSize: s.big ? 21 : 18, fontWeight: 800, letterSpacing: '-0.03em', color: '#F4F4F5' }}>{s.name}</span>
@@ -162,6 +186,9 @@ export default function SfHome({ user, org, data, spaces, isAdmin, canBlowsome, 
   const hour = new Date().getHours()
   const [irt, setIrt] = useState<{ phones: number; accounts: number } | null>(null)
   useEffect(() => { setIrt(irtLocal()) }, [])
+  const irtWeek = useIrtWeek(user, org, spaces.includes('iremotech'))
+  const conns = useConnections(user, org)
+  const [startHidden, setStartHidden] = useState(() => { try { return localStorage.getItem('sf-home-start-hidden') === '1' } catch { return false } })
   const all = useMemo(() => visibleTools('scaleflow', isAdmin), [isAdmin])
   const byId = useMemo(() => new Map(all.map(t => [t.id, t])), [all])
   const recent = useMemo(() => recentTools().map(id => byId.get(id)).filter(Boolean).slice(0, 6) as Tool[], [byId])
@@ -174,36 +201,37 @@ export default function SfHome({ user, org, data, spaces, isAdmin, canBlowsome, 
   const G = INFRAS.geelark, R = INFRAS.iremotech, B = INFRAS.blowsome, C = INFRAS.cloud
   const svcs: Svc[] = [
     ...(spaces.includes('geelark') ? [{
-      id: 'geelark', name: G.name, tone: G.tone, color: G.color, icon: G.icon, big: true, art: 'android' as const,
+      id: 'geelark', space: 'geelark' as InfraKey, name: G.name, tone: G.tone, color: G.color, icon: G.icon, big: true, art: 'android' as const,
       tagline: 'Téléphones cloud Android : Reels, Stories, TikTok, warmup',
       stats: [{ v: num(data?.phoneCount), l: 'téléphones' }, { v: num(data?.weekPosts), l: 'posts · 7 j' }, { v: num(data?.upcoming.length), l: 'programmés' }],
       links: [{ l: 'Publier', go: go('publish', 'geelark') }, { l: 'Téléphones', go: go('phones') }, { l: 'Programmé', go: go('scheduled') }, { l: 'Warmup', go: go('warmup') }],
       open: () => onSpace('geelark'),
     }] : []),
     ...(spaces.includes('iremotech') ? [{
-      id: 'iremotech', name: R.name, tone: R.tone, color: R.color, icon: R.icon, big: true, art: 'iphone' as const,
+      id: 'iremotech', space: 'iremotech' as InfraKey, name: R.name, tone: R.tone, color: R.color, icon: R.icon, big: true, art: 'iphone' as const, badge: '🔥 Tendance',
       tagline: 'Vrais iPhones : Reels, Story CTA, warm-up, création de comptes',
-      stats: irt ? [{ v: fmtNumber(irt.phones), l: 'iPhones' }, { v: fmtNumber(irt.accounts), l: 'comptes' }] : [],
+      stats: [...(irt ? [{ v: fmtNumber(irt.phones), l: 'iPhones' }, { v: fmtNumber(irt.accounts), l: 'comptes' }] : []), ...(irtWeek ? [{ v: fmtNumber(irtWeek.ok), l: 'publiés · 7 j' }] : [])],
       links: [{ l: 'Suivi des comptes', go: go('irtResultats') }, { l: 'Posting', go: go('irtPosting') }, { l: 'Warm-up', go: go('irtWarmup') }, { l: 'Serveur', go: go('irtServeur') }],
       open: () => onSpace('iremotech'),
     }] : []),
     ...(spaces.includes('blowsome') ? [{
-      id: 'blowsome', name: B.name, tone: B.tone, color: B.color, icon: B.icon, badge: 'VIP', art: 'farm' as const,
+      id: 'blowsome', space: 'blowsome' as InfraKey, name: B.name, tone: B.tone, color: B.color, icon: B.icon, badge: 'VIP', art: 'farm' as const,
       tagline: 'Phone Farm et téléphones DuoPlus',
       stats: [], links: [{ l: 'Phone Farm', go: go('blowParc') }, { l: 'DuoPlus', go: go('blowDuo') }, { l: 'Posting', go: go('publish', 'blowsome') }],
       open: () => onSpace('blowsome'),
     }] : []),
     ...(spaces.includes('cloud') ? [{
-      id: 'cloud', name: C.name, tone: C.tone, color: C.color, icon: C.icon, badge: 'Bêta', art: 'cloud' as const,
+      id: 'cloud', space: 'cloud' as InfraKey, name: C.name, tone: C.tone, color: C.color, icon: C.icon, badge: 'Bêta', art: 'cloud' as const,
       tagline: 'Nos appareils, agent natif ScaleFlow',
       stats: [], links: [{ l: 'Mes appareils', go: go('cloud') }, { l: 'Proxies', go: go('proxies') }],
       open: () => onSpace('cloud'),
     }] : []),
     {
-      id: 'facebook', name: 'Pages Facebook', tone: '24,119,242', color: '#93C5FD', icon: 'M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z', art: 'page' as const,
-      tagline: 'Reels par l’API officielle de Meta, sans téléphone',
-      stats: [], links: [{ l: 'Publier un Reel', go: () => onOpenTool(tool('fbpages')) }],
-      open: () => onOpenTool(tool('fbpages')),
+      // pas un service de téléphones : publication PAR API sur les Pages (demande du propriétaire, 02/12/2026)
+      id: 'facebook', name: 'Reels Facebook', badge: 'API', tone: '24,119,242', color: '#93C5FD', icon: 'M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z', art: 'page' as const,
+      tagline: 'Par API, sans téléphone : toutes tes Pages en même temps',
+      stats: [], links: [{ l: 'Publier un Reel', go: go('fbReels') }],
+      open: go('fbReels'),
     },
   ]
   const bigs = svcs.filter(s => s.big).length, smalls = svcs.length - bigs
@@ -223,6 +251,20 @@ export default function SfHome({ user, org, data, spaces, isAdmin, canBlowsome, 
   const cols = narrow ? 1 : mid ? 2 : 3
   // rangée incomplète → une dernière tuile « Tous les outils » (jamais de trou dans la grille)
   if (commons.length % cols !== 0) commons.push({ t: tool('remix'), kicker: `${all.length} outils`, title: 'Tous les outils', text: 'Publier, créer, gérer tes comptes, analyser : tout le catalogue.', art: <span style={{ position: 'absolute', inset: 0, background: 'radial-gradient(120% 90% at 80% 0%, rgba(139,92,246,0.35), transparent 60%), radial-gradient(90% 80% at 0% 100%, rgba(236,72,153,0.22), transparent 60%), #0F0F11' }} />, open: go('explore') })
+
+  const hasService = !!conns.bearer || !!irt
+  const hasAccounts = (data?.phoneCount ?? 0) > 0 || (irt?.accounts ?? 0) > 0
+  const hasPosts = (data?.weekPosts ?? 0) > 0 || (irtWeek?.ok ?? 0) > 0
+  const steps: { done: boolean; t: string; d: string; cta: string; go: () => void }[] = [
+    { done: hasService, t: 'Relie un service', d: 'Colle ta clé GeeLark (ou iRemoTech) : ScaleFlow pilote tes téléphones avec.', cta: 'Ouvrir les intégrations', go: () => openTool(onNavigate, 'settings', { tab: 'integrations' }) },
+    { done: hasAccounts, t: 'Retrouve tes comptes', d: 'Tes téléphones et leurs comptes Instagram apparaissent tout seuls une fois le service relié.', cta: 'Voir mes téléphones', go: go('phones') },
+    { done: (data?.videoCount ?? 0) > 0, t: 'Remplis ta Banque', d: 'Dépose tes vidéos et photos, rangées par modèle : elles servent à tous tes services.', cta: 'Ouvrir la Banque', go: go('bank') },
+    { done: !!org.currentOrg, t: 'Invite ton équipe', d: 'Crée ton agence, ajoute tes managers et tes assistants, choisis ce que chacun peut faire.', cta: 'Gérer l’équipe', go: () => openTool(onNavigate, 'settings', { tab: 'team' }) },
+    { done: hasPosts, t: 'Publie ton premier post', d: 'Choisis une vidéo, coche des comptes, lance : le suivi se remplit tout seul.', cta: 'Publier', go: go('publish', 'geelark') },
+  ]
+  const stepsDone = steps.filter(x => x.done).length
+  const showStart = !!data && !conns.loading && !startHidden && stepsDone < steps.length
+  const hideStart = () => { setStartHidden(true); try { localStorage.setItem('sf-home-start-hidden', '1') } catch { /* stockage plein */ } }
 
   const chip = (v: ReactNode, l: string, onClick?: () => void) => (
     <button type="button" onClick={onClick} disabled={!onClick} style={{ display: 'inline-flex', alignItems: 'baseline', gap: 7, height: 34, padding: '0 14px', borderRadius: 99, border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(17,17,19,0.72)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', cursor: onClick ? 'pointer' : 'default', color: '#A1A1AA', fontSize: 12.5, fontWeight: 600 }}>
@@ -266,6 +308,32 @@ export default function SfHome({ user, org, data, spaces, isAdmin, canBlowsome, 
           </span>
         </div>
       </section>
+
+      {/* ══ Pour démarrer (nouvelle agence) ══ */}
+      {showStart && (
+        <section style={{ borderRadius: 22, border: '1px solid rgba(167,139,250,0.28)', background: 'linear-gradient(180deg, rgba(139,92,246,0.07), #0E0E10 60%)', padding: narrow ? 16 : '20px 22px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
+            <span style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.03em', color: '#F4F4F5' }}>Pour démarrer</span>
+            <span style={{ fontSize: 12.5, fontWeight: 650, color: '#C4B5FD' }}>{stepsDone} / {steps.length}</span>
+            <span style={{ flex: '1 1 120px', height: 5, borderRadius: 99, background: 'rgba(255,255,255,0.07)', overflow: 'hidden', maxWidth: 260 }}>
+              <span style={{ display: 'block', height: '100%', width: `${Math.round((stepsDone / steps.length) * 100)}%`, borderRadius: 99, background: 'linear-gradient(90deg,#8B5CF6,#EC4899)', transition: 'width .5s cubic-bezier(.2,.8,.2,1)' }} />
+            </span>
+            <button type="button" onClick={hideStart} style={{ marginLeft: 'auto', padding: '4px 8px', border: 'none', borderRadius: 7, background: 'transparent', color: '#7C7C86', fontSize: 12.5, cursor: 'pointer' }}>Masquer</button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(min(186px, 100%), 1fr))`, gap: 10 }}>
+            {steps.map((st, i) => (
+              <div key={st.t} style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: '13px 14px', borderRadius: 14, background: st.done ? 'rgba(74,222,128,0.05)' : '#121214', border: `1px solid ${st.done ? 'rgba(74,222,128,0.25)' : 'rgba(255,255,255,0.07)'}` }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: 99, flexShrink: 0, fontSize: 11.5, fontWeight: 800, color: st.done ? '#0A0A0B' : '#A1A1AA', background: st.done ? '#4ADE80' : 'rgba(255,255,255,0.07)' }}>{st.done ? <Icon d="M20 6L9 17l-5-5" size={12} sw={3} /> : i + 1}</span>
+                  <span style={{ fontSize: 13.5, fontWeight: 750, color: st.done ? '#A1A1AA' : '#F4F4F5', textDecoration: st.done ? 'line-through' : 'none' }}>{st.t}</span>
+                </span>
+                <span style={{ fontSize: 12.5, lineHeight: 1.5, color: '#8B8B94' }}>{st.d}</span>
+                {!st.done && <button type="button" onClick={st.go} style={{ alignSelf: 'flex-start', marginTop: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 11px', borderRadius: 9, border: '1px solid rgba(255,255,255,0.12)', background: 'rgba(255,255,255,0.05)', color: '#EDEDEF', fontSize: 12.5, fontWeight: 650, cursor: 'pointer' }}>{st.cta}<Icon d={ARROW} size={12} sw={2.2} /></button>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ══ Services ══ */}
       <section>

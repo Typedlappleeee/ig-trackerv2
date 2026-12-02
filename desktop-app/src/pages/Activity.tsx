@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StatBar } from '@/components/CineHero'
+import { onlyDevicesRuns } from '@/lib/runSource'
 import { PageHeader, UnderlineTabs } from '@/components/Kit'
 import type { User } from '@supabase/supabase-js'
 import { supabase, type ScheduledPost, type PostRun } from '@/lib/supabase'
@@ -114,7 +115,8 @@ export default function Activity({ theme, infra, user, org, onNavigate }: {
     setError(null)
     const scope = (q: any) => currentOrg ? q.eq('org_id', currentOrg.id) : q.eq('user_id', user.id).is('org_id', null)
     const [prRes, spRes] = await Promise.all([
-      scope(supabase.from('post_runs').select('id,type,ok_count,err_count,total,created_at,details'))
+      // Activité = les lancements des téléphones GeeLark / Cloud ; ceux d'iRemoTech ont leur page (Suivi des comptes)
+      onlyDevicesRuns(scope(supabase.from('post_runs').select('id,type,ok_count,err_count,total,created_at,details')))
         .order('created_at', { ascending: false }).limit(100),
       scope(supabase.from('scheduled_posts').select('*'))
         .in('status', ['done', 'failed']).order('executed_at', { ascending: false }).limit(100),

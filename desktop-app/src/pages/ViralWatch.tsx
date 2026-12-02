@@ -23,12 +23,13 @@ import { lastParisNoon } from '@/lib/parisNoon'
 import ViralTrends, { InsightCards } from '@/components/ViralTrends'
 
 type Scope = 'public' | 'private'
-type Region = 'fr' | 'us'
+type Region = 'fr' | 'de' | 'us'
 type Kind = 'reel' | 'feed'
 // Drapeaux dessinés (les emoji 🇫🇷 / 🇺🇸 s'affichent en « FR » / « US » sur Windows).
 function Flag({ c }: { c: Region }) {
   const S: React.CSSProperties = { display: 'block', borderRadius: 2, boxShadow: '0 0 0 1px rgba(255,255,255,0.15)', flexShrink: 0 }
   if (c === 'fr') return <svg viewBox="0 0 3 2" width="18" height="12" style={S} aria-hidden="true"><rect width="1" height="2" fill="#2B4BA8" /><rect x="1" width="1" height="2" fill="#F4F4F5" /><rect x="2" width="1" height="2" fill="#E1394B" /></svg>
+  if (c === 'de') return <svg viewBox="0 0 3 3" width="18" height="12" preserveAspectRatio="none" style={S} aria-hidden="true"><rect width="3" height="1" fill="#1A1A1A" /><rect y="1" width="3" height="1" fill="#DD0000" /><rect y="2" width="3" height="1" fill="#FFCE00" /></svg>
   return (
     <svg viewBox="0 0 19 10" width="18" height="12" style={S} aria-hidden="true" preserveAspectRatio="none">
       {Array.from({ length: 13 }, (_, i) => <rect key={i} y={(i * 10) / 13} width="19" height={10 / 13} fill={i % 2 ? '#F4F4F5' : '#D63A48'} />)}
@@ -36,29 +37,22 @@ function Flag({ c }: { c: Region }) {
     </svg>
   )
 }
-const REGION_LABEL: Record<Region, string> = { fr: 'France', us: 'USA' }
-const REGIONS: { v: Region; l: React.ReactNode }[] = (['fr', 'us'] as Region[]).map(v => ({ v, l: <><Flag c={v} />{REGION_LABEL[v]}</> }))
+const REGION_LABEL: Record<Region, string> = { fr: 'France', de: 'Allemagne', us: 'USA' }
+const REGION_KEYS: Region[] = ['fr', 'de', 'us']
 
-/** Filtres en pilules (plus lisibles que le segmenté compact) avec un petit intitulé. */
-function Pills<T extends string>({ label, value, onChange, options }: { label?: string; value: T; onChange: (v: T) => void; options: { v: T; l: React.ReactNode }[] }) {
+/** Filtre en MENU DÉROULANT (demande du propriétaire, 02/12/2026 : « des menus déroulants, que ça soit pas le bordel ») :
+ *  un intitulé et la valeur choisie, une ligne suffit pour tous les filtres. */
+function Drop<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: { v: T; l: string }[] }) {
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: 4, borderRadius: 12, background: '#0F0F11', border: '1px solid rgba(255,255,255,0.08)', flexWrap: 'wrap' }}>
-      {label && <span style={{ padding: '0 8px 0 6px', fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#7C7C86' }}>{label}</span>}
-      {options.map(o => {
-        const on = o.v === value
-        return (
-          <button key={o.v} type="button" aria-pressed={on} onClick={() => onChange(o.v)}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 32, padding: '0 12px', borderRadius: 9, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap', fontSize: 13, fontWeight: on ? 750 : 600,
-              background: on ? '#F4F4F5' : 'transparent', color: on ? '#0A0A0B' : '#A1A1AA', transition: 'background .15s ease, color .15s ease' }}
-            onMouseEnter={e => { if (!on) { e.currentTarget.style.background = 'rgba(255,255,255,0.06)'; e.currentTarget.style.color = '#EDEDEF' } }}
-            onMouseLeave={e => { if (!on) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#A1A1AA' } }}>
-            {o.l}
-          </button>
-        )
-      })}
-    </span>
+    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, padding: '0 4px 0 12px', borderRadius: 10, background: '#111113', border: '1px solid rgba(255,255,255,0.09)', cursor: 'pointer' }}>
+      <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.08em', textTransform: 'uppercase', color: '#7C7C86' }}>{label}</span>
+      <select value={value} onChange={e => onChange(e.target.value as T)} style={{ height: 32, padding: '0 4px', border: 'none', background: 'transparent', color: '#F4F4F5', fontSize: 13.5, fontWeight: 650, cursor: 'pointer', outline: 'none' }}>
+        {options.map(o => <option key={o.v} value={o.v} style={{ background: '#161618', color: '#EDEDEF' }}>{o.l}</option>)}
+      </select>
+    </label>
   )
 }
+
 interface Watch {
   id: string; username: string; niche: string; fetched_at: string | null; last_error: string | null; scope?: Scope; region?: Region; user_id?: string; org_id?: string | null
   // Profil Instagram (SQL 20261017) : rempli au relevé.
@@ -229,6 +223,7 @@ function MediaCard({ r, rank, big, fav, onOpen, onRecast, onFav }: { r: Reel; ra
   const podium = rank <= 3
   const slides = r.images?.length ?? 0
   const [bad, setBad] = useState(false)   // image introuvable même après réparation → tuile neutre
+  const face = useContext(AccountCtx)?.pic(r.username) ?? null
   return (
     <div role="button" tabIndex={0} title={feed ? 'Voir le post' : 'Voir le Reel'} onClick={onOpen} onKeyDown={e => { if (e.key === 'Enter') onOpen() }}
       onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
@@ -239,7 +234,11 @@ function MediaCard({ r, rank, big, fav, onOpen, onRecast, onFav }: { r: Reel; ra
         transition: 'transform .3s cubic-bezier(0.16,1,0.3,1), box-shadow .3s ease, border-color .3s ease', animation: `aIn .5s cubic-bezier(0.16,1,0.3,1) ${Math.min(rank, 18) * 22}ms both` }}>
       {r.thumb && !bad
         ? <img src={img(r.thumb, { code: r.code })} alt="" loading={rank <= 8 ? 'eager' : 'lazy'} onError={() => setBad(true)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: hover ? 'scale(1.05)' : 'scale(1)', transition: 'transform .8s cubic-bezier(0.16,1,0.3,1)' }} />
-        : <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#7C7C86', background: 'linear-gradient(160deg, rgba(139,92,246,0.16), #121214 70%)' }}><Icon d={feed ? I.image : I.play} size={28} /></span>}
+        : <span style={{ position: 'absolute', inset: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, color: '#D4D4D8', background: 'linear-gradient(160deg, rgba(139,92,246,0.22), #121214 70%)' }}>
+            {face && <img src={img(face, { user: r.username })} alt="" loading="lazy" onError={e => { e.currentTarget.style.display = 'none' }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', filter: 'blur(22px) saturate(1.25) brightness(0.7)', transform: 'scale(1.35)' }} />}
+            <span style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', width: 46, height: 46, borderRadius: 99, background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.3)' }}><Icon d={feed ? I.image : I.play} size={18} /></span>
+            <span style={{ position: 'relative', fontSize: 11, fontWeight: 650, color: 'rgba(255,255,255,0.75)', marginBottom: 46 }}>Aperçu indisponible</span>
+          </span>}
       <span style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, rgba(0,0,0,.5) 0%, transparent ${big ? 18 : 24}%, transparent ${big ? 55 : 45}%, rgba(0,0,0,.94) 100%)` }} />
       <span style={{ position: 'absolute', top: big ? 16 : 10, left: big ? 16 : 10, right: big ? 16 : 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -776,7 +775,7 @@ function ProfileView({ theme, username, rows, reels, favSet, onBack, onOpen, onL
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', margin: '2px 0 12px' }}>
           <span style={{ fontSize: 12, color: '#7C7C86' }}>{!list.length ? '' : effTab === 'feed' ? `${list.length} post(s) relevé(s) par ScaleFlow` : `${list.length} Reel(s) relevé(s) par ScaleFlow`}</span>
-          {list.length > 1 && <Pills value={sort} onChange={setSort} options={[{ v: 'recent', l: 'Récents' }, { v: 'views', l: effTab === 'feed' ? 'Plus likés' : 'Plus vus' }, { v: 'score', l: '×Normale' }]} />}
+          {list.length > 1 && <Drop label="Trier par" value={sort} onChange={setSort} options={[{ v: 'recent', l: 'Les plus récents' }, { v: 'views', l: effTab === 'feed' ? 'Les plus likés' : 'Les plus vus' }, { v: 'score', l: '×Normale' }]} />}
         </div>
         {list.length === 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: '56px 16px', textAlign: 'center' }}>
@@ -834,8 +833,8 @@ function Spark({ values }: { values: number[] }) {
 }
 
 // ── Gestion de la Sélection ScaleFlow (super-admin) ──────────────────────────
-function WatchPanel({ theme, list, onAdd, onRemove }: {
-  theme: Theme; list: Watch[]; onAdd: (names: string[], niche: string, region: Region) => Promise<boolean>; onRemove: (w: Watch) => void
+function WatchPanel({ theme, list, onAdd, onRemove, onRegion }: {
+  theme: Theme; list: Watch[]; onAdd: (names: string[], niche: string, region: Region) => Promise<boolean>; onRemove: (w: Watch) => void; onRegion: (w: Watch, r: Region) => void
 }) {
   const [adding, setAdding] = useState('')
   const [niche, setNiche] = useState('Modèles FR')
@@ -851,7 +850,7 @@ function WatchPanel({ theme, list, onAdd, onRemove }: {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <textarea value={adding} onChange={e => setAdding(e.target.value)} rows={3} placeholder={'Colle des @ ou liens Instagram (un par ligne)\n@modele1\nhttps://instagram.com/modele2'} style={TEXTAREA} />
           <div style={{ display: 'flex', gap: 8 }}>
-            <Pills value={region} onChange={setRegion} options={REGIONS} />
+            <Drop label="Marché" value={region} onChange={setRegion} options={REGION_KEYS.map(v => ({ v, l: REGION_LABEL[v] }))} />
             <input value={niche} onChange={e => setNiche(e.target.value)} placeholder="Niche (ex. Modèles FR)" style={FIELD} />
             <Btn theme={theme} label="Ajouter" icon="M12 5v14|M5 12h14" onClick={() => void add()} />
           </div>
@@ -861,7 +860,7 @@ function WatchPanel({ theme, list, onAdd, onRemove }: {
           {list.map(w => (
             <span key={w.id} title={w.last_error ?? (w.fetched_at ? `Relevé le ${new Date(w.fetched_at).toLocaleString('fr-FR')}` : 'Pas encore relevé')}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 26, padding: '0 4px 0 10px', borderRadius: 99, background: '#161618', border: `1px solid ${w.last_error ? 'rgba(251,191,36,0.4)' : 'rgba(255,255,255,0.09)'}`, fontSize: 12, color: '#EDEDEF' }}>
-              <Flag c={w.region ?? 'fr'} />
+              <button type="button" title={`Marché : ${REGION_LABEL[w.region ?? 'fr']} — clique pour changer`} onClick={() => onRegion(w, REGION_KEYS[(REGION_KEYS.indexOf(w.region ?? 'fr') + 1) % REGION_KEYS.length])} style={{ display: 'flex', padding: 0, border: 'none', background: 'transparent', cursor: 'pointer' }}><Flag c={w.region ?? 'fr'} /></button>
               <span data-no-tr>@{w.username}</span>
               <button type="button" onClick={() => onRemove(w)} aria-label="Retirer" style={{ display: 'flex', border: 'none', background: 'transparent', color: '#7C7C86', cursor: 'pointer', padding: 2 }}><Icon d="M18 6L6 18|M6 6l12 12" size={11} /></button>
             </span>
@@ -876,12 +875,20 @@ function parseHandles(text: string): string[] {
   return [...new Set(text.split(/[\s,;]+/).map(s => s.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/.*$/, '').replace(/\?.*$/, '').toLowerCase()).filter(s => /^[a-z0-9._]{1,30}$/.test(s)))]
 }
 
-export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { theme: Theme; user: User; org: OrgState; isAdmin: boolean; onNavigate?: (p: string) => void }) {
+export default function ViralWatch({ theme, user, org, isAdmin, onNavigate, tab: tabProp, onTab }: {
+  theme: Theme; user: User; org: OrgState; isAdmin: boolean; onNavigate?: (p: string) => void
+  /** rubrique choisie dans le menu de l'espace Veille (sans elle, la page garde ses onglets) */
+  tab?: Tab; onTab?: (t: Tab) => void
+}) {
   const { currentOrg } = org
   const orgId = currentOrg?.id ?? null
   const narrow = useNarrow(760)
   const [openArg] = useState(() => takeOpenArg<{ tab?: Tab | 'public' }>('viral'))
-  const [tab, setTab] = useState<Tab>(() => openArg?.tab === 'mine' ? 'mine' : openArg?.tab && openArg.tab !== 'public' ? openArg.tab : 'dash')
+  const [tabState, setTabState] = useState<Tab>(() => openArg?.tab === 'mine' ? 'mine' : openArg?.tab && openArg.tab !== 'public' ? openArg.tab : 'dash')
+  const tab = tabProp ?? tabState
+  const setTab = (t: Tab) => { if (onTab) onTab(t); else setTabState(t) }
+  // changer de rubrique referme le profil ouvert (sinon le menu semblerait ne rien faire)
+  useEffect(() => { setProfile(null) }, [tabProp])
   const [watch, setWatch] = useState<Watch[]>([])
   const [reels, setReels] = useState<Reel[]>([])
   const [favs, setFavs] = useState<Fav[]>([])
@@ -1009,6 +1016,12 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
     if (error) { toast(/duplicate|unique/i.test(error.message) ? 'Un de ces comptes est déjà suivi.' : `Échec : ${error.message}`, 'bad'); return false }
     toast(`${fresh.length} compte(s) ajouté(s) — relevé en cours…`, 'ok'); await load(); void refreshAll(); return true
   }
+  /** Change le marché d'un compte suivi (France / Allemagne / USA). */
+  async function setWatchRegion(w: Watch, region: Region) {
+    setWatch(ws => ws.map(x => x.id === w.id ? { ...x, region } : x))
+    const { error } = await supabase.from('viral_watch').update({ region }).eq('id', w.id)
+    if (error) { toast(`Échec : ${error.message}`, 'bad'); void load() } else toast(`@${w.username} : marché ${REGION_LABEL[region]}`, 'ok')
+  }
   async function removeWatch(w: Watch) {
     const { error } = await supabase.from('viral_watch').delete().eq('id', w.id)
     if (error) toast(`Échec : ${error.message}`, 'bad'); else void load()
@@ -1083,17 +1096,21 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
           onOpen={() => setOpen({ list, i })} onRecast={canRecast ? () => recast(r) : undefined} onFav={() => void toggleFav(r)} />)}
       </div>
     )
+  const PERIODS: { v: Range; l: string }[] = [{ v: '1', l: '24 heures' }, { v: '7', l: '7 jours' }, { v: '30', l: '30 jours' }]
+  /** Ligne de filtres en menus déroulants. `what` : dash (source + pays), list (tout + tri), trends (sans tri). */
+  const filterBar = (what: 'dash' | 'list' | 'trends', feed?: boolean) => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+      {mine.length > 0 && <Drop label="Comptes" value={source} onChange={setSource} options={[{ v: 'all', l: 'Tous' }, { v: 'public', l: 'Sélection ScaleFlow' }, { v: 'private', l: 'Mes comptes' }]} />}
+      {!noRegion && <Drop label="Pays" value={(fRegion || 'all') as Region | 'all'} onChange={v => setFRegion(v === 'all' ? '' : v)} options={[{ v: 'all', l: 'Tous les pays' }, ...REGION_KEYS.map(v => ({ v, l: REGION_LABEL[v] }))]} />}
+      {what !== 'dash' && <Drop label="Période" value={range} onChange={setRange} options={PERIODS} />}
+      {what !== 'dash' && niches.length > 1 && <Drop label="Niche" value={fNiche} onChange={setFNiche} options={[{ v: '', l: 'Toutes' }, ...niches.map(n => ({ v: n, l: n }))]} />}
+      {what === 'list' && <span style={{ marginLeft: 'auto' }}><Drop label="Trier par" value={sort} onChange={setSort} options={feed ? [{ v: 'views', l: 'Likes' }, { v: 'score', l: '×Normale' }, { v: 'recent', l: 'Les plus récents' }] : [{ v: 'views', l: 'Vues' }, { v: 'score', l: '×Normale' }, { v: 'likes', l: 'Likes' }, { v: 'recent', l: 'Les plus récents' }]} /></span>}
+    </div>
+  )
   const filters = (feed?: boolean) => (
     <>
       <StoriesTray list={srcWatch} reels={srcReels.filter(r => (r.kind ?? 'reel') === (feed ? 'feed' : 'reel'))} picOf={picOf} onOpen={openAccount} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-        {!noRegion && <Pills label="Pays" value={fRegion || 'all'} onChange={v => setFRegion(v === 'all' ? '' : v)} options={[{ v: 'all' as const, l: 'Tous' }, ...REGIONS]} />}
-        <Pills label="Période" value={range} onChange={setRange} options={[{ v: '1', l: '24 h' }, { v: '7', l: '7 jours' }, { v: '30', l: '30 jours' }]} />
-        {niches.length > 1 && <select value={fNiche} onChange={e => setFNiche(e.target.value)} style={{ ...FIELD, width: 'auto', height: 30 }}><option value="">Toutes les niches</option>{niches.map(n => <option key={n} value={n}>{n}</option>)}</select>}
-        <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Pills label="Trier" value={sort} onChange={setSort} options={feed ? [{ v: 'views', l: 'Likes' }, { v: 'score', l: '×Normale' }, { v: 'recent', l: 'Récents' }] : [{ v: 'views', l: 'Vues' }, { v: 'score', l: '×Normale' }, { v: 'likes', l: 'Likes' }, { v: 'recent', l: 'Récents' }]} />
-        </span>
-      </div>
+      {filterBar('list', feed)}
     </>
   )
 
@@ -1131,7 +1148,7 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
           {(admin || mine.length > 0) && <Btn theme={theme} tone="primary" icon={I.refresh} label={refreshing ?? (admin ? 'Actualiser tout' : 'Actualiser mes comptes')} disabled={!!refreshing} onClick={() => void refreshAll()} />}
         </span>
       </div>
-      {admin && manage && <WatchPanel theme={theme} list={watch.filter(w => w.scope === 'public')} onAdd={addAccounts} onRemove={removeWatch} />}
+      {admin && manage && <WatchPanel theme={theme} list={watch.filter(w => w.scope === 'public')} onAdd={addAccounts} onRemove={removeWatch} onRegion={setWatchRegion} />}
 
       {isAdmin && noV4 && !userView && (
         <div style={{ marginBottom: 12, padding: '9px 12px', borderRadius: 10, background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.3)', fontSize: 12.5, color: '#FCD34D' }}>
@@ -1139,7 +1156,8 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
         </div>
       )}
 
-      {/* Onglets + source */}
+      {/* Onglets (seulement hors de l'espace Veille, dont le menu choisit la rubrique) */}
+      {!tabProp && (
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16, borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
         <div style={{ display: 'flex', gap: 2, overflowX: 'auto', flex: '1 1 auto' }}>
           {TABS.map(([k, l, i]) => (
@@ -1149,10 +1167,9 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
             </button>
           ))}
         </div>
-        {(tab === 'dash' || tab === 'reels' || tab === 'feed' || tab === 'trends') && mine.length > 0 && (
-          <span style={{ paddingBottom: 6 }}><Segmented value={source} onChange={setSource} options={[{ v: 'all', l: 'Tout' }, { v: 'public', l: 'Sélection ScaleFlow' }, { v: 'private', l: 'Mes comptes' }]} /></span>
-        )}
       </div>
+      )}
+      {tabProp && <div style={{ height: 1, background: 'rgba(255,255,255,0.07)', margin: '2px 0 16px' }} />}
 
       {loading ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(180px,46%),1fr))', gap: 14 }}>
@@ -1160,6 +1177,7 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
         </div>
       ) : tab === 'dash' ? (
         <>
+          {(mine.length > 0 || !noRegion) && filterBar('dash')}
           <StoriesTray list={srcWatch} reels={dash.all7} picOf={picOf} onOpen={openAccount} />
           <StatBar items={[
             { l: 'Reels aujourd’hui', v: fmtNumber(dash.today.length), sub: <span style={{ color: '#7C7C86' }}>{fmtNumber(dash.all7.length)} sur 7 jours</span>, onClick: () => { setRange('1'); setTab('reels') } },
@@ -1221,11 +1239,7 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
         </>
       ) : tab === 'trends' ? (
         <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-            {!noRegion && <Pills label="Pays" value={fRegion || 'all'} onChange={v => setFRegion(v === 'all' ? '' : v)} options={[{ v: 'all' as const, l: 'Tous' }, ...REGIONS]} />}
-            <Pills label="Période" value={range} onChange={setRange} options={[{ v: '1', l: '24 h' }, { v: '7', l: '7 jours' }, { v: '30', l: '30 jours' }]} />
-            {niches.length > 1 && <select value={fNiche} onChange={e => setFNiche(e.target.value)} style={{ ...FIELD, width: 'auto', height: 30 }}><option value="">Toutes les niches</option>{niches.map(n => <option key={n} value={n}>{n}</option>)}</select>}
-          </div>
+          {filterBar('trends')}
           <ViralTrends reels={trendReels} period={range === '1' ? '24 h' : range === '7' ? '7 jours' : '30 jours'} />
         </>
       ) : tab === 'feed' ? (
@@ -1260,7 +1274,7 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate }: { 
               <span style={{ fontSize: 13, color: '#A1A1AA', lineHeight: 1.55 }}>Envoie les comptes à suivre (les tiens ou ceux de tes modèles). L’équipe ScaleFlow les active pour toi : ils seront relevés chaque jour à midi, visibles par toute ton équipe.</span>
               <textarea value={reqText} onChange={e => setReqText(e.target.value)} rows={4} placeholder={'Colle des @ ou liens Instagram (un par ligne)\n@moncompte\nhttps://instagram.com/monmodele'} style={TEXTAREA} />
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <Pills value={reqRegion} onChange={setReqRegion} options={REGIONS} />
+                <Drop label="Marché" value={reqRegion} onChange={setReqRegion} options={REGION_KEYS.map(v => ({ v, l: REGION_LABEL[v] }))} />
                 <input value={reqNote} onChange={e => setReqNote(e.target.value)} placeholder="Note (facultatif)" maxLength={500} style={{ ...FIELD, flex: '1 1 160px' }} />
                 <Btn theme={theme} tone="primary" label="Envoyer la demande" disabled={!reqText.trim()} onClick={() => void sendRequest()} />
               </div>

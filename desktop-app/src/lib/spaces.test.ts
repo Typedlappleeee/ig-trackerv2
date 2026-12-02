@@ -1,17 +1,22 @@
 import { describe, it, expect } from 'vitest'
-import { spaceFor, pageFits, visibleSpaces, SPACE_HOME, COMMON_PAGES } from './spaces'
+import { spaceFor, pageFits, visibleSpaces, viralTabOf, SPACE_HOME, COMMON_PAGES } from './spaces'
 
 const ALL = visibleSpaces(true, true), CLIENT = visibleSpaces(false, false)
 
 describe('espaces de ScaleFlow', () => {
   it('un client ne voit que l’espace commun et GeeLark ; l’accès Blowsome ouvre iRemoTech, Blowsome et Cloud', () => {
-    expect(CLIENT).toEqual(['scaleflow', 'geelark'])
-    expect(visibleSpaces(true, false)).toEqual(['scaleflow', 'geelark', 'iremotech', 'blowsome', 'cloud'])
+    expect(CLIENT).toEqual(['scaleflow', 'veille', 'geelark'])
+    expect(visibleSpaces(true, false)).toEqual(['scaleflow', 'veille', 'geelark', 'iremotech', 'blowsome', 'cloud'])
     expect(visibleSpaces(false, true)).toEqual(ALL)
   })
   it('la Banque, le Studio, la Veille… s’ouvrent toujours dans l’espace ScaleFlow', () => {
-    for (const from of ALL) for (const p of ['bank', 'studio', 'viral', 'links', 'blowContent', 'blowGenjutsu', 'explore'] as const) expect(spaceFor(p, from, ALL)).toBe('scaleflow')
+    for (const from of ALL) for (const p of ['bank', 'studio', 'links', 'blowContent', 'blowGenjutsu', 'explore', 'fbReels'] as const) expect(spaceFor(p, from, ALL)).toBe('scaleflow')
     expect(pageFits('bank', 'geelark')).toBe(false); expect(pageFits('bank', 'scaleflow')).toBe(true)
+  })
+  it('la Veille a son espace : chaque rubrique est une page, ouverte de partout', () => {
+    for (const from of ALL) for (const p of ['viral', 'viralReels', 'viralFeed', 'viralTrends', 'viralFavs', 'viralMine'] as const) expect(spaceFor(p, from, ALL)).toBe('veille')
+    expect(viralTabOf('viralFeed')).toBe('feed'); expect(viralTabOf('viral')).toBe('dash'); expect(viralTabOf('bank')).toBeNull()
+    expect(pageFits('viralReels', 'veille')).toBe(true); expect(pageFits('viralReels', 'scaleflow')).toBe(false)
   })
   it('une page d’un service ouverte depuis l’accueil bascule dans ce service', () => {
     expect(spaceFor('publish', 'scaleflow', ALL)).toBe('geelark')
@@ -35,6 +40,6 @@ describe('espaces de ScaleFlow', () => {
   })
   it('chaque espace a un accueil qui lui appartient ; les pages communes ne sont dans aucun service', () => {
     for (const s of ALL) expect(pageFits(SPACE_HOME[s], s)).toBe(true)
-    for (const p of COMMON_PAGES) for (const s of ['geelark', 'iremotech', 'blowsome', 'cloud'] as const) expect(pageFits(p, s)).toBe(false)
+    for (const p of COMMON_PAGES) for (const s of ['veille', 'geelark', 'iremotech', 'blowsome', 'cloud'] as const) expect(pageFits(p, s)).toBe(false)
   })
 })

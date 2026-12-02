@@ -12,6 +12,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-02e',
+    date: '2026-12-02',
+    title: { fr: 'La Veille a son espace, les chiffres ne se mélangent plus', en: 'Watch gets its own space, figures no longer mix' },
+    items: {
+      fr: [
+        'Les chiffres GeeLark (Comptes publiés, Activité, posts de la semaine) ne comptent plus les publications faites sur iRemoTech. Celles d’iRemoTech s’affichent sur sa carte de l’accueil.',
+        'La Veille de contenu a son propre espace à gauche, avec une page par rubrique : À la une, Tendances, Reels, Feed, Favoris, Comptes suivis.',
+        'Veille : marché Allemagne en plus de France et USA (clique le drapeau d’un compte pour changer son marché), filtres en menus déroulants sur une seule ligne.',
+        'Barre de gauche : vrais logos de GeeLark et d’iRemoTech. Reels Facebook devient une page à part « par API », hors de GeeLark.',
+        'Accueil : bloc « Pour démarrer » pour une nouvelle agence (relier un service, remplir la Banque, inviter l’équipe, premier post), et un groupe « Agence » dans le menu (équipe, abonnement).',
+      ],
+      en: [
+        'GeeLark figures (Published accounts, Activity, weekly posts) no longer count posts made on iRemoTech. iRemoTech posts show on its own card on the home page.',
+        'Content watch has its own space on the left, with one page per section: Highlights, Trends, Reels, Feed, Favourites, Tracked accounts.',
+        'Watch: Germany market added next to France and USA (click an account’s flag to change its market), filters as dropdown menus on a single row.',
+        'Left bar: real GeeLark and iRemoTech logos. Facebook Reels becomes its own “by API” page, outside GeeLark.',
+        'Home: a “Getting started” block for a new agency (connect a service, fill the Bank, invite the team, first post), and an “Agency” group in the menu (team, subscription).',
+      ],
+    },
+  },
+  {
     id: '2026-12-02d',
     date: '2026-12-02',
     title: { fr: 'Nouveau ScaleFlow : un accueil, et un espace par service', en: 'New ScaleFlow: one home, and one space per service' },

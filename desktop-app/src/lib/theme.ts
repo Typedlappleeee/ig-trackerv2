@@ -4,7 +4,8 @@
 
 // « scaleflow » = l'espace COMMUN (accueil, Banque, Studio, Veille, Liens…) : ce qui sert à tous les services.
 // Les autres clés sont les services eux-mêmes (GeeLark, iRemoTech, Blowsome, ScaleFlow Cloud).
-export type InfraKey = 'scaleflow' | 'geelark' | 'iremotech' | 'cloud' | 'blowsome'
+// « veille » = la Veille de contenu, un espace à elle (demande du propriétaire, 02/12/2026 : « un onglet complet juste pour la veille »).
+export type InfraKey = 'scaleflow' | 'veille' | 'geelark' | 'iremotech' | 'cloud' | 'blowsome'
 
 export interface Theme {
   cloud: boolean
@@ -98,6 +99,7 @@ export interface Infra {
   boot: string
   quota: string
   beta?: boolean
+  hot?: boolean   // service mis en avant (pastille « tendance » dans la barre des espaces et sur l'accueil)
 }
 
 export const INFRAS: Record<InfraKey, Infra> = {
@@ -106,6 +108,13 @@ export const INFRAS: Record<InfraKey, Infra> = {
     tone: '139,92,246', color: '#C4B5FD',
     icon: 'M3 11l9-8 9 8|M5 10v10h14V10|M10 20v-6h4v6',
     desc: 'Accueil · Banque, Studio, Veille : ce qui sert à tous tes services',
+    boot: '—', quota: '—',
+  },
+  veille: {
+    k: 'veille', name: 'Veille', short: 'Veille',
+    tone: '236,72,153', color: '#F9A8D4',
+    icon: 'M2 12h4l3-9 6 18 3-9h4',
+    desc: 'Veille de contenu · ce qui marche chez les comptes suivis',
     boot: '—', quota: '—',
   },
   geelark: {
@@ -120,7 +129,7 @@ export const INFRAS: Record<InfraKey, Infra> = {
     tone: '233,196,106', color: '#F3DDA0',
     icon: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M11 18h2',
     desc: 'Vrais iPhones · automatisation à l’écran',
-    boot: '~30 s', quota: 'par appareil',
+    boot: '~30 s', quota: 'par appareil', hot: true,
   },
   cloud: {
     k: 'cloud', name: 'ScaleFlow Cloud', short: 'Cloud',

@@ -8,9 +8,11 @@ import { fmtNumber } from '@/lib/data'
 import { searchTools, visibleTools } from '@/lib/tools'
 import { openTool } from '@/lib/openTool'
 import { useRuns } from '@/lib/runStore'
+import SpaceMark from '@/components/SpaceMark'
+import { COMMON_SPACES } from '@/lib/spaces'
 
 export type PageKey =
-  | 'sfHome'
+  | 'sfHome' | 'fbReels'
   | 'hub'
   | 'cloud' | 'phones' | 'proxies' | 'bank' | 'activity' | 'connections'
   | 'flows' | 'recipes' | 'publish' | 'automation' | 'warmup' | 'flowBuilder'
@@ -18,12 +20,12 @@ export type PageKey =
   | 'insights' | 'health'
   | 'blowParc' | 'blowContent' | 'blowTools' | 'blowAuto' | 'blowGenjutsu' | 'blowDuo'
   | 'irtHome' | 'irtSetup' | 'irtPhones' | 'irtIgAccounts' | 'irtPosting' | 'irtStory' | 'irtWarmup' | 'irtAccount' | 'irtComptes' | 'irtResultats' | 'irtServeur'
-  | 'scheduled' | 'links' | 'viral' | 'explore' | 'pricing' | 'genjutsu'
+  | 'scheduled' | 'links' | 'viral' | 'viralReels' | 'viralFeed' | 'viralTrends' | 'viralFavs' | 'viralMine' | 'explore' | 'pricing' | 'genjutsu'
   | 'admin'
   | 'settings'
 
 const GENJUTSU_ICON = 'M15 4V2|M15 16v-2|M8 9h2|M20 9h2|M17.8 11.8L19 13|M15 9h.01|M17.8 6.2L19 5|M3 21l9-9|M12.2 6.2L11 5'
-interface NavItem { k: PageKey; l: string; i: string; n?: number; soon?: string; out?: boolean }   // out = raccourci vers l'espace commun
+interface NavItem { k: PageKey; l: string; i: string; n?: number; soon?: string; out?: boolean; arg?: Record<string, unknown> }   // out = raccourci vers l'espace commun ; arg = onglet précis de la page
 interface NavSection { g: string | null; items: NavItem[] }
 
 const IC = {
@@ -59,9 +61,35 @@ function navFor(infra: InfraKey, phoneCount: number | null, videoCount: number |
         { k: 'blowContent', l: 'Auto-contenu', i: IC.bolt },
       ] },
       { g: 'Veille et analyse', items: [
-        // Veille : sélection ScaleFlow (gérée par le super-admin) + comptes suivis par chacun.
-        { k: 'viral', l: 'Veille de contenu', i: IC.pulse },
+        // la Veille a son propre espace (barre de gauche) : ici, un raccourci
+        { k: 'viral', l: 'Veille de contenu', i: IC.pulse, out: true },
         { k: 'links', l: 'Liens', i: IC.link },
+      ] },
+      // Publication SANS téléphone, par l'API officielle : ne dépend d'aucun service (demande du propriétaire, 02/12/2026).
+      { g: 'Publier par API', items: [
+        { k: 'fbReels', l: 'Reels Facebook', i: 'M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z', soon: 'API' },
+      ] },
+      // L'agence : équipe, rôles, abonnement — au même endroit pour tous les services.
+      { g: 'Agence', items: [
+        { k: 'settings', l: 'Équipe et réglages', i: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M23 21v-2a4 4 0 0 0-3-3.87|M16 3.13a4 4 0 0 1 0 7.75', arg: { tab: 'team' } },
+        { k: 'pricing', l: 'Abonnement', i: 'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z' },
+      ] },
+    ]
+  }
+  // Veille de contenu : une rubrique par page (Reels et Feed séparés, Tendances, favoris, comptes suivis).
+  if (infra === 'veille') {
+    return [
+      { g: null, items: [
+        { k: 'viral', l: 'À la une', i: IC.chart },
+        { k: 'viralTrends', l: 'Tendances', i: IC.pulse },
+      ] },
+      { g: 'Contenus', items: [
+        { k: 'viralReels', l: 'Reels', i: 'M6 4l14 8-14 8V4z' },
+        { k: 'viralFeed', l: 'Feed (photos)', i: 'M3 3h18v18H3z|M8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z|M21 15l-5-5L5 21' },
+      ] },
+      { g: 'Mes listes', items: [
+        { k: 'viralFavs', l: 'Favoris', i: 'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z' },
+        { k: 'viralMine', l: 'Comptes suivis', i: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M23 21v-2a4 4 0 0 0-3-3.87|M16 3.13a4 4 0 0 1 0 7.75' },
       ] },
     ]
   }
@@ -148,13 +176,13 @@ export function spaceNav(infra: InfraKey, o: { phoneCount: number | null; videoC
 
 /** Nom de chaque page dans le fil d'Ariane (précédé du nom de l'espace). */
 const TITLES: Record<PageKey, string> = {
-  sfHome: 'Accueil', hub: 'Tableau de bord', cloud: 'Mes appareils', phones: 'Téléphones', proxies: 'Proxies', bank: 'Banque', activity: 'Activité',
+  sfHome: 'Accueil', fbReels: 'Reels Facebook (API)', hub: 'Tableau de bord', cloud: 'Mes appareils', phones: 'Téléphones', proxies: 'Proxies', bank: 'Banque', activity: 'Activité',
   connections: 'Connexions IG', flows: 'Automatisation', recipes: 'Mes séquences', publish: 'Publication', automation: 'Automatisation', warmup: 'Warmup',
   flowBuilder: 'Flow Builder', studio: 'Studio vidéo', insights: 'Performances', health: 'Santé des comptes',
   blowParc: 'Phone Farm', blowAuto: 'Pilote Auto', blowContent: 'Auto-contenu', blowTools: 'Studio vidéo', blowGenjutsu: 'Genjutsu', blowDuo: 'DuoPlus',
   irtHome: 'Accueil', irtSetup: 'Setup compte', irtPhones: 'Téléphones', irtPosting: 'Posting', irtStory: 'Story', irtWarmup: 'Warm-up', irtAccount: 'Création de compte',
   irtIgAccounts: 'Comptes Instagram', irtComptes: 'Comptes créés', irtResultats: 'Suivi des comptes', irtServeur: 'Serveur',
-  scheduled: 'Programmé', links: 'Liens', viral: 'Veille de contenu', genjutsu: 'Genjutsu IA (ancien)', explore: 'Tous les outils', pricing: 'Abonnements',
+  scheduled: 'Programmé', links: 'Liens', viral: 'À la une', viralReels: 'Reels', viralFeed: 'Feed', viralTrends: 'Tendances', viralFavs: 'Favoris', viralMine: 'Comptes suivis', genjutsu: 'Genjutsu IA (ancien)', explore: 'Tous les outils', pricing: 'Abonnements',
   admin: 'Orgas & licences', settings: 'Réglages',
 }
 
@@ -221,26 +249,18 @@ export default function Shell({
       {rail && (
         <div style={{ width: 68, flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, padding: '8px 0 10px', background: '#070708', borderRight: '1px solid rgba(255,255,255,0.06)' }}>
           {spaces.map((k, i) => {
-            const o = INFRAS[k], on = infra === k, home = k === 'scaleflow'
+            const o = INFRAS[k], on = infra === k
             return (
               <Fragment key={k}>
                 <button type="button" onClick={() => onSpace(k)} title={`${o.name} — ${o.desc}`} aria-label={o.name} aria-current={on ? 'page' : undefined}
                   className="sf-rail" style={{ position: 'relative', width: 60, padding: '5px 0 4px', border: 'none', borderRadius: 12, background: 'transparent', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                  <span aria-hidden style={{ position: 'absolute', left: -4, top: 12, width: 3, height: on ? 26 : 0, borderRadius: 99, background: home ? '#A78BFA' : o.color, transition: 'height .2s cubic-bezier(0.16,1,0.3,1)' }} />
-                  {home ? (
-                    <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 5, width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg,#8B7CF6,#6D5AE6)', boxShadow: on ? '0 0 0 2px #070708, 0 0 0 3.5px rgba(167,139,250,0.75), 0 10px 24px -8px rgba(124,98,232,0.9)' : '0 6px 16px -8px rgba(124,98,232,0.7)', transition: 'box-shadow .2s ease' }}>
-                      <span style={{ width: 17, height: 3.4, borderRadius: 99, background: '#fff', transform: 'skewX(-14deg)' }} />
-                      <span style={{ width: 17, height: 3.4, borderRadius: 99, background: '#fff', transform: 'skewX(14deg)' }} />
-                    </span>
-                  ) : (
-                    <span className="sf-rail-ic" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 12, boxSizing: 'border-box', color: on ? o.color : '#8B8B94', background: on ? `rgba(${o.tone},0.14)` : 'rgba(255,255,255,0.03)', border: `1px solid ${on ? `rgba(${o.tone},0.5)` : 'rgba(255,255,255,0.07)'}`, transition: 'all .18s ease' }}>
-                      <Icon d={o.icon} size={18} />
-                    </span>
-                  )}
+                  <span aria-hidden style={{ position: 'absolute', left: -4, top: 12, width: 3, height: on ? 26 : 0, borderRadius: 99, background: k === 'scaleflow' ? '#A78BFA' : o.color, transition: 'height .2s cubic-bezier(0.16,1,0.3,1)' }} />
+                  <span className="sf-rail-ic" style={{ display: 'flex', borderRadius: 12 }}><SpaceMark k={k} size={40} on={on} /></span>
                   <span style={{ fontSize: 10, fontWeight: on ? 650 : 500, letterSpacing: '-0.015em', color: on ? '#EDEDEF' : '#7C7C86', lineHeight: 1 }}>{o.short}</span>
                   {o.beta && <span aria-hidden style={{ position: 'absolute', top: 2, right: 6, width: 7, height: 7, borderRadius: 99, background: '#22D3EE', border: '2px solid #070708' }} />}
+                  {o.hot && <span title="Tendance" style={{ position: 'absolute', top: -2, right: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', width: 18, height: 18, borderRadius: 99, background: 'linear-gradient(135deg,#F97316,#EF4444)', border: '2px solid #070708', color: '#fff', boxShadow: '0 4px 10px -3px rgba(239,68,68,0.8)' }}><svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" aria-hidden><path d="M12 2c0 6-5 8-5 13a5 5 0 0 0 10 0c0-5-5-7-5-13z" /></svg></span>}
                 </button>
-                {i === 0 && spaces.length > 1 && <span aria-hidden style={{ width: 26, height: 1, margin: '4px 0', background: 'rgba(255,255,255,0.08)' }} />}
+                {COMMON_SPACES.includes(k) && spaces[i + 1] && !COMMON_SPACES.includes(spaces[i + 1]) && <span aria-hidden style={{ width: 26, height: 1, margin: '4px 0', background: 'rgba(255,255,255,0.08)' }} />}
               </Fragment>
             )
           })}
@@ -249,7 +269,7 @@ export default function Shell({
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 40, height: 40, borderRadius: 12, border: '1px solid rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.03)', color: '#8B8B94', cursor: 'pointer' }}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-4.35-4.35" /></svg>
           </button>
-          <style>{`.sf-rail:hover .sf-rail-ic{color:#EDEDEF!important;border-color:rgba(255,255,255,0.18)!important}.sf-rail-ic:hover{color:#EDEDEF!important}`}</style>
+          <style>{`.sf-rail:hover .sf-rail-ic>*{opacity:1!important}.sf-rail-ic:hover{color:#EDEDEF!important}`}</style>
         </div>
       )}
 
@@ -273,7 +293,7 @@ export default function Shell({
               </>
             ) : <span style={{ display: 'flex', color: T.accentText }}><Icon d={inf.icon} size={16} /></span>) : (
               <>
-                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 8, flexShrink: 0, boxSizing: 'border-box', color: inf.color, background: `rgba(${inf.tone},0.12)`, border: `1px solid rgba(${inf.tone},0.35)` }}><Icon d={inf.icon} size={14} /></span>
+                <SpaceMark k={infra} size={26} on />
                 {navOpen && (
                   <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
                     <span data-no-tr style={{ fontSize: 14, fontWeight: 650, letterSpacing: '-0.02em', color: '#EDEDEF', whiteSpace: 'nowrap' }}>{inf.name}</span>
@@ -306,9 +326,7 @@ export default function Shell({
             padding: navOpen ? '0 8px' : '0', justifyContent: navOpen ? 'flex-start' : 'center', border: `1px solid ${infraOpen ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.08)'}`,
             borderRadius: 7, background: '#111113', cursor: 'pointer', textAlign: 'left', boxSizing: 'border-box', transition: 'border-color .12s ease',
           }}>
-            <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 22, height: 22, borderRadius: 5, background: '#18181B', border: '1px solid rgba(255,255,255,0.08)', boxSizing: 'border-box', color: T.accentText, flexShrink: 0 }}>
-              <Icon d={inf.icon} size={13} />
-            </span>
+            <SpaceMark k={infra} size={22} on />
             {navOpen && (
               <>
                 <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
@@ -334,9 +352,7 @@ export default function Shell({
                       display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '11px 12px', border: 'none', cursor: 'pointer', textAlign: 'left',
                       background: on ? 'rgba(255,255,255,0.07)' : 'transparent', transition: 'background .14s ease', boxSizing: 'border-box',
                     }}>
-                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 6, flexShrink: 0, boxSizing: 'border-box', background: `rgba(${o.tone},0.12)`, border: `1px solid rgba(${o.tone},0.3)`, color: o.color }}>
-                      <Icon d={o.icon} size={13} />
-                    </span>
+                    <SpaceMark k={o.k} size={26} on={on} />
                     <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <span data-no-tr style={{ fontSize: 12.5, fontWeight: 600, color: '#EDEDEF' }}>{o.name}</span>
@@ -383,7 +399,7 @@ export default function Shell({
               {sec.items.map(it => {
                 const on = page === it.k
                 return (
-                  <button key={it.k} onClick={() => setPage(it.k)} title={it.l} style={{
+                  <button key={`${it.k}:${it.l}`} onClick={() => it.arg ? openTool(setPage, it.k, it.arg) : setPage(it.k)} title={it.l} style={{
                     display: 'flex', alignItems: 'center', gap: 9, width: '100%', flexShrink: 0, height: 30,
                     padding: navOpen ? '0 9px' : '0', border: 'none', borderRadius: 6, cursor: 'pointer', boxSizing: 'border-box',
                     justifyContent: navOpen ? 'flex-start' : 'center',

@@ -6,7 +6,7 @@ import { useOrg, useHubData, firstNameFrom } from '@/lib/data'
 import { useLicense } from '@/lib/license'
 import Shell, { type PageKey } from '@/Shell'
 import Home from '@/pages/Home'
-import { ANYWHERE_PAGES, SPACE_HOME, isIrtPage, pageFits, spaceFor, visibleSpaces } from '@/lib/spaces'
+import { ANYWHERE_PAGES, SPACE_HOME, VIRAL_TABS, isIrtPage, pageFits, spaceFor, viralTabOf, visibleSpaces } from '@/lib/spaces'
 import { IrtVisible } from '@/lib/irtVisible'
 import { setLeaseOwner, runClientWatchguard } from '@/lib/phoneWatch'
 import { fetchAllPhones, stopPhones } from '@/lib/geelark'
@@ -60,6 +60,7 @@ const GenjutsuVip = lazy(() => import('@/pages/GenjutsuVip'))
 const Explore = lazy(() => import('@/pages/Explore'))
 const Pricing = lazy(() => import('@/pages/Pricing'))
 const SfHome = lazy(() => import('@/pages/SfHome'))
+const FbComposer = lazy(() => import('@/pages/FbComposer'))
 
 // Repli pendant le chargement d'une page (bref, discret, sans saut de mise en page).
 function PageLoader() {
@@ -234,14 +235,17 @@ export function AppInner({ user }: { user: User }) {
     : page === 'bank' ? <Bank theme={theme} infra={infra} user={user} org={org} onNavigate={nav} />
     : page === 'studio' || page === 'blowTools' ? <Studio theme={theme} infra={infra} user={user} org={org} onNavigate={nav} />
     : page === 'blowContent' ? <BlowContent user={user} org={org} onNavigate={nav} />
-    : page === 'viral' ? <ViralWatch theme={theme} user={user} org={org} isAdmin={license.isSuperAdmin} onNavigate={nav} />
     : page === 'links' ? <Links theme={theme} user={user} org={org} />
+    : page === 'fbReels' ? <FbComposer theme={theme} user={user} org={org} onBack={() => setPage('sfHome')} />
     : page === 'blowGenjutsu' ? (license.blowsome || license.isSuperAdmin   // Genjutsu (générateur) : accès Blowsome
       ? <GenjutsuVip user={user} org={org} isSuperAdmin={license.isSuperAdmin} />
       : <SfHome theme={theme} user={user} org={org} data={data} spaces={spaces} isAdmin={license.isSuperAdmin} canBlowsome={license.blowsome} onSpace={goSpace} onNavigate={setPage} onOpenTool={openT} />)
     : page === 'genjutsu' ? (license.isSuperAdmin   // ancienne version interne : admins uniquement
       ? <Genjutsu theme={theme} user={user} org={org} onNavigate={nav} />
       : <SfHome theme={theme} user={user} org={org} data={data} spaces={spaces} isAdmin={license.isSuperAdmin} canBlowsome={license.blowsome} onSpace={goSpace} onNavigate={setPage} onOpenTool={openT} />)
+    // ── Veille de contenu (son espace) : une seule page montée, la rubrique suit le menu ──
+    : viralTabOf(page) ? <ViralWatch theme={theme} user={user} org={org} isAdmin={license.isSuperAdmin} onNavigate={nav}
+        tab={viralTabOf(page)!} onTab={t => setPage((Object.keys(VIRAL_TABS) as (keyof typeof VIRAL_TABS)[]).find(k => VIRAL_TABS[k] === t) ?? 'viral')} />
     // ── Blowsome (VIP) ──
     : infra === 'blowsome'
     ? (page === 'blowParc' ? <BlowParc user={user} org={org} />

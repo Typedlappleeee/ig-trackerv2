@@ -6,7 +6,7 @@ import { openTool, takeOpenArg, recentTools } from './openTool'
 function mem() { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), clear: () => m.clear() } }
 beforeEach(() => { Object.assign(globalThis, { sessionStorage: mem(), localStorage: mem() }) })
 
-const PAGES = ['hub', 'publish', 'scheduled', 'studio', 'blowContent', 'warmup', 'flowBuilder', 'phones', 'viral', 'links', 'activity', 'bank', 'genjutsu']
+const PAGES = ['hub', 'publish', 'scheduled', 'studio', 'blowContent', 'warmup', 'flowBuilder', 'phones', 'viral', 'viralMine', 'links', 'activity', 'bank', 'genjutsu', 'fbReels']
 
 describe('catalogue d’outils', () => {
   it('ids uniques, pages connues', () => {

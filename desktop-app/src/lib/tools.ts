@@ -63,7 +63,7 @@ export const TOOLS: Tool[] = [
   { id: 'story', label: 'Story avec lien', desc: 'Une image et un sticker lien propre à chaque compte.', cat: 'publish', page: 'publish', arg: { mode: 'story' }, icon: I.link, a: '#EC4899', b: '#7C3AED', cost: '1 cr / compte', infra: GL },
   { id: 'tiktok', label: 'Vidéo TikTok', desc: 'Publie sur tous tes comptes TikTok d’un coup.', cat: 'publish', page: 'publish', arg: { mode: 'tiktok' }, icon: I.tiktok, a: '#25F4EE', b: '#FE2C55', badge: 'Nouveau', cost: '2 cr / compte', infra: GL },
   { id: 'photo', label: 'Post photo', desc: 'Photo ou carrousel + légende dans le feed.', cat: 'publish', page: 'publish', arg: { mode: 'photo' }, icon: I.photo, a: '#F97316', b: '#DB2777', cost: '2 cr / compte', gate: 'admin', infra: GL },
-  { id: 'fbpages', label: 'Reels Facebook', desc: 'Sur tes Pages Facebook par l’API officielle : sans téléphone, toutes en même temps.', cat: 'publish', page: 'publish', arg: { mode: 'fbpages' }, icon: I.send, a: '#1877F2', b: '#0B3B8C', badge: 'Nouveau', cost: '2 cr / Page' },
+  { id: 'fbpages', label: 'Reels Facebook', desc: 'Sur tes Pages Facebook par l’API officielle : sans téléphone, toutes en même temps.', cat: 'publish', page: 'fbReels', icon: I.send, a: '#1877F2', b: '#0B3B8C', badge: 'Nouveau', cost: '2 cr / Page' },
   { id: 'cross', label: 'Cross-posting', desc: 'Facebook, Shorts, X, Threads, Reddit, Pinterest.', cat: 'publish', page: 'publish', arg: { mode: 'cross' }, icon: I.globe, a: '#38BDF8', b: '#1E3A8A', cost: '2 cr / compte · réseau', gate: 'admin', infra: GL },
   { id: 'scheduled', label: 'Posts programmés', desc: 'Tout ce qui part plus tard, annulable et remboursé.', cat: 'publish', page: 'scheduled', arg: { view: 'list' }, icon: I.clock, a: '#60A5FA', b: '#312E81', infra: GL },
   { id: 'calendar', label: 'Calendrier', desc: 'Semaine / mois, glisse un post pour le décaler.', cat: 'publish', page: 'scheduled', arg: { view: 'calendar' }, icon: I.cal, a: '#34D399', b: '#065F46', infra: GL },
@@ -86,7 +86,7 @@ export const TOOLS: Tool[] = [
   { id: 'phones', label: 'Téléphones', desc: 'Tes cloud phones : état, allumage, comptes associés.', cat: 'accounts', page: 'phones', icon: I.phone, a: '#64748B', b: '#0F172A', infra: GL },
   // ── Analyser
   { id: 'viral', label: 'Veille Reels', desc: 'Les Reels qui explosent en ce moment, FR et US.', cat: 'analyze', page: 'viral', arg: { tab: 'public' }, icon: I.pulse, a: '#F97316', b: '#7F1D1D', badge: 'Nouveau' },
-  { id: 'viral-mine', label: 'Suivi de mes comptes', desc: 'Quelles vidéos marchent le mieux sur tes comptes.', cat: 'analyze', page: 'viral', arg: { tab: 'mine' }, icon: I.chart, a: '#FDBA74', b: '#9A3412' },
+  { id: 'viral-mine', label: 'Suivi de mes comptes', desc: 'Quelles vidéos marchent le mieux sur tes comptes.', cat: 'analyze', page: 'viralMine', icon: I.chart, a: '#FDBA74', b: '#9A3412' },
   { id: 'links', label: 'Liens trackés', desc: 'Visites, clics et taux de clic par compte, en direct.', cat: 'analyze', page: 'links', arg: { tab: 'dash' }, icon: I.link, a: '#F472B6', b: '#831843', badge: 'Nouveau' },
   { id: 'link-pages', label: 'Pages de liens', desc: 'Ta page façon Linktree, animée et 100 % perso.', cat: 'analyze', page: 'links', arg: { tab: 'pages' }, icon: I.sparkle, a: '#FDA4AF', b: '#BE185D' },
   { id: 'activity', label: 'Activité', desc: 'Historique de chaque run, relance des échecs en 1 clic.', cat: 'analyze', page: 'activity', icon: I.activity, a: '#A1A1AA', b: '#27272A' },

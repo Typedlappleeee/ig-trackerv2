@@ -7,19 +7,23 @@ import type { PageKey } from '@/Shell'
 import type { InfraKey } from '@/lib/theme'
 
 /** Ordre d'affichage dans la barre des espaces. */
-export const SPACE_ORDER: InfraKey[] = ['scaleflow', 'geelark', 'iremotech', 'blowsome', 'cloud']
+export const SPACE_ORDER: InfraKey[] = ['scaleflow', 'veille', 'geelark', 'iremotech', 'blowsome', 'cloud']
+/** Espaces qui ne sont pas des services de téléphones (séparés des services dans la barre). */
+export const COMMON_SPACES: InfraKey[] = ['scaleflow', 'veille']
 /** Page d'accueil de chaque espace. */
-export const SPACE_HOME: Record<InfraKey, PageKey> = { scaleflow: 'sfHome', geelark: 'hub', iremotech: 'irtHome', blowsome: 'hub', cloud: 'hub' }
+export const SPACE_HOME: Record<InfraKey, PageKey> = { scaleflow: 'sfHome', veille: 'viral', geelark: 'hub', iremotech: 'irtHome', blowsome: 'hub', cloud: 'hub' }
 /** Espaces réservés à l'accès Blowsome (ou au super-admin). */
 const VIP: InfraKey[] = ['iremotech', 'blowsome', 'cloud']
 
 /** Pages communes : elles vivent dans l'espace ScaleFlow, quel que soit l'endroit d'où on les ouvre. */
-export const COMMON_PAGES: PageKey[] = ['sfHome', 'explore', 'bank', 'studio', 'blowTools', 'blowContent', 'blowGenjutsu', 'genjutsu', 'viral', 'links']
+export const COMMON_PAGES: PageKey[] = ['sfHome', 'explore', 'bank', 'studio', 'blowTools', 'blowContent', 'blowGenjutsu', 'genjutsu', 'links', 'fbReels']
 /** Pages sans espace : elles s'ouvrent là où on est (réglages, abonnements, admin). */
 export const ANYWHERE_PAGES: PageKey[] = ['settings', 'pricing', 'admin']
 /** Pages propres à un ou plusieurs services (le 1er de la liste = celui où on va par défaut). */
 const SERVICE_PAGES: Partial<Record<PageKey, InfraKey[]>> = {
   hub: ['geelark', 'blowsome', 'cloud'],
+  // Veille de contenu : chaque rubrique est une page de son espace
+  viral: ['veille'], viralReels: ['veille'], viralFeed: ['veille'], viralTrends: ['veille'], viralFavs: ['veille'], viralMine: ['veille'],
   phones: ['geelark'], publish: ['geelark', 'blowsome'], flowBuilder: ['geelark'], scheduled: ['geelark'], warmup: ['geelark'],
   activity: ['geelark', 'cloud'], connections: ['geelark'], flows: ['geelark'], automation: ['geelark'], health: ['geelark', 'cloud'], insights: ['geelark', 'cloud', 'blowsome'],
   cloud: ['cloud'], proxies: ['cloud'], recipes: ['cloud'],
@@ -48,4 +52,10 @@ export function pageFits(page: PageKey, space: InfraKey): boolean {
   if (COMMON_PAGES.includes(page)) return space === 'scaleflow'
   if (isIrtPage(page)) return space === 'iremotech'
   return (SERVICE_PAGES[page] ?? ['geelark']).includes(space)
+}
+/** Rubrique de la Veille affichée par une page (null = pas une page de la Veille). Pure. */
+export const VIRAL_TABS = { viral: 'dash', viralReels: 'reels', viralFeed: 'feed', viralTrends: 'trends', viralFavs: 'favs', viralMine: 'mine' } as const
+export type ViralTab = typeof VIRAL_TABS[keyof typeof VIRAL_TABS]
+export function viralTabOf(page: PageKey): ViralTab | null {
+  return (VIRAL_TABS as Record<string, ViralTab>)[page] ?? null
 }
