@@ -23,10 +23,58 @@ export function phoneAlerts(results: RunResult[] | undefined): { phone: string; 
 }
 export interface ServerRun {
   id: string; kind?: string | null; title: string | null; status: ServerRunStatus; cancel_requested: boolean
-  progress: { total?: number; done?: number; ok?: number; results?: RunResult[]; runAt?: string; resumedAt?: string }; error: string | null
+  progress: { total?: number; done?: number; ok?: number; results?: RunResult[]; runAt?: string; resumedAt?: string; planned?: number; skipped?: SkipRec[] }; error: string | null
   created_by_name: string | null; created_at: string; started_at: string | null; finished_at: string | null; worker_id: string | null
 }
 export interface ServerLog { id: number; at: string; line: string }
+/** Posts ignorés d'un compte prévu mais introuvable sur son iPhone (p = iPhone, n = compte, c = nombre de posts). */
+export interface SkipRec { p: string; n: string; c: number }
+
+// ── Posts IGNORÉS : un compte prévu n'est plus sur l'iPhone (déconnecté, banni, renommé) → ses posts ne sont pas tentés
+// et sortent du total (« 250 post(s) » au titre, « 165/165 » au compteur : vu le 02/12/2026, 17 comptes sur 50). ──────
+/** Nombre de tâches PRÉVUES : gardé par le programme serveur (VERSION 10+), sinon relu à la fin du titre
+ *  (« … · 250 post(s) »). null = inconnu. Pure. */
+export function plannedOf(r: Pick<ServerRun, 'title' | 'progress'>): number | null {
+  const p = r.progress?.planned
+  if (typeof p === 'number' && p > 0) return p
+  const m = /·\s*(\d+)\s+(?:post|compte|lecture)\(s\)\s*$/.exec(r.title ?? '')
+  return m ? Number(m[1]) : null
+}
+/** Nombre de tâches ignorées (prévues, jamais tentées : compte introuvable sur l'iPhone). Pure. */
+export function ignoredOf(r: Pick<ServerRun, 'title' | 'progress' | 'status'>): number {
+  if (r.status === 'scheduled' || r.status === 'queued') return 0
+  const planned = plannedOf(r), total = r.progress?.total
+  return planned != null && typeof total === 'number' ? Math.max(0, planned - total) : 0
+}
+const acct = (s: string) => s.trim().replace(/^@/, '').toLowerCase()
+export interface PhoneDrift { phone: string; missing: { n: string; c: number }[]; extra: string[] }
+/** Écart entre la liste de ScaleFlow et les iPhones, lu dans le journal d'une session : par iPhone, les comptes prévus
+ *  introuvables (`missing`, avec leurs posts ignorés) et les comptes lus sur l'iPhone qui n'avaient rien de prévu
+ *  (`extra` : présents sur le téléphone, absents de la liste). Pure. */
+export function listDrift(lines: string[]): PhoneDrift[] {
+  const m = new Map<string, { planned: Set<string>; seen: Map<string, string>; missing: Map<string, { n: string; c: number }> }>()
+  for (const raw of lines) {
+    const t = raw.replace(/^\n+/, '').match(/^\[([^\]]+)\]\s*([\s\S]*)$/)
+    if (!t) continue
+    const msg = t[2].replace(/^\s+/, '')
+    const e = m.get(t[1]) ?? { planned: new Set<string>(), seen: new Map<string, string>(), missing: new Map<string, { n: string; c: number }>() }
+    let x: RegExpMatchArray | null
+    if ((x = msg.match(/^📦 \S+ « (@[^»]+?) »/))) e.planned.add(acct(x[1]))
+    else if ((x = msg.match(/^❌ @\S+ n’est pas dans la liste des comptes de cet iPhone \(lu : ([^)]*)\)/))) { for (const n of x[1].split(',')) { const k = acct(n); if (k) e.seen.set(k, n.trim()) } }
+    else if ((x = msg.match(/^🔎 compte « ([^»]+?) » introuvable sur cet iPhone(?: → (\d+) post)?/))) { const k = acct(x[1]), cur = e.missing.get(k); e.missing.set(k, { n: x[1].trim(), c: (cur?.c ?? 0) + (x[2] ? Number(x[2]) : 1) }) }
+    else continue
+    m.set(t[1], e)
+  }
+  return [...m.entries()].map(([phone, e]) => ({ phone, missing: [...e.missing.values()], extra: [...e.seen.entries()].filter(([k]) => !e.planned.has(k) && !e.missing.has(k)).map(([, n]) => n) }))
+    .filter(d => d.missing.length || d.extra.length)
+}
+/** Réussis / ratés par iPhone d'après les résultats par tâche de la session (exacts, contrairement au journal quand il
+ *  n'est chargé qu'en partie). Pure. */
+export function phoneCounts(results: RunResult[] | undefined): Map<string, { ok: number; fail: number }> {
+  const m = new Map<string, { ok: number; fail: number }>()
+  for (const r of results ?? []) { const k = r.p || r.d, c = m.get(k) ?? { ok: 0, fail: 0 }; if (r.ok) c.ok++; else c.fail++; m.set(k, c) }
+  return m
+}
 type Scope = { orgId: string | null; userId: string }
 const missing = (m: string) => /relation|does not exist|schema cache|not find/i.test(m)
 

@@ -141,3 +141,44 @@ describe('page Serveur : planning du jour et causes des échecs', async () => {
     expect(failureCauses([], 0)).toEqual([])
   })
 })
+
+describe('session serveur : posts ignorés (compte prévu introuvable sur l’iPhone)', async () => {
+  vi.mock('./supabase', () => ({ supabase: {} }))
+  const { plannedOf, ignoredOf, listDrift, phoneCounts } = await import('./irtServer')
+  it('nombre prévu : gardé par le serveur, sinon relu à la fin du titre', () => {
+    expect(plannedOf({ title: '🎬 Reels · 10 iPhone(s) · 250 post(s)', progress: {} })).toBe(250)
+    expect(plannedOf({ title: '↻ Reprise · Story CTA · 2 iPhone(s) · 8 compte(s)', progress: {} })).toBe(8)
+    expect(plannedOf({ title: 'Reels · 10 iPhone(s) · 250 post(s)', progress: { planned: 120 } })).toBe(120)
+    expect(plannedOf({ title: 'Session', progress: {} })).toBeNull()
+  })
+  it('« 250 post(s) » au titre et « 165/165 » au compteur = 85 ignorés', () => {
+    const run = { title: 'Reels · 10 iPhone(s) · 250 post(s)', status: 'done' as const, progress: { total: 165, done: 165, ok: 165 } }
+    expect(ignoredOf(run)).toBe(85)
+    expect(ignoredOf({ ...run, progress: { total: 250, done: 10, ok: 10 } })).toBe(0)
+    expect(ignoredOf({ ...run, status: 'scheduled' as const })).toBe(0)            // pas commencée : rien d'ignoré
+    expect(ignoredOf({ ...run, title: 'Session' })).toBe(0)                         // nombre prévu inconnu : on ne dit rien
+  })
+  it('écart avec les iPhones lu dans le journal : comptes introuvables et comptes présents sans rien de prévu', () => {
+    const d = listDrift([
+      '[P9] \n📦 compte « @sora » · v1',
+      '[P9] ✅ « @sora » publié',
+      '[P9] \n📦 compte « @ginna » · v2',
+      '[P9] ❌ @ginna n’est pas dans la liste des comptes de cet iPhone (lu : @sora, @Elly, @kendra)',
+      '[P9]    → compte déconnecté de cet iPhone (ou banni) : reconnecte-le dans Instagram',
+      '[P9] 🔎 compte « @ginna » introuvable sur cet iPhone → 5 post(s) ignoré(s), pas compté(s) comme échec',
+      '[P9] \n📦 compte « @kendra » · v3',
+      '[P2] \n📦 compte « @ok » · v4',
+      '[P2] ✅ « @ok » publié',
+      '[P3] 🔎 compte « @seul » introuvable sur cet iPhone → ignoré, pas compté comme échec',
+    ])
+    expect(d).toEqual([
+      { phone: 'P9', missing: [{ n: '@ginna', c: 5 }], extra: ['@Elly'] },           // @kendra avait un post prévu, @sora aussi
+      { phone: 'P3', missing: [{ n: '@seul', c: 1 }], extra: [] },
+    ])
+    expect(listDrift(['[P2] ✅ « @ok » publié'])).toEqual([])
+  })
+  it('réussis / ratés par iPhone d’après les résultats par tâche', () => {
+    const c = phoneCounts([{ d: 'd1', p: 'P1', n: '@a', ok: true }, { d: 'd1', p: 'P1', n: '@a', ok: false }, { d: 'd2', n: '@b', ok: true }])
+    expect(c.get('P1')).toEqual({ ok: 1, fail: 1 }); expect(c.get('d2')).toEqual({ ok: 1, fail: 0 }); expect(phoneCounts(undefined).size).toBe(0)
+  })
+})

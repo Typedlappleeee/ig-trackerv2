@@ -134,6 +134,29 @@ const toVid = (r: BankRowLite, fallback: string): ServerVid => ({ id: r.id, titl
 
 /** Scan quotidien : iPhones traités en même temps (le programme serveur plafonne lui-même). */
 export const SCAN_POOL = 12
+/** Scan quotidien : plus aucune lecture de statut à partir de cette heure (heure de Paris), pour que les iPhones soient
+ *  libres quand l'équipe arrive (demande du propriétaire, 02/12/2026 : « à partir de 7 h on stop »). Scan lancé à 4 h :
+ *  iRemoTech lit 50 statuts par heure, donc trois vagues (4 h, 5 h, 6 h). Réglable sur la carte du scan (`opts.statusStop`,
+ *  « » = pas d'arrêt). */
+export const SCAN_STATUS_STOP = '07:00'
+/** Fin de la plage des statuts d'un scan qui commence à `from` : le prochain passage de l'heure `stop` (heure de Paris).
+ *  0 = hors plage (ce passage est dans plus de `maxH` heures : scan lancé en journée → aucun statut n'est lu) ;
+ *  null = pas d'heure d'arrêt. Pure. */
+export function statusDeadline(stop: string | undefined, from: number, maxH = 8, tz = PARIS): number | null {
+  const t = cleanTimes([stop ?? ''])[0]
+  if (!t) return null
+  const at = nextRun({ times: [t], days: [], tz }, from)
+  if (at == null) return null
+  return at - from <= maxH * 3_600_000 ? at : 0
+}
+/** Ordre des iPhones pour les statuts : il tourne d'un jour sur l'autre (jour de Paris), pour que ce ne soient pas
+ *  toujours les mêmes iPhones, en fin de liste, qui restent sans lecture quand l'heure d'arrêt tombe. Pure. */
+export function rotateByDay<T>(list: T[], at: number, tz = PARIS): T[] {
+  if (list.length < 2) return [...list]
+  const day = Math.floor((at + tzOffset(at, tz)) / 86_400_000)
+  const start = ((day * 5) % list.length + list.length) % list.length
+  return [...list.slice(start), ...list.slice(0, start)]
+}
 /** Plan d'un passage de la routine. Lève une erreur claire quand il ne peut pas être fabriqué (pas assez de vidéos…). */
 export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promise<ServerPlan> {
   const rnd = env.rnd ?? Math.random
@@ -157,7 +180,7 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
     const phones: ServerPlan['phones'] = status
       ? [...out, { dev: '__status__', name: 'Statut Instagram', step: 'status', jobs: [], targets: out.map(p => ({ dev: p.dev, name: p.name, n: (p.known ?? []).filter(c => c.startsWith('@')).length })) }]
       : out
-    return { kind: 'scan', opts: { ...def.opts, parallel: false, pool: SCAN_POOL, statusLater: status }, phones }
+    return { kind: 'scan', opts: { ...def.opts, parallel: false, pool: SCAN_POOL, statusLater: status, statusStop: def.opts?.statusStop ?? SCAN_STATUS_STOP }, phones }
   }
   // comptes de chaque iPhone : la sélection gardée, sinon tous ceux connus à cet instant
   const phones: { dev: string; name: string; targets: string[] }[] = []

@@ -5,11 +5,11 @@
 // Visible par toute l'agence. Les résultats par compte vont aussi dans la page Résultats.
 import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, rescheduleServerRun, relaunchFailed, resumeInterrupted, deleteServerRun, listWorkers, phoneProgress, failedJobs, runStats,
+  listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, rescheduleServerRun, relaunchFailed, resumeInterrupted, deleteServerRun, listWorkers, phoneProgress, failedJobs, runStats, ignoredOf, listDrift, phoneCounts, plannedOf,
   listRoutines, setRoutineEnabled, setRoutineOpt, setRoutineTime, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
-import { describeRhythm, ROUTINE_LABEL, fmtZoned, PARIS, parisInputToUtc, utcToParisInput } from '@/lib/irtRoutine'
+import { describeRhythm, ROUTINE_LABEL, fmtZoned, PARIS, parisInputToUtc, utcToParisInput, SCAN_STATUS_STOP } from '@/lib/irtRoutine'
 import { ServerTimeline, ServerFailures } from '@/components/IrtServerDay'
 import { confirmDialog, toast } from '@/lib/ui'
 
@@ -74,6 +74,8 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
   const [resched, setResched] = useState<{ id: string; mode: 'move' | 'resume'; at: string } | null>(null)
   const [tickN, setTickN] = useState(0)
   const lastId = useRef(0)
+  const allLines = useRef<string[]>([])   // journal ENTIER de la session ouverte (les lignes affichées sont limitées aux 3 000 dernières)
+  const [, setLogN] = useState(0)
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -97,14 +99,25 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
 
   // journal de la session ouverte, en direct (toutes les 3 s)
   useEffect(() => {
-    setLogs([]); lastId.current = 0
+    setLogs([]); lastId.current = 0; allLines.current = []; setLogN(0)
     if (!open) return
     let alive = true
+    // TOUT le journal est lu d'un trait à l'ouverture (500 lignes par appel), puis seulement les nouvelles lignes : les
+    // pastilles par iPhone et les comptes ignorés se comptent sur le journal entier (`allLines`), pas sur ce qui est affiché
+    let pulling = false
     const pull = async () => {
-      const rows = await fetchServerLogs(open, lastId.current)
-      if (!alive || !rows.length) return
-      lastId.current = rows[rows.length - 1].id
-      setLogs(l => [...l, ...rows].slice(-3000))
+      if (pulling) return
+      pulling = true
+      try {
+        for (let k = 0; k < 80 && alive; k++) {
+          const rows = await fetchServerLogs(open, lastId.current)
+          if (!alive || !rows.length) break
+          lastId.current = rows[rows.length - 1].id
+          allLines.current.push(...rows.map(r => r.line))
+          setLogs(l => [...l, ...rows].slice(-3000)); setLogN(allLines.current.length)
+          if (rows.length < 500) break
+        }
+      } finally { pulling = false }
       requestAnimationFrame(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight })
     }
     void pull()
@@ -124,12 +137,20 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
   const st24 = runStats(runs, Date.now() - 864e5)
   const online = (workers ?? []).filter(w => w.online)
 
+  const plannedLabel = (r: ServerRun) => { const n = plannedOf(r); return n != null ? `${n} prévu(s)` : 'ceux prévus' }
   const runRow = (r: ServerRun) => {
     const st = STATUS[r.status] ?? STATUS.queued, p = r.progress ?? {}
     const live = r.status === 'running' || r.status === 'queued'
     const total = p.total ?? 0, done = p.done ?? 0, ok = p.ok ?? 0, ko = Math.max(0, done - ok)
     const isOpen = open === r.id
-    const phones = isOpen ? phoneProgress(logs.map(l => l.line)) : []
+    // réussis / ratés par iPhone : d'après les résultats par tâche quand ils sont complets (exacts tout de suite), sinon le journal
+    const exact = (p.results?.length ?? 0) >= done && done > 0 ? phoneCounts(p.results) : null
+    const phones = isOpen ? phoneProgress(allLines.current).map(ph => { const c = exact?.get(ph.phone); return c ? { ...ph, ok: c.ok, fail: c.fail } : ph }) : []
+    // posts ignorés : compte prévu introuvable sur l'iPhone (le total baisse, le titre garde le nombre prévu)
+    const ignored = ignoredOf(r)
+    const drift = isOpen ? listDrift(allLines.current) : []
+    const missing = p.skipped?.length ? p.skipped : drift.flatMap(d => d.missing.map(x => ({ p: d.phone, n: x.n, c: x.c })))
+    const extra = drift.flatMap(d => d.extra.map(n => ({ p: d.phone, n })))
     const { retry, check } = failedJobs(p.results)
     const finished = r.status === 'done' || r.status === 'failed' || r.status === 'cancelled'
     // interrompue (serveur redémarré) ou arrêtée avant la fin : « Reprendre » relance tout ce qui n'a pas été fait
@@ -148,6 +169,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
             {r.status !== 'scheduled' && (
               <span style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: MUTED }}>
                 <b style={{ color: OK }}>{`✓ ${ok}`}</b>{ko > 0 && <b style={{ color: BAD, marginLeft: 8 }}>{`✗ ${ko}`}</b>}<span style={{ marginLeft: 8 }}>{`${done}/${total}`}</span>
+                {ignored > 0 && <b title="Posts prévus mais pas tentés : leur compte n’est plus sur l’iPhone (déconnecté, banni ou renommé). Ouvre la session pour voir lesquels." style={{ marginLeft: 8, color: GOLD }}>{`🔎 ${ignored} ignoré(s)`}</b>}
               </span>
             )}
             {r.status === 'scheduled' && <button type="button" style={btn} disabled={busy === r.id} onClick={e => { e.stopPropagation(); void act(r.id, () => startServerRunNow(r)) }}>▶ Lancer maintenant</button>}
@@ -228,6 +250,22 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
                       <div data-no-tr title={ph.last} style={{ marginTop: 4, fontSize: 11.5, color: ph.finished ? DIM : MUTED, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ph.finished ? 'terminé' : ph.last || '…'}</div>
                     </div>
                   ) })}
+              </div>
+            )}
+            {(ignored > 0 || missing.length > 0) && (
+              <div style={{ marginBottom: 12, padding: '10px 12px', borderRadius: 10, border: '1px solid rgba(233,196,106,0.35)', background: 'rgba(233,196,106,0.06)' }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: GOLD }}>{`🔎 ${ignored || missing.reduce((n, x) => n + x.c, 0)} post(s) ignoré(s) sur ${plannedLabel(r)} : leur compte n’est plus sur l’iPhone`}</div>
+                <div style={{ marginTop: 3, fontSize: 12, color: MUTED }}>Compte déconnecté, banni ou renommé depuis la dernière lecture des comptes. Ces posts n’ont pas été tentés et leurs vidéos sont restées dans la Banque.</div>
+                {missing.length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+                  {missing.map(x => <span key={`${x.p}-${x.n}`} data-no-tr style={{ fontSize: 12, padding: '3px 9px', borderRadius: 99, border: '1px solid rgba(233,196,106,0.3)', color: INK }}>{x.n} <span style={{ color: DIM }}>{x.p}</span> <span style={{ color: GOLD }}>{`×${x.c}`}</span></span>)}
+                </div>}
+                {extra.length > 0 && <>
+                  <div style={{ marginTop: 10, fontSize: 12, fontWeight: 700, color: INK }}>{`${extra.length} compte(s) vus sur ces iPhones n’avaient rien de prévu (absents de ta liste)`}</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                    {extra.map(x => <span key={`${x.p}-${x.n}`} data-no-tr style={{ fontSize: 12, padding: '3px 9px', borderRadius: 99, border: `1px solid ${EDGE}`, color: INK }}>{x.n} <span style={{ color: DIM }}>{x.p}</span></span>)}
+                  </div>
+                </>}
+                <div style={{ marginTop: 9, fontSize: 12, color: MUTED }}>Pour corriger : relis les comptes de ces iPhones (bouton « Détecter » dans Comptes Instagram), puis relance pour les comptes retrouvés.</div>
               </div>
             )}
             {(p.results?.length ?? 0) > 0 && (() => {
@@ -381,8 +419,14 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
               </span>
               <span style={{ flex: 'none', display: 'flex', gap: 6 }}>
                 {d.kind === 'scan' && <input type="time" key={`${r.id}-${d.times[0]}`} defaultValue={d.times[0]} disabled={busy === r.id} style={{ ...btn, cursor: 'text', colorScheme: 'dark', width: 92 }}
-                  title="Heure du scan (heure de Paris). iRemoTech lit au plus 50 statuts par heure : pour 140 comptes, compter environ 3 h, à finir avant que les VA touchent aux iPhones (4 h conseillé)."
+                  title="Heure du scan (heure de Paris). iRemoTech lit au plus 50 statuts par heure : un scan à 4 h fait trois vagues (4 h, 5 h, 6 h) avant l’arrêt des statuts à 7 h."
                   onBlur={e => { const t = e.target.value; if (t && t !== d.times[0]) void act(r.id, async () => { const out = await setRoutineTime(r, t); toast(out.ok ? `Scan quotidien à ${t} (heure de Paris)` : 'Heure non enregistrée', out.ok ? 'ok' : 'bad') }) }} />}
+                {d.kind === 'scan' && d.opts?.status !== false && <label title="Plus aucun statut lancé à partir de cette heure (heure de Paris), pour que les iPhones soient libres quand l’équipe arrive. iRemoTech lit 50 statuts par heure : un scan à 4 h fait trois vagues (4 h, 5 h, 6 h). Les comptes restants passent au scan suivant. Champ vide = pas d’arrêt."
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: MUTED }}>
+                  <span>statuts jusqu’à</span>
+                  <input type="time" key={`${r.id}-stop-${d.opts?.statusStop ?? SCAN_STATUS_STOP}`} defaultValue={d.opts?.statusStop ?? SCAN_STATUS_STOP} disabled={busy === r.id} style={{ ...btn, cursor: 'text', colorScheme: 'dark', width: 92 }}
+                    onBlur={e => { const t = e.target.value; if (t !== (d.opts?.statusStop ?? SCAN_STATUS_STOP)) void act(r.id, async () => { await setRoutineOpt(r, { statusStop: t }); toast(t ? `Statuts lus jusqu’à ${t} (heure de Paris)` : 'Statuts lus sans heure d’arrêt', 'ok') }) }} />
+                </label>}
                 {d.kind === 'scan' && <button type="button" style={{ ...btn, color: d.opts?.status === false ? MUTED : GOLD }} disabled={busy === r.id}
                   title="Lire aussi le statut Instagram de chaque compte (sain ou signalé). iRemoTech pilote l’iPhone environ 2 minutes par compte : pendant ce temps l’iPhone ne fait rien d’autre."
                   onClick={() => void act(r.id, () => setRoutineOpt(r, { status: d.opts?.status === false }))}>{d.opts?.status === false ? '🩺 Statut : non' : '🩺 Statut : oui'}</button>}

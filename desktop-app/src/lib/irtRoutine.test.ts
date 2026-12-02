@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, parisInputToUtc, utcToParisInput, fmtZoned, sameClockAsParis, PARIS, type RoutineDef, type RoutineEnv, type BankRowLite } from './irtRoutine'
+import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, parisInputToUtc, utcToParisInput, fmtZoned, sameClockAsParis, PARIS, type RoutineDef, type RoutineEnv, type BankRowLite, statusDeadline, rotateByDay, SCAN_STATUS_STOP } from './irtRoutine'
 
 const opts = { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }
 const vid = (id: string, title: string, used = 0): BankRowLite => ({ id, title, storage_path: `v/${id}.mp4`, file_url: null, used_count: used })
@@ -139,5 +139,31 @@ describe('heure de Paris pour tout ce qui est programmé', () => {
   it('rythme : le fuseau n’est écrit que s’il n’est pas celui de Paris', () => {
     expect(describeRhythm({ times: ['14:00'], days: [], tz: PARIS })).toBe('Tous les jours à 14:00')
     expect(describeRhythm({ times: ['14:00'], days: [], tz: 'Indian/Antananarivo' })).toBe('Tous les jours à 14:00 (heure de Antananarivo)')
+  })
+})
+
+describe('scan quotidien : lecture des statuts arrêtée à 7 h (heure de Paris)', () => {
+  const at = (iso: string) => Date.parse(iso)
+  it('scan de 4 h : la fin de plage est 7 h le même jour, hiver comme été', () => {
+    expect(SCAN_STATUS_STOP).toBe('07:00')
+    expect(statusDeadline('07:00', at('2026-12-03T03:00:00Z'))).toBe(at('2026-12-03T06:00:00Z'))   // 4 h à Paris (UTC+1) → 7 h
+    expect(statusDeadline('07:00', at('2026-07-03T02:00:00Z'))).toBe(at('2026-07-03T05:00:00Z'))   // été (UTC+2)
+    expect(statusDeadline('07:00', at('2026-12-02T22:30:00Z'))).toBe(at('2026-12-03T06:00:00Z'))   // lancé à 23 h 30 : jusqu'à 7 h
+  })
+  it('scan lancé en journée : hors plage, aucun statut ; à 7 h pile aussi', () => {
+    expect(statusDeadline('07:00', at('2026-12-03T09:00:00Z'))).toBe(0)                             // 10 h à Paris
+    expect(statusDeadline('07:00', at('2026-12-03T06:00:00Z'))).toBe(0)                             // 7 h pile
+  })
+  it('pas d’heure d’arrêt (champ vide ou invalide) : aucune limite', () => {
+    expect(statusDeadline('', at('2026-12-03T03:00:00Z'))).toBeNull()
+    expect(statusDeadline(undefined, at('2026-12-03T03:00:00Z'))).toBeNull()
+    expect(statusDeadline('25:99', at('2026-12-03T03:00:00Z'))).toBeNull()
+  })
+  it('l’ordre des iPhones tourne d’un jour sur l’autre, sans en perdre', () => {
+    const l = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+    const d1 = rotateByDay(l, at('2026-12-03T03:00:00Z')), d2 = rotateByDay(l, at('2026-12-04T03:00:00Z'))
+    expect([...d1].sort()).toEqual(l); expect(d1).not.toEqual(d2)
+    expect(rotateByDay(l, at('2026-12-03T03:00:00Z'))).toEqual(rotateByDay(l, at('2026-12-03T05:30:00Z')))   // même nuit : même ordre
+    expect(rotateByDay(['x'], 0)).toEqual(['x'])
   })
 })

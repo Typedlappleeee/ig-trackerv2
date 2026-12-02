@@ -17,7 +17,7 @@ type Bridge = {
   wsubst?: (runId: string, v: ServerVid, kind: ServerKind, avoid: string[]) => Promise<ServerVid | null>
   wbump: (runId: string, id: string) => Promise<void>
   wtick: (runId: string, ok: boolean) => Promise<void>
-  wskip?: (runId: string) => Promise<void>
+  wskip?: (runId: string, phone?: string, container?: string) => Promise<void>
   wtrash?: (runId: string, id: string) => Promise<void>
   wrec?: (runId: string, e: { device: string; phone: string; name: string; ok: boolean; error?: string; job?: number; tapped?: boolean }) => Promise<void>
   wteam?: (runId: string, patch: { story?: string; posted?: { key: string; bases: string[] } }) => Promise<void>
@@ -46,7 +46,7 @@ w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: Ser
       substitute: w.wsubst ? (v, k, avoid) => w.wsubst!(runId, v, k, avoid) : undefined,
       bumpUsed: id => { void w.wbump(runId, id) },
       tick: ok => { void w.wtick(runId, ok) },
-      skip: () => { void w.wskip?.(runId) },
+      skip: c => { void w.wskip?.(runId, phone.name || phone.dev, c) },
       trash: id => { void w.wtrash?.(runId, id) },
       rec: (device, ph, name, ok, error, job, tapped) => { void w.wrec?.(runId, { device, phone: ph, name, ok, ...(error ? { error } : {}), ...(typeof job === 'number' ? { job } : {}), ...(tapped ? { tapped: true } : {}) }) },
       teamStory: (dev, c) => { void w.wteam?.(runId, { story: `${dev}::${c}` }) },

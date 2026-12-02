@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-02h',
+    date: '2026-12-02',
+    title: { fr: 'Serveur : posts ignorés affichés, statuts arrêtés à 7 h', en: 'Server: skipped posts shown, statuses stop at 7 am' },
+    items: {
+      fr: [
+        'Une session serveur dit maintenant combien de posts ont été ignorés parce que leur compte n’est plus sur l’iPhone (déconnecté, banni ou renommé), avec la liste de ces comptes et celle des comptes vus sur l’iPhone qui n’avaient rien de prévu.',
+        'Les pastilles par iPhone d’une session comptent tous les posts, plus seulement le début du journal.',
+        'Scan quotidien : plus aucune lecture de statut à partir de 7 h (heure de Paris), réglable sur la carte du scan. Un scan à 4 h fait trois vagues de statuts (4 h, 5 h, 6 h) ; l’ordre des iPhones tourne chaque jour.',
+      ],
+      en: [
+        'A server session now says how many posts were skipped because their account is no longer on the iPhone (logged out, banned or renamed), with the list of those accounts and of the accounts seen on the iPhone that had nothing planned.',
+        'A session’s per-iPhone chips count every post, no longer only the start of the log.',
+        'Daily scan: no status reading from 7 am (Paris time), adjustable on the scan card. A 4 am scan runs three status waves (4, 5 and 6 am); the iPhone order rotates every day.',
+      ],
+    },
+  },
+  {
     id: '2026-12-02g',
     date: '2026-12-02',
     title: { fr: 'Nouvelle page d’accueil du site et animation d’entrée', en: 'New website home page and entry animation' },

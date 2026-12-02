@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '9'
+const VERSION = '10'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -165,7 +165,11 @@ async function runSession(run) {
   let resultsId = null, resultsSaved = 0
   // résultats par tâche gardés dans la session elle-même (page Serveur : détail par compte, relance des ratés)
   const taskResults = []
-  const prog = () => ({ total, done, ok, results: taskResults.slice(-400) })
+  // posts ignorés (compte prévu introuvable sur l'iPhone) : `total` baisse, on garde le nombre PRÉVU et la liste des
+  // comptes pour que la page Serveur le dise (« 250 prévus, 165 faits, 85 ignorés ») au lieu d'un « 165/165 » muet
+  const planned = total
+  const skipped = new Map()
+  const prog = () => ({ total, done, ok, planned, skipped: [...skipped.values()].slice(0, 200), results: taskResults.slice(-400) })
   const saveResults = async () => {
     if (results.length === resultsSaved) return
     const n = results.length
@@ -264,7 +268,12 @@ async function runSession(run) {
     // fichier prévu disparu de la Banque → un autre média jamais publié du même dossier (voir substituteMedia)
     await page.exposeFunction('wsubst', async (_id, v, kind, avoid) => { try { return await substituteMedia(run, v, kind, avoid) } catch { return null } })
     await page.exposeFunction('wtick', (_id, good) => { done++; if (good) ok++ })
-    await page.exposeFunction('wskip', () => { total = Math.max(done, total - 1) })
+    await page.exposeFunction('wskip', (_id, phone, container) => {
+      total = Math.max(done, total - 1)
+      if (!container) return
+      const k = `${phone || ''}::${container}`, e = skipped.get(k) ?? { p: String(phone || ''), n: String(container), c: 0 }
+      e.c++; skipped.set(k, e)
+    })
     await page.exposeFunction('wtrash', async (_id, mediaId) => { await db.from('content_bank').update({ deleted_at: now() }).eq('id', mediaId) })
     await page.exposeFunction('wrec', (_id, e) => { if (e && e.name) taskResults.push({ d: String(e.device || ''), p: String(e.phone || ''), n: String(e.name), ok: !!e.ok, ...(e.error ? { e: String(e.error).slice(0, 160) } : {}), ...(typeof e.job === 'number' ? { j: e.job } : {}), ...(e.tapped ? { t: true } : {}) }); if (e && e.name) results.push({ name: String(e.name), ok: !!e.ok, ...(e.error ? { error: String(e.error).slice(0, 200) } : {}), device: String(e.device || ''), phone: String(e.phone || ''), at: Date.now(), action: kind }) })
     await page.exposeFunction('wteam', (_id, patch) => { teamPatch(patch) })
