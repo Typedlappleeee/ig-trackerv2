@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-02i',
+    date: '2026-12-02',
+    title: { fr: 'Liens CTA : un domaine par marché, enregistré une fois', en: 'CTA links: one domain per market, saved once' },
+    items: {
+      fr: [
+        'Story CTA : un champ de domaine par marché (France, USA, Allemagne) et un champ « Autres marchés ». Tu les écris une fois, ils sont gardés pour toute l’équipe.',
+        'Chaque compte prend tout seul le domaine de son marché (le sien, sinon celui de son iPhone) : plus besoin de retaper le domaine en changeant de marché.',
+        'Les routines Story sur serveur suivent la même règle.',
+      ],
+      en: [
+        'Story CTA: one domain field per market (France, USA, Germany) and an “Other markets” field. Type them once, they are kept for the whole team.',
+        'Every account picks its market’s domain on its own (its own market, otherwise its iPhone’s): no more retyping the domain when switching market.',
+        'Server Story routines follow the same rule.',
+      ],
+    },
+  },
+  {
     id: '2026-12-02h',
     date: '2026-12-02',
     title: { fr: 'Serveur : posts ignorés affichés, statuts arrêtés à 7 h', en: 'Server: skipped posts shown, statuses stop at 7 am' },

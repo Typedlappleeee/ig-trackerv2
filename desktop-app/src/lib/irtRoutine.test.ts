@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { vi, describe, it, expect } from 'vitest'
+// irtRoutine lit le marché des comptes dans les réglages d'équipe (irtTeam), qui charge le client Supabase (navigateur)
+vi.mock('./supabase', () => ({ supabase: {} }))
 import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, parisInputToUtc, utcToParisInput, fmtZoned, sameClockAsParis, PARIS, type RoutineDef, type RoutineEnv, type BankRowLite, statusDeadline, rotateByDay, SCAN_STATUS_STOP } from './irtRoutine'
 
 const opts = { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }
@@ -165,5 +167,29 @@ describe('scan quotidien : lecture des statuts arrêtée à 7 h (heure de Paris)
     expect([...d1].sort()).toEqual(l); expect(d1).not.toEqual(d2)
     expect(rotateByDay(l, at('2026-12-03T03:00:00Z'))).toEqual(rotateByDay(l, at('2026-12-03T05:30:00Z')))   // même nuit : même ordre
     expect(rotateByDay(['x'], 0)).toEqual(['x'])
+  })
+})
+
+describe('routine Story : le lien automatique prend le domaine du marché du compte', () => {
+  const rows: BankRowLite[] = Array.from({ length: 6 }, (_, i) => ({ id: 'm' + i, title: `photo ${i} · copie 1`, storage_path: `p/${i}.jpg`, file_url: null, used_count: 0 }))
+  const base: RoutineDef = { routine: true, kind: 'story', phones: [{ dev: 'd1', name: 'IPHONE US 1', containers: ['@amy'] }, { dev: 'd2', name: 'IPHONE 2', containers: ['@lea', '@greta'] }], times: ['14:00'], days: [], tz: PARIS, folder: 'Stories',
+    opts: { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true },
+    story: { links: {}, defaultLink: '', texts: { mode: 'list', list: ['clique'] }, domain: 'defaut.com', domains: { us: 'vieux-us.com' }, markets: { d1: 'us' }, acctMarkets: { 'd2::@greta': 'de' } } }
+  const mkEnv = (team: Awaited<ReturnType<RoutineEnv['team']>>): RoutineEnv => ({ bank: async () => rows, containers: async () => [], team: async () => team, busy: async () => [], texts: async () => [], city: () => null, rnd: () => 0.5 })
+  const linkOf = (plan: Awaited<ReturnType<typeof buildRoutinePlan>>, c: string) => plan.phones.flatMap(p => p.jobs).find(j => j.container === c)?.link
+  it('programme serveur à jour : domaines et marchés relus au moment du passage', async () => {
+    const plan = await buildRoutinePlan(base, mkEnv({ posted: {}, links: {}, linkDomain: 'defaut.com', linkDomains: { us: 'us-links.com', de: 'de-links.de' }, raw: { markets: { d1: 'us' }, acctMarkets: { 'd2::@greta': 'de' } } }))
+    expect(linkOf(plan, '@amy')).toBe('us-links.com/amy')        // iPhone US → domaine USA (celui d'aujourd'hui, pas celui de la création)
+    expect(linkOf(plan, '@greta')).toBe('de-links.de/greta')     // marché propre au compte
+    expect(linkOf(plan, '@lea')).toBe('defaut.com/lea')          // marché sans domaine → domaine par défaut
+  })
+  it('programme serveur ancien : domaines et marchés gardés dans la recette', async () => {
+    const plan = await buildRoutinePlan(base, mkEnv({ posted: {}, links: {}, linkDomain: 'defaut.com' }))
+    expect(linkOf(plan, '@amy')).toBe('vieux-us.com/amy')
+    expect(linkOf(plan, '@greta')).toBe('defaut.com/greta')      // pas de domaine Allemagne dans la recette → défaut
+  })
+  it('un lien écrit à la main reste prioritaire', async () => {
+    const plan = await buildRoutinePlan(base, mkEnv({ posted: {}, links: { 'd1::@amy': 'a-la-main.com/x' }, linkDomain: 'defaut.com', linkDomains: { us: 'us-links.com' }, raw: { markets: { d1: 'us' } } }))
+    expect(linkOf(plan, '@amy')).toBe('a-la-main.com/x')
   })
 })

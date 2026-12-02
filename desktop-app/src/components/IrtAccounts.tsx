@@ -20,10 +20,11 @@ const keyOf = (dev: string, u: string) => `${dev}|${u}`
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 
-export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScanned, team, onLink, linkDomain }: {
+export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScanned, team, onLink, domainOf }: {
   apiKey: string
   /** domaine des liens CTA automatiques (domaine/nomducompte) ; vide = pas de lien automatique */
-  linkDomain?: string
+  /** domaine des liens CTA du compte (celui de son marché) */
+  domainOf?: (dev: string, target: string) => string
   /** réglages partagés de l'équipe : marché de chaque iPhone, lien CTA de chaque compte, dernière Story CTA */
   team?: IrtTeam
   /** lien CTA d'un compte modifié (enregistré pour toute l'équipe) */
@@ -212,7 +213,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
     if (team?.oldAccs.includes(`${id}::@${a.username.toLowerCase()}`) && !added) { tier = null; isNew = false }
     const tkey = `${id}::@${a.username}`
     const link = team?.links[tkey] ?? ''                       // écrit à la main
-    const auto = autoLink(linkDomain, '@' + a.username)       // sinon automatique : domaine/nomducompte
+    const auto = autoLink(domainOf?.(id, '@' + a.username) ?? '', '@' + a.username)       // sinon automatique : domaine du marché/nomducompte
     const story = team?.lastStory[tkey] ?? null
     const storyOn = story != null && Date.now() - story < 24 * 3600_000
     return (

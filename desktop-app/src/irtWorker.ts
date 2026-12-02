@@ -71,7 +71,7 @@ void claudeStatus().then(st => setVisionBrainClaude(st.enabled))
 type RoutineBridge = {
   wrbank?: (folder: string) => Promise<BankRowLite[]>
   wrconts?: (dev: string) => Promise<string[]>
-  wrteam?: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string }>
+  wrteam?: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string; linkDomains?: Partial<Record<'fr' | 'us' | 'de', string>>; raw?: unknown }>
   wrdevices?: () => Promise<{ dev: string; name: string }[]>
   wrbusy?: () => Promise<string[]>
 }

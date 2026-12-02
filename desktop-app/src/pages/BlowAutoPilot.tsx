@@ -33,7 +33,8 @@ import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fm
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
-import { autoLink, cleanDomain } from '@/lib/irtLinks'
+import { autoLink, domainFor, hasDomain, type CtaDomain } from '@/lib/irtLinks'
+import IrtCtaDomains from '@/components/IrtCtaDomains'
 import { cachedCta, pullCta, saveCta } from '@/lib/irtLinksStore'
 import { mergeStatus, statusFromJobs, statusView, statusLine, STATUS_FAIL, type IgStatusRaw } from '@/lib/irtIgStatus'
 import type { StatusRun } from '@/components/IrtCrm'
@@ -258,22 +259,19 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Liens CTA AUTOMATIQUES (demande du propriétaire, 01/12/2026) : un domaine réglé une fois pour l'espace, et chaque
   // compte « @… » a tout seul le lien `domaine/nomducompte` — les nouveaux comptes aussi. Rangé à part (irtLinksStore).
   const [cta, setCta] = useState(() => cachedCta(teamScope))
-  const [domainDraft, setDomainDraft] = useState<string | null>(null)   // saisie en cours (null = domaine enregistré affiché)
   useEffect(() => {
     let alive = true
     const pull = () => void pullCta(teamScope).then(c => { if (alive && c) setCta(c) }, () => undefined)
     pull(); const t = setInterval(pull, 60_000)
     return () => { alive = false; clearInterval(t) }
   }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
-  const linkDomain = cta.domain
-  const commitDomain = () => {
-    if (domainDraft == null) return
-    const raw = domainDraft.trim(), d = cleanDomain(raw)
-    setDomainDraft(null)
-    if (raw && !d) { toast('Domaine non reconnu : écris-le comme « mon-lien.com ».', 'bad'); return }
-    if (d === linkDomain) return
-    setCta(c => ({ ...c, domain: d, at: Date.now() }))
-    void saveCta(teamScope, d, myName).then(r => { setCta(r.cta); toast(r.shared ? (d ? `Liens automatiques : ${d}/nomducompte` : 'Liens automatiques coupés') : 'Enregistré sur ce navigateur seulement (synchro équipe indisponible).', r.shared ? 'ok' : 'bad') })
+  // domaines des liens CTA : un par marché + un par défaut, enregistrés une fois pour l'équipe ; chaque compte prend
+  // celui de SON marché (le sien, sinon celui de son iPhone)
+  const anyDomain = hasDomain(cta)
+  const domainOf = (dev: string, c: string) => { const x = devices.find(d => d.public_id === dev); return domainFor(cta, accountMarket(team, dev, c, x ? deviceLabel(x) : null)) }
+  const saveDomains = (next: Pick<CtaDomain, 'domain' | 'domains'>) => {
+    setCta(c => ({ ...c, ...next, at: Date.now() }))
+    void saveCta(teamScope, next, myName).then(r => { setCta(r.cta); toast(r.shared ? (hasDomain(r.cta) ? 'Domaines des liens enregistrés pour toute l’équipe' : 'Liens automatiques coupés') : 'Enregistré sur ce navigateur seulement (synchro équipe indisponible).', r.shared ? 'ok' : 'bad') })
   }
   const editTeam = (change: (t: IrtTeam) => void) => {
     setTeam(t => { const n = structuredClone(t); change(n); return n })
@@ -492,10 +490,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // lien écrit À LA MAIN pour le compte (champ de saisie) …
   const manualLinkOf = (dev: string, c: string) => (storyLinks[linkKey(dev, c)] ?? team.links[linkKey(dev, c)] ?? '').replace(/^\s*https?:\/\//i, '')
   // … et lien UTILISÉ : celui écrit à la main, sinon l'automatique `domaine/nomducompte`
-  const linkOf = (dev: string, c: string) => manualLinkOf(dev, c) || autoLink(linkDomain, c)
+  const linkOf = (dev: string, c: string) => manualLinkOf(dev, c) || autoLink(domainOf(dev, c), c)
   // comptes remis en lien automatique : leurs liens écrits à la main sont effacés (une seule écriture partagée)
   const resetLinksToAuto = (list: { dev: string; c: string }[]) => {
-    const keys = list.filter(x => manualLinkOf(x.dev, x.c) && autoLink(linkDomain, x.c)).map(x => linkKey(x.dev, x.c))
+    const keys = list.filter(x => manualLinkOf(x.dev, x.c) && autoLink(domainOf(x.dev, x.c), x.c)).map(x => linkKey(x.dev, x.c))
     if (!keys.length) return
     for (const k of keys) clearTimeout(linkTimers.current[k])
     setStoryLinks(m => ({ ...m, ...Object.fromEntries(keys.map(k => [k, ''])) }))
@@ -1027,7 +1025,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         kind, phones: routinePhones(sel, selConts), folder: src.folder, perAcct,
         opts: { airplaneOn, gapMin, gapScroll, parallel, storyUnique, trash: kind === 'story' ? false : reelOnce, trial: kind === 'reel' && reelTrial },
         ...(kind === 'story'
-          ? { story: { links, defaultLink: storyLink.trim(), domain: linkDomain, texts: ctaMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: ctaPrompt(capMarket) } : { mode: 'list' as const, list: captions } } }
+          ? { story: { links, defaultLink: storyLink.trim(), domain: cta.domain, domains: cta.domains, markets: Object.fromEntries([...sel].map(dev => { const x = devices.find(d => d.public_id === dev); return [dev, phoneMarket(team, dev, x ? deviceLabel(x) : null).market] as const }).filter((e): e is readonly [string, Market] => !!e[1])), acctMarkets: Object.fromEntries(Object.entries(team.acctMarkets).filter(([k]) => sel.has(k.split('::')[0]))), texts: ctaMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: ctaPrompt(capMarket) } : { mode: 'list' as const, list: captions } } }
           : { captions: capMode === 'ai' ? { mode: 'ai' as const, market: capMarket, prompt: marketPrompt(capMarket), location: capLocation } : { mode: 'list' as const, list: captions } }),
       }, m => setLogs(l => [...l, m]))
       return
@@ -2403,7 +2401,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
       )}
       {curTab === 'igaccounts' && irt.key && (
-        <IrtAccounts apiKey={irt.key} devices={devices} known={conts} team={team} linkDomain={linkDomain} onLink={(dev, u, url) => setLink(dev, '@' + u, url)}
+        <IrtAccounts apiKey={irt.key} devices={devices} known={conts} team={team} domainOf={domainOf} onLink={(dev, u, url) => setLink(dev, '@' + u, url)}
           onScanned={(dev, accs, at) => {
             // iPhone normal (ou pas encore détecté) : les comptes trouvés par iRemoTech deviennent ses cibles « @nom »
             if (kindOf(dev) === 'jb') return
@@ -2589,26 +2587,21 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           )}
           {/* Liens automatiques : un domaine réglé une fois → chaque compte a domaine/nomducompte, nouveaux comptes compris */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 6px' }}>
-            <span style={{ ...lbl, margin: 0 }}>Domaine des liens CTA</span>
-            <Hint t="Chaque compte reçoit tout seul son lien : domaine/nomducompte (son nom Instagram en minuscules, sans point, tiret bas ni autre signe). Les nouveaux comptes aussi, sans rien saisir. Un lien écrit à la main pour un compte reste prioritaire. Enregistré pour toute l’équipe." />
+            <span style={{ ...lbl, margin: 0 }}>Domaines des liens CTA, par marché</span>
+            <Hint t="Écris une fois le domaine de chaque marché : il est enregistré pour toute l’équipe. Chaque compte reçoit tout seul son lien, domaine de son marché/nomducompte (son nom Instagram en minuscules, sans point, tiret bas ni autre signe). Les nouveaux comptes aussi, sans rien saisir. « Autres marchés » sert aux comptes dont le marché n’a pas de domaine. Un lien écrit à la main pour un compte reste prioritaire." />
+            <span style={{ fontSize: 12, color: anyDomain ? GOLD : DIM }}>{anyDomain ? '→ domaine du marché/nomducompte pour chaque compte' : 'vide : pas de lien automatique'}</span>
           </div>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-            <input value={domainDraft ?? linkDomain} onChange={e => setDomainDraft(e.target.value)} onBlur={commitDomain} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-              placeholder="mon-lien.com" data-no-tr style={{ ...inp, width: 260, height: 32, borderColor: linkDomain ? 'rgba(233,196,106,0.45)' : FIELD_EDGE }} />
-            {linkDomain
-              ? <span style={{ fontSize: 12, color: GOLD }}>→ <span data-no-tr>{linkDomain}</span>/nomducompte pour chaque compte</span>
-              : <span style={{ fontSize: 12, color: DIM }}>vide : pas de lien automatique</span>}
-          </div>
-          <div style={{ ...lbl, margin: '0 0 6px' }}>{linkDomain ? 'Lien CTA par défaut (containers sans nom de compte)' : 'Lien CTA par défaut'}</div>
+          <IrtCtaDomains cta={cta} onSave={saveDomains} inputStyle={inp} />
+          <div style={{ ...lbl, margin: '0 0 6px' }}>{anyDomain ? 'Lien CTA par défaut (containers sans nom de compte)' : 'Lien CTA par défaut'}</div>
           <input value={storyLink} onChange={e => setStoryLink(e.target.value.replace(/^\s*https?:\/\//i, ''))} placeholder="mon-lien.com" data-no-tr style={{ ...inp, width: '100%', height: 32, marginBottom: 12 }} />
           {totalJobs > 0 && (() => {
             const picked = [...sel].flatMap(dev => [...(selConts[dev] ?? [])].map(c => ({ dev, c })))
-            const byHand = picked.filter(x => manualLinkOf(x.dev, x.c) && autoLink(linkDomain, x.c))
+            const byHand = picked.filter(x => manualLinkOf(x.dev, x.c) && autoLink(domainOf(x.dev, x.c), x.c))
             // résumé au lieu de 300 lignes : la liste ne s'ouvre toute seule que s'il manque un lien (ou sans domaine)
             const handN = picked.filter(x => manualLinkOf(x.dev, x.c)).length
-            const autoN = picked.filter(x => !manualLinkOf(x.dev, x.c) && autoLink(linkDomain, x.c)).length
+            const autoN = picked.filter(x => !manualLinkOf(x.dev, x.c) && autoLink(domainOf(x.dev, x.c), x.c)).length
             const noLink = picked.filter(x => !linkOf(x.dev, x.c) && !storyLink.trim()).length
-            const open = linksOpen ?? (!linkDomain || noLink > 0)
+            const open = linksOpen ?? (!anyDomain || noLink > 0)
             return (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 8px' }}>
@@ -2622,7 +2615,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                     onClick={() => void confirmDialog({ title: `Remettre ${byHand.length} compte(s) en lien automatique ?`, text: 'Leurs liens écrits à la main sont effacés pour toute l’équipe ; ils prennent le lien domaine/nomducompte.', confirmLabel: 'Remettre en automatique' }).then(ok => { if (ok) resetLinksToAuto(byHand) })}>{`↺ Tout en automatique (${byHand.length})`}</button>}
                 </div>
                 {open && <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                  {picked.map(({ dev, c }) => { const auto = autoLink(linkDomain, c); return (
+                  {picked.map(({ dev, c }) => { const auto = autoLink(domainOf(dev, c), c); return (
                     <div key={`${dev}::${c}`} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <span style={{ minWidth: 130, fontSize: 12.5, fontWeight: 500, color: INK, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{(() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })()} · {c}</span>
                       <input value={manualLinkOf(dev, c)} onChange={e => setLink(dev, c, e.target.value)} placeholder={auto ? `auto : ${auto}` : storyLink.trim() ? `défaut : ${storyLink.trim()}` : 'mon-lien.com/compte'} style={{ ...inp, flex: 1, height: 32, fontSize: 12 }} />

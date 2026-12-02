@@ -3,6 +3,9 @@
 // ni autre signe) — les nouveaux comptes aussi, sans rien saisir. Un lien écrit à la main pour un compte reste
 // prioritaire. Le domaine est rangé À PART dans la ligne sentinelle `__sf_cta__` de `iremotech_device_meta` (colonne
 // `accounts`, aucun SQL) : dans les réglages d'équipe, un ScaleFlow resté sur une ancienne version l'effacerait.
+// Depuis le 02/12/2026 : un domaine PAR MARCHÉ (France, USA, Allemagne), enregistré une fois (« c'est chiant de remettre à
+// chaque fois les noms de domaine ») — chaque compte prend le domaine de son marché, sinon le domaine par défaut.
+import type { Market } from './captionMarkets'
 
 /** Domaine saisi → forme propre : sans « https:// » ni « / » final, hôte en minuscules (« https://Mon-Lien.com/ » →
  *  « mon-lien.com ») ; un chemin est gardé (« mon-lien.com/go »). '' si vide ou si ce n'est pas un domaine. Pure. */
@@ -29,9 +32,21 @@ export function resolveLink(manual: string | null | undefined, domain: string | 
 }
 
 // ── Réglage partagé du domaine (lecture / écriture : irtLinksStore.ts) ───────────────────────────────────────────
-export interface CtaDomain { domain: string; at: number; by?: string | null }
+export interface CtaDomain { domain: string; domains?: Partial<Record<Market, string>>; at: number; by?: string | null }
+const CTA_MARKETS: Market[] = ['fr', 'us', 'de']
+/** Domaine des liens d'un marché : le sien, sinon le domaine par défaut. Pure. */
+export function domainFor(cta: Pick<CtaDomain, 'domain' | 'domains'> | null | undefined, market: Market | null | undefined): string {
+  return (market && cleanDomain(cta?.domains?.[market])) || cleanDomain(cta?.domain) || ''
+}
+/** Au moins un domaine est réglé (par défaut ou pour un marché). Pure. */
+export function hasDomain(cta: Pick<CtaDomain, 'domain' | 'domains'> | null | undefined): boolean {
+  return !!cleanDomain(cta?.domain) || CTA_MARKETS.some(m => !!cleanDomain(cta?.domains?.[m]))
+}
 /** Lecture brute → réglage propre. Pure. */
 export function parseCta(raw: unknown): CtaDomain {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
-  return { domain: cleanDomain(typeof o.domain === 'string' ? o.domain : ''), at: Number(o.at) || 0, by: typeof o.by === 'string' ? o.by.slice(0, 60) : null }
+  const d = o.domains && typeof o.domains === 'object' && !Array.isArray(o.domains) ? o.domains as Record<string, unknown> : {}
+  const domains: Partial<Record<Market, string>> = {}
+  for (const m of CTA_MARKETS) { const v = cleanDomain(typeof d[m] === 'string' ? d[m] as string : ''); if (v) domains[m] = v }
+  return { domain: cleanDomain(typeof o.domain === 'string' ? o.domain : ''), domains, at: Number(o.at) || 0, by: typeof o.by === 'string' ? o.by.slice(0, 60) : null }
 }

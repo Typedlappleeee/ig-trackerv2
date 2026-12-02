@@ -4944,6 +4944,11 @@ export const EN: Dict = {
     "statuts jusqu’à": "statuses until",
     "Statuts lus sans heure d’arrêt": "Statuses read with no stop time",
     "⏰ heure d’arrêt des statuts atteinte → comptes suivants laissés pour le prochain scan": "⏰ status stop time reached → remaining accounts left for the next scan",
+    "Autres marchés": "Other markets",
+    "Domaines des liens enregistrés pour toute l’équipe": "Link domains saved for the whole team",
+    "Domaines des liens CTA, par marché": "CTA link domains, per market",
+    "Écris une fois le domaine de chaque marché : il est enregistré pour toute l’équipe. Chaque compte reçoit tout seul son lien, domaine de son marché/nomducompte (son nom Instagram en minuscules, sans point, tiret bas ni autre signe). Les nouveaux comptes aussi, sans rien saisir. « Autres marchés » sert aux comptes dont le marché n’a pas de domaine. Un lien écrit à la main pour un compte reste prioritaire.": "Type each market’s domain once: it is saved for the whole team. Every account gets its link on its own, its market’s domain/accountname (its Instagram name in lowercase, without dots, underscores or other signs). New accounts too, with nothing to type. “Other markets” is used for accounts whose market has no domain. A link typed by hand for an account still wins.",
+    "→ domaine du marché/nomducompte pour chaque compte": "→ market domain/accountname for every account",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
