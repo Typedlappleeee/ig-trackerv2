@@ -10,14 +10,22 @@ const GREEN = { removed_content_and_messaging_issues: 'green', what_cant_be_reco
 
 describe('statut Instagram — règles', () => {
   it('monétisation en alerte = compte non professionnel, pas un problème', () => {
-    expect(healthOf(GREEN)).toEqual({ level: 'ok', issues: [] })
+    expect(healthOf(GREEN)).toEqual({ level: 'ok', issues: [], others: [] })
     expect(trialEligible(GREEN)).toBe(false)
     expect(trialEligible({ ...GREEN, monetization: 'green' })).toBe(true)
   })
-  it('un indicateur en alerte = signalé, avec un libellé clair', () => {
+  it('alerte seulement si le compte n’est plus recommandé ; les autres indicateurs restent une simple information', () => {
+    const o = healthOf({ ...GREEN, removed_content_and_messaging_issues: 'warning', features_you_cant_use: 'warning', under_18: 'warning' })
+    expect(o.level).toBe('ok'); expect(o.issues).toEqual([])
+    expect(o.others).toEqual(['Contenu supprimé / messages', 'Fonctions bloquées', 'Moins de 18 ans'])
+    expect(healthOf({ under_18: 'warning' }).level).toBe('ok')                      // lu, rien sur la recommandation
+    expect(healthOf({ ...GREEN, who_dont_follow_you: 'warning' }).level).toBe('warn')
+    expect(statusLine({ state: { ...GREEN, under_18: 'warning' }, at: 1 })).toBe('sain · à noter : Moins de 18 ans · compte non professionnel')
+  })
+  it('compte non recommandé = alerte, avec un libellé clair', () => {
     const v = statusView({ state: { ...GREEN, what_cant_be_recommended: 'warning', under_18: 'warning' }, at: 5 })!
     expect(v.level).toBe('warn')
-    expect(v.issues).toEqual(['Contenu non recommandable', 'Moins de 18 ans'])
+    expect(v.issues).toEqual(['Contenu non recommandable']); expect(v.others).toEqual(['Moins de 18 ans'])
     expect(v.pro).toBe(false); expect(v.at).toBe(5)
   })
   it('que des « unknown » = rien de lisible ; jamais lu = null', () => {
@@ -65,6 +73,6 @@ describe('statut Instagram — historique iRemoTech', () => {
   })
   it('ligne du journal', () => {
     expect(statusLine({ state: { ...GREEN, monetization: 'green' }, at: 1 })).toBe('sain · compte professionnel')
-    expect(statusLine({ state: { ...GREEN, who_dont_follow_you: 'warning' }, at: 1 })).toBe('signalé par Instagram — Non recommandé aux non-abonnés · compte non professionnel')
+    expect(statusLine({ state: { ...GREEN, who_dont_follow_you: 'warning' }, at: 1 })).toBe('non recommandé par Instagram — Non recommandé aux non-abonnés · compte non professionnel')
   })
 })

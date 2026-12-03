@@ -214,11 +214,11 @@ export function Modal({ title, sub, icon, theme, onClose, footer, width, childre
   // Portal vers <body> : une modale doit être relative à l'écran, pas au conteneur
   // de page (qui a un transform d'animation → il piégeait le position:fixed).
   return createPortal(
-    <div onClick={onClose} style={{
+    <div onClick={onClose} className="sf-modal-wrap" style={{
       position: 'fixed', inset: 0, zIndex: 90, display: 'flex', justifyContent: 'center', padding: 24, overflowY: 'auto',
       background: 'rgba(0,0,0,0.66)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', animation: 'aFade .14s ease both',
     }}>
-      <div role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} style={{
+      <div role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()} className="sf-modal" style={{
         display: 'flex', flexDirection: 'column', width: width ?? 560, maxWidth: '100%', maxHeight: 'calc(100vh - 48px)', margin: 'auto', borderRadius: 20, overflow: 'hidden',
         background: '#101012', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 40px 100px -24px rgba(0,0,0,0.85)',
         animation: 'aPop .18s cubic-bezier(0.16,1,0.3,1) both',
@@ -318,7 +318,7 @@ export function Toaster() {
   const C: Record<ToastTone, string> = { ok: '#4ADE80', bad: '#F87171', info: '#A1A1AA' }
   const I: Record<ToastTone, string> = { ok: 'M20 6L9 17l-5-5', bad: 'M12 9v4|M12 17h.01|M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z', info: 'M12 16v-4|M12 8h.01|M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z' }
   return createPortal(
-    <div role="status" aria-live="polite" style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 120, display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 'min(380px, calc(100vw - 32px))' }}>
+    <div role="status" aria-live="polite" style={{ position: 'fixed', right: 16, bottom: 'calc(16px + var(--sf-bottom, 0px))', zIndex: 120, display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 'min(380px, calc(100vw - 32px))' }}>
       {_toasts.map(t => (
         <div key={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', borderRadius: 8, background: '#161618', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 16px 40px -12px rgba(0,0,0,0.7)', fontSize: 13, lineHeight: 1.45, color: '#EDEDEF', animation: 'aIn .2s cubic-bezier(0.16,1,0.3,1) both' }}>
           <span style={{ display: 'flex', marginTop: 2, color: C[t.tone] }}><Icon d={I[t.tone]} size={14} /></span>

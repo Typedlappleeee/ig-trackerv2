@@ -10,7 +10,7 @@ export default function RunWidget({ theme }: { theme: Theme }) {
   const runs = useRuns()
   if (runs.length === 0) return null
   return createPortal(
-    <div style={{ position: 'fixed', right: 16, bottom: 16, zIndex: 80, display: 'flex', flexDirection: 'column', gap: 8, width: 320, maxWidth: 'calc(100vw - 32px)' }}>
+    <div style={{ position: 'fixed', right: 16, bottom: 'calc(16px + var(--sf-bottom, 0px))', zIndex: 80, display: 'flex', flexDirection: 'column', gap: 8, width: 320, maxWidth: 'calc(100vw - 32px)' }}>
       {runs.map(r => <Row key={r.id} r={r} theme={theme} />)}
     </div>,
     document.body,

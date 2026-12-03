@@ -12,6 +12,40 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-03b',
+    date: '2026-12-03',
+    title: { fr: 'ScaleFlow sur téléphone : menu en bas, pages à la taille de l’écran', en: 'ScaleFlow on your phone: bottom menu, pages that fit the screen' },
+    items: {
+      fr: [
+        'Sur téléphone, le menu s’ouvre en tiroir (bouton ☰) et une barre d’onglets en bas donne les 4 pages les plus utilisées de l’espace. La page prend toute la largeur.',
+        'Suivi des comptes, Comptes Instagram et Téléphones GeeLark : une carte par compte, plus de tableau à faire défiler de côté. La fiche d’un compte s’ouvre en plein écran.',
+        'Plus de zoom intempestif quand on touche un champ sur iPhone. Les fenêtres s’ouvrent en feuille du bas ; notifications et barre de lancement restent au-dessus des onglets.',
+        'Filtres rangés sur deux colonnes ou sur une ligne qui défile au doigt, bandeaux de page réduits à leur titre.',
+      ],
+      en: [
+        'On a phone, the menu opens as a drawer (☰ button) and a bottom tab bar gives the 4 most used pages of the space. The page takes the full width.',
+        'Account tracking, Instagram accounts and GeeLark phones: one card per account, no more table to scroll sideways. An account sheet opens full screen.',
+        'No more unwanted zoom when you tap a field on iPhone. Windows open as bottom sheets; notifications and the launch bar stay above the tabs.',
+        'Filters laid out on two columns or on a row you swipe, page banners reduced to their title.',
+      ],
+    },
+  },
+  {
+    id: '2026-12-03a',
+    date: '2026-12-03',
+    title: { fr: 'Statut Instagram : alerte seulement pour les comptes non recommandés', en: 'Instagram status: alert only for accounts that are not recommended' },
+    items: {
+      fr: [
+        'L’alerte du Suivi des comptes ne se lève plus que si Instagram ne recommande plus le compte ou son contenu. Elle s’appelle « Non recommandé par Instagram ».',
+        'Les autres indicateurs (contenu supprimé, fonctions bloquées, moins de 18 ans) restent lisibles dans la fiche du compte, sans alerte.',
+      ],
+      en: [
+        'The alert in Account tracking is now raised only when Instagram no longer recommends the account or its content. It is called “Not recommended by Instagram”.',
+        'The other indicators (removed content, blocked features, under 18) stay readable in the account sheet, with no alert.',
+      ],
+    },
+  },
+  {
     id: '2026-12-02j',
     date: '2026-12-02',
     title: { fr: 'Liens CTA : un domaine assigné à des iPhones', en: 'CTA links: a domain assigned to iPhones' },

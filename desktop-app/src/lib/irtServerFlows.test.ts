@@ -161,7 +161,7 @@ describe('scan quotidien (comptes + stats)', () => {
       { ...h, log: (m: string) => { got.logs.push(m) }, status: (b: Record<string, { state: Record<string, string>; at: number }>) => { got.status.push(b) } }, 'scan')
     return { out, got }
   }
-  it('statut lu compte par compte et rangé pour l’équipe ; un compte signalé est écrit en clair au journal', async () => {
+  it('statut lu compte par compte et rangé pour l’équipe ; un compte non recommandé est écrit en clair au journal', async () => {
     scan.accounts = ['a', 'b']
     scan.statusRes = { b: { job: statusJob('b', { ...STATE, what_cant_be_recommended: 'warning' }) } }
     const { out, got } = await runStatus(['@a', '@b'])
@@ -169,8 +169,8 @@ describe('scan quotidien (comptes + stats)', () => {
     expect(got.status.map(b => Object.keys(b)[0])).toEqual(['a', 'b'])
     expect(got.status[1].b.state.what_cant_be_recommended).toBe('warning')
     expect(got.logs.some(l => l.includes('✓ @a : sain · compte professionnel'))).toBe(true)
-    expect(got.logs.some(l => l.includes('⚠ @b : signalé par Instagram — Contenu non recommandable'))).toBe(true)
-    expect(got.logs.some(l => l.includes('statuts lus : 2/2 · 1 signalé(s) par Instagram'))).toBe(true)
+    expect(got.logs.some(l => l.includes('⚠ @b : non recommandé par Instagram — Contenu non recommandable'))).toBe(true)
+    expect(got.logs.some(l => l.includes('statuts lus : 2/2 · 1 non recommandé(s) par Instagram'))).toBe(true)
     expect(out.ticks).toEqual([true])
   })
   it('statut de moins de 20 h : pas relu (mais rangé pour l’équipe) ; plus ancien : relu', async () => {

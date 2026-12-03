@@ -460,7 +460,7 @@ async function statusPhone(key: string, p: ServerPhone, users: string[], h: Serv
     if (reason === 'missing_target_account' || reason === 'account_not_on_device') continue
     if (reason === 'device_offline' || reason === 'excessive_user_takeover' || r.code === 'forbidden' || ++missed >= 2) { log('   → statuts suivants laissés pour cet iPhone'); break }
   }
-  log(`   🩺 statuts lus : ${read}/${due.length}${flagged ? ` · ${flagged} signalé(s) par Instagram` : ''}`)
+  log(`   🩺 statuts lus : ${read}/${due.length}${flagged ? ` · ${flagged} non recommandé(s) par Instagram` : ''}`)
   return { read, due: due.length, flagged }
 }
 
@@ -497,7 +497,7 @@ async function statusAll(key: string, p: ServerPhone, h: ServerHooks, opts?: Ser
     }
   }))
   statusGate.onWait = undefined
-  head(`🏁 statuts lus : ${tot.read}/${tot.due}${tot.flagged ? ` · ${tot.flagged} signalé(s) par Instagram` : ''}${left ? ` · arrêt à ${stop} (heure de Paris), ${left} iPhone(s) pas finis : ils passeront au prochain scan (l’ordre des iPhones tourne chaque jour)` : ''}`)
+  head(`🏁 statuts lus : ${tot.read}/${tot.due}${tot.flagged ? ` · ${tot.flagged} non recommandé(s) par Instagram` : ''}${left ? ` · arrêt à ${stop} (heure de Paris), ${left} iPhone(s) pas finis : ils passeront au prochain scan (l’ordre des iPhones tourne chaque jour)` : ''}`)
 }
 async function waitScan(dev: string, shouldStop: () => boolean): Promise<ScanOut | null> {
   for (let i = 0; i < 600 && !scanDone.has(dev); i++) { if (shouldStop()) return null; await sleep(1000) }   // 10 min au plus

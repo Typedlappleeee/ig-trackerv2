@@ -7,10 +7,10 @@ const job = (p: Partial<IrtJob>): IrtJob => ({ job_id: 'j' + Math.random(), type
 
 describe('iRemoTech — comptes relus depuis les jobs', () => {
   it('santé : tout vert = sain, un warning = à surveiller avec le libellé, rien = non vérifié', () => {
-    expect(healthOf({ under_18: 'green', monetization: 'green' })).toEqual({ level: 'ok', issues: [] })
-    expect(healthOf({ who_dont_follow_you: 'warning', under_18: 'green' })).toEqual({ level: 'warn', issues: ['Non recommandé aux non-abonnés'] })
+    expect(healthOf({ under_18: 'green', monetization: 'green' })).toEqual({ level: 'ok', issues: [], others: [] })
+    expect(healthOf({ who_dont_follow_you: 'warning', under_18: 'green' })).toEqual({ level: 'warn', issues: ['Non recommandé aux non-abonnés'], others: [] })
     expect(healthOf(null).level).toBe('unknown')
-    expect(healthOf({ monetization: 'warning', under_18: 'green' })).toEqual({ level: 'ok', issues: [] }) // non pro ≠ problème
+    expect(healthOf({ monetization: 'warning', under_18: 'green' })).toEqual({ level: 'ok', issues: [], others: [] }) // non pro ≠ problème
   })
   it('comptes = dernier scan seulement (déconnectés retirés) ; statut, warm-up et job en cours par compte', () => {
     const jobs = [

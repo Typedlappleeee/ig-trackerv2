@@ -1,3 +1,4 @@
+import '@/lib/mobile'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
@@ -138,10 +139,10 @@ export default function App() {
   return <>{screen}<Intro ready={!checking} /></>
 }
 
-export function AppInner({ user }: { user: User }) {
+export function AppInner({ user, start }: { user: User; /** aperçu local seulement : page et espace d'ouverture */ start?: { page?: PageKey; space?: InfraKey } }) {
   // On ouvre sur l'espace COMMUN ScaleFlow : son accueil mène aux services (GeeLark, iRemoTech…) et aux outils communs.
-  const [infra, setInfra] = useState<InfraKey>('scaleflow')
-  const [pageRaw, setPageRaw] = useState<PageKey>('sfHome')
+  const [infra, setInfra] = useState<InfraKey>(start?.space ?? 'scaleflow')
+  const [pageRaw, setPageRaw] = useState<PageKey>(start?.page ?? 'sfHome')
   // Écran « Nouveautés » : s'ouvre une fois à l'arrivée sur l'accueil, puis via la bannière.
   const [spot, setSpot] = useState(() => !spotlightSeen())
   const org = useOrg(user)

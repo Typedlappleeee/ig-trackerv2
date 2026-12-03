@@ -8,7 +8,7 @@ import { deviceAccounts, ago, compactNum, fetchProfiles, loadProfileCache, avata
 import { autoLink } from '@/lib/irtLinks'
 import { accountMarket, type IrtTeam } from '@/lib/irtTeam'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
-import { toast } from '@/lib/ui'
+import { toast, useNarrow } from '@/lib/ui'
 import { loadCreatedAccounts } from '@/lib/irtCreatedAccounts'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78'
@@ -54,6 +54,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
   }, [])
   const [devFilter, setDevFilter] = useState('all')
   const [grouped, setGrouped] = useState(true)
+  const narrow = useNarrow()   // téléphone : une carte par compte au lieu de la grille de 980 px
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [showEmpty, setShowEmpty] = useState(false)
   const scannedRef = useRef<Record<string, string | null>>({})
@@ -216,13 +217,13 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
     const auto = autoLink(domainOf?.(id, '@' + a.username) ?? '', '@' + a.username)       // sinon automatique : domaine du marché/nomducompte
     const story = team?.lastStory[tkey] ?? null
     const storyOn = story != null && Date.now() - story < 24 * 3600_000
-    return (
-      <div style={{ display: 'grid', gridTemplateColumns: COLS, gap: 10, alignItems: 'center', padding: '8px 14px', borderTop: `1px solid ${EDGE}`, background: on ? 'rgba(233,196,106,0.05)' : 'transparent' }}>
-        <span style={cell}><span onClick={() => toggle(k)} style={{ display: 'grid', placeItems: 'center', width: 18, height: 18, borderRadius: 5, cursor: 'pointer', background: on ? GOLD : 'transparent', border: on ? `1px solid ${GOLD}` : '1px solid rgba(255,255,255,0.2)', color: '#0A0A0B', fontSize: 11, fontWeight: 700 }}>{on ? '✓' : ''}</span></span>
-        <span style={{ ...cell, gap: 10 }} data-no-tr>
-          <span style={{ width: 32, height: 32, borderRadius: 99, flex: 'none', overflow: 'hidden', background: 'linear-gradient(135deg,#8B5CF6,#EC4899)', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 700, fontSize: 13 }}>
+    const check = <span onClick={() => toggle(k)} style={{ display: 'grid', placeItems: 'center', width: 18, height: 18, borderRadius: 5, cursor: 'pointer', background: on ? GOLD : 'transparent', border: on ? `1px solid ${GOLD}` : '1px solid rgba(255,255,255,0.2)', color: '#0A0A0B', fontSize: 11, fontWeight: 700 }}>{on ? '✓' : ''}</span>
+    const avatar = (
+      <span style={{ width: 32, height: 32, borderRadius: 99, flex: 'none', overflow: 'hidden', background: 'linear-gradient(135deg,#8B5CF6,#EC4899)', display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 700, fontSize: 13 }}>
             {pic ? <img src={pic} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} /> : a.username[0]?.toUpperCase()}
           </span>
+    )
+    const nameBlock = (
           <span style={{ minWidth: 0 }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
               <a href={`https://www.instagram.com/${a.username}/`} target="_blank" rel="noreferrer" style={{ fontSize: 13.5, fontWeight: 600, color: INK, textDecoration: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>@{a.username}</a>
@@ -233,25 +234,51 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
               ? <span onClick={() => { try { navigator.clipboard.writeText(`${a.username}:${cr.password}${cr.twofa ? ':' + cr.twofa : ''}`); toast('Identifiants copiés', 'ok') } catch { /* noop */ } }} title="Copier identifiant:mot de passe" style={{ display: 'block', fontSize: 11, color: DIM, fontFamily: "'JetBrains Mono',monospace", cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>🔑 {cr.password}</span>
               : <span style={{ display: 'block', fontSize: 11.5, color: DIM, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p?.full_name ?? ' '}</span>}
           </span>
-        </span>
+    )
+    const linkInput = (h: number) => (
+          <input key={`${tkey}|${link}|${auto}`} defaultValue={bareLink(link)} placeholder={auto ? `auto : ${auto}` : 'Lien CTA (mon-lien.com)'} title={auto && !link ? 'Lien automatique : domaine + nom du compte. Écris un autre lien seulement si ce compte doit en avoir un différent.' : undefined} disabled={!onLink}
+            onBlur={e => { const v = bareLink(e.target.value); e.target.value = v; if (v !== bareLink(link)) onLink?.(id, a.username, v) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+            style={{ height: h, padding: '0 8px', borderRadius: h > 30 ? 9 : 6, flex: h > 30 ? 1 : undefined, border: `1px solid ${FIELD_EDGE}`, background: FIELD_BG, color: INK, fontSize: 12, outline: 'none', minWidth: 0 }} data-no-tr />
+    )
+    const storyLine = (
+          <span style={{ fontSize: 11, color: storyOn ? '#4ADE80' : DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {storyOn ? `● Story CTA en ligne · ${ago(new Date(story!).toISOString())}` : story ? `Dernière Story CTA ${ago(new Date(story).toISOString())}` : 'Aucune Story CTA'}
+          </span>
+    )
+    const warmInfo = <span>{a.running === 'warm_up' ? '🔥 warm-up en cours…' : a.warmup ? `🔥 ${a.warmup.seconds ? Math.round(a.warmup.seconds / 60) + ' min' : 'warm-up'} ${ago(a.warmup.at)}` : 'aucun warm-up'}</span>
+    const warmBtn = (
+          <button style={ghost} disabled={!!a.running} onClick={() => void warm(id, a.username).then(ok => ok && toast(`Warm-up de ${wuMin} min lancé sur @${a.username}`, 'info'))} title={`Warm-up iRemoTech de ${wuMin} min (jetons iRemoTech)`}>🔥 {wuMin}′</button>
+    )
+    // TÉLÉPHONE : la ligne de 8 colonnes (980 px) devient une carte — compte et chiffres, puis le lien CTA sur toute la largeur
+    if (narrow) return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 9, padding: '12px', borderTop: `1px solid ${EDGE}`, background: on ? 'rgba(233,196,106,0.05)' : 'transparent' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <span onClick={() => toggle(k)} style={{ display: 'grid', placeItems: 'center', width: 36, height: 36, margin: '-4px -6px -4px -8px', flexShrink: 0 }}>{check}</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }} data-no-tr>{avatar}{nameBlock}</span>
+          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, flexShrink: 0, fontSize: 11.5, color: DIM }}>
+            {p?.followers != null && <span title="Abonnés">👥 <Num n={p.followers} /></span>}
+            {p?.media_count != null && <span title="Publications">{`${compactNum(p.media_count)} posts`}</span>}
+          </span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>{linkInput(40)}{warmBtn}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '2px 12px', flexWrap: 'wrap', fontSize: 11.5, color: DIM }}>
+          {storyLine}
+          {warmInfo}
+          {!grouped && <span data-no-tr>{deviceLabel(d)}</span>}
+        </div>
+      </div>
+    )
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: COLS, gap: 10, alignItems: 'center', padding: '8px 14px', borderTop: `1px solid ${EDGE}`, background: on ? 'rgba(233,196,106,0.05)' : 'transparent' }}>
+        <span style={cell}>{check}</span>
+        <span style={{ ...cell, gap: 10 }} data-no-tr>{avatar}{nameBlock}</span>
         {!grouped && <span style={{ ...cell, fontSize: 12.5, color: MUTED, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} data-no-tr>{deviceLabel(d)}</span>}
         <span style={cell}><Num n={p?.media_count} /></span>
         <span style={cell}><Num n={p?.followers} /></span>
         <span style={cell}><Num n={p?.following} /></span>
-        <span style={{ ...cell, flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>
-          <input key={`${tkey}|${link}|${auto}`} defaultValue={bareLink(link)} placeholder={auto ? `auto : ${auto}` : 'Lien CTA (mon-lien.com)'} title={auto && !link ? 'Lien automatique : domaine + nom du compte. Écris un autre lien seulement si ce compte doit en avoir un différent.' : undefined} disabled={!onLink}
-            onBlur={e => { const v = bareLink(e.target.value); e.target.value = v; if (v !== bareLink(link)) onLink?.(id, a.username, v) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-            style={{ height: 26, padding: '0 8px', borderRadius: 6, border: `1px solid ${FIELD_EDGE}`, background: FIELD_BG, color: INK, fontSize: 12, outline: 'none', minWidth: 0 }} data-no-tr />
-          <span style={{ fontSize: 11, color: storyOn ? '#4ADE80' : DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {storyOn ? `● Story CTA en ligne · ${ago(new Date(story!).toISOString())}` : story ? `Dernière Story CTA ${ago(new Date(story).toISOString())}` : 'Aucune Story CTA'}
-          </span>
-        </span>
-        <span style={{ ...cell, fontSize: 11.5, color: DIM, flexDirection: 'column', alignItems: 'flex-start' }}>
-          <span>{a.running === 'warm_up' ? '🔥 warm-up en cours…' : a.warmup ? `🔥 ${a.warmup.seconds ? Math.round(a.warmup.seconds / 60) + ' min' : 'warm-up'} ${ago(a.warmup.at)}` : 'aucun warm-up'}</span>
-        </span>
-        <span style={{ ...cell, gap: 6, justifyContent: 'flex-end' }}>
-          <button style={ghost} disabled={!!a.running} onClick={() => void warm(id, a.username).then(ok => ok && toast(`Warm-up de ${wuMin} min lancé sur @${a.username}`, 'info'))} title={`Warm-up iRemoTech de ${wuMin} min (jetons iRemoTech)`}>🔥 {wuMin}′</button>
-        </span>
+        <span style={{ ...cell, flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>{linkInput(26)}{storyLine}</span>
+        <span style={{ ...cell, fontSize: 11.5, color: DIM, flexDirection: 'column', alignItems: 'flex-start' }}>{warmInfo}</span>
+        <span style={{ ...cell, gap: 6, justifyContent: 'flex-end' }}>{warmBtn}</span>
       </div>
     )
   }
@@ -297,10 +324,10 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
       </div>
 
       <div style={{ borderRadius: 12, background: '#0F0F11', border: `1px solid ${EDGE}`, overflowX: 'auto' }}>
-        <div style={{ minWidth: 980 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: COLS, gap: 10, alignItems: 'center', padding: '10px 14px' }}>
+        <div style={{ minWidth: narrow ? 0 : 980 }}>
+          <div style={{ display: narrow ? 'flex' : 'grid', gridTemplateColumns: COLS, gap: 10, alignItems: 'center', padding: '10px 14px' }}>
             <span style={cell}><span onClick={() => setSel(s => { const x = new Set(s); if (allChecked) allShownKeys.forEach(k => x.delete(k)); else allShownKeys.forEach(k => x.add(k)); return x })} title="Tout cocher / décocher" style={{ display: 'grid', placeItems: 'center', width: 18, height: 18, borderRadius: 5, cursor: 'pointer', background: allChecked ? GOLD : 'transparent', border: allChecked ? `1px solid ${GOLD}` : '1px solid rgba(255,255,255,0.2)', color: '#0A0A0B', fontSize: 11, fontWeight: 700 }}>{allChecked ? '✓' : ''}</span></span>
-            <span style={th}>Compte</span>{!grouped && <span style={th}>iPhone</span>}<span style={th}>Posts</span><span style={th}>Abonnés</span><span style={th}>Abonnem.</span><span style={th}>Lien CTA · Story</span><span style={th}>Activité</span><span />
+            {narrow ? <span style={th}>Tout cocher</span> : <><span style={th}>Compte</span>{!grouped && <span style={th}>iPhone</span>}<span style={th}>Posts</span><span style={th}>Abonnés</span><span style={th}>Abonnem.</span><span style={th}>Lien CTA · Story</span><span style={th}>Activité</span><span /></>}
           </div>
           {!loaded && !rows.length && <div style={{ padding: 16, fontSize: 13, color: MUTED, borderTop: `1px solid ${EDGE}` }}>Lecture de l’historique iRemoTech…</div>}
           {loaded && !rows.length && <div style={{ padding: 16, fontSize: 13, color: MUTED, borderTop: `1px solid ${EDGE}` }}>{flat.length ? 'Aucun compte ne correspond.' : 'Aucun compte connu : « 🔄 Tout scanner » lit les comptes connectés sur tes iPhones.'}</div>}

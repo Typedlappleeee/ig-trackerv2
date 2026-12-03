@@ -167,6 +167,18 @@ export function spaceNav(infra: InfraKey, o: { phoneCount: number | null; videoC
   ]
 }
 
+/** TÉLÉPHONE (demande du propriétaire, 03/12/2026 : « à mort utilisable sur tel ») : barre d'onglets en bas de l'écran,
+ *  les 4 pages les plus utilisées de chaque espace + « Menu » (le tiroir). Libellés courts : 5 onglets sur 390 px. */
+const MOBILE_TABS: Record<InfraKey, PageKey[]> = {
+  scaleflow: ['sfHome', 'bank', 'studio', 'explore'],
+  veille: ['viral', 'viralReels', 'viralTrends', 'viralMine'],
+  iremotech: ['irtHome', 'irtResultats', 'irtPosting', 'irtServeur'],
+  geelark: ['hub', 'publish', 'phones', 'activity'],
+  cloud: ['hub', 'cloud', 'proxies', 'activity'],
+  blowsome: ['hub', 'publish', 'blowParc', 'blowDuo'],
+}
+const MOBILE_LABEL: Partial<Record<PageKey, string>> = { irtResultats: 'Suivi', explore: 'Outils', hub: 'Accueil', phones: 'Téléphones', cloud: 'Appareils', studio: 'Studio' }
+
 /** Nom de chaque page dans le fil d'Ariane (précédé du nom de l'espace). */
 const TITLES: Record<PageKey, string> = {
   sfHome: 'Accueil', fbReels: 'Reels Facebook (API)', hub: 'Tableau de bord', cloud: 'Mes appareils', phones: 'Téléphones', proxies: 'Proxies', bank: 'Banque', activity: 'Activité',
@@ -194,7 +206,8 @@ export default function Shell({
   orgs: { id: string; name: string; guest?: boolean }[]; currentOrgId: string | null; onSwitchOrg: (id: string | null) => void
   onSignOut: () => void; children: ReactNode
 }) {
-  // Petits écrans : barre latérale repliée et marges réduites.
+  // Petits écrans (téléphone) : le menu est un TIROIR par-dessus la page (fermé d'origine), la page prend toute la
+  // largeur, et une barre d'onglets en bas donne les pages les plus utilisées de l'espace.
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.innerWidth < 860)
   const [navOpen, setNavOpen] = useState(() => !(typeof window !== 'undefined' && window.innerWidth < 860))
   useEffect(() => {
@@ -202,7 +215,6 @@ export default function Shell({
     window.addEventListener('resize', on)
     return () => window.removeEventListener('resize', on)
   }, [])
-  const [infraOpen, setInfraOpen] = useState(false)
   const [userMenu, setUserMenu] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [paletteQ, setPaletteQ] = useState('')
@@ -217,7 +229,7 @@ export default function Shell({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(o => !o); setPaletteQ('') }
-      if (e.key === 'Escape') { setInfraOpen(false); setUserMenu(false); setPaletteOpen(false); setBellOpen(false) }
+      if (e.key === 'Escape') { setUserMenu(false); setPaletteOpen(false); setBellOpen(false); if (window.innerWidth < 860) setNavOpen(false) }
     }
     // l'accueil ScaleFlow ouvre la même palette avec sa grande barre de recherche
     const onPalette = () => { setPaletteOpen(true); setPaletteQ('') }
@@ -231,12 +243,20 @@ export default function Shell({
   const NAV = spaceNav(infra, navOpts)
 
   const path = [inf.name, TITLES[page] ?? 'Accueil']
-  const navW = navOpen ? 224 : 56
-  const rail = !narrow   // barre des espaces : grands écrans ; sur petit écran, le sélecteur du menu la remplace
+  const open = narrow || navOpen            // contenu du menu déplié (toujours dans le tiroir du téléphone)
+  const navW = narrow ? 'min(86vw, 320px)' : navOpen ? 224 : 56
+  const rail = !narrow   // barre des espaces : grands écrans ; sur petit écran, la rangée d'espaces du tiroir la remplace
+  /** Ouvre une page depuis le menu : sur téléphone, le tiroir se referme. */
+  const go = (p: PageKey, s?: InfraKey) => { if (narrow) { setNavOpen(false); setUserMenu(false) } setPage(p, s) }
+  const flatNav = NAV.flatMap(sec => sec.items).filter(it => !it.out)
+  const tabs = MOBILE_TABS[infra].map(k => flatNav.find(it => it.k === k)).filter((it): it is NavItem => !!it)
+  const bottomTabs = tabs.length >= 2 ? tabs : flatNav.slice(0, 4)
   const initial = (userName || 'U').charAt(0).toUpperCase()
 
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden', background: T.appBg, transition: 'background 0.4s ease' }}>
+    <div className="sf-app" style={{ display: 'flex', overflow: 'hidden', background: T.appBg, transition: 'background 0.4s ease' }}>
+      {/* voile derrière le tiroir du menu (téléphone) */}
+      {narrow && <div aria-hidden onClick={() => { setNavOpen(false); setUserMenu(false) }} style={{ position: 'fixed', inset: 0, zIndex: 79, background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(2px)', WebkitBackdropFilter: 'blur(2px)', opacity: navOpen ? 1 : 0, pointerEvents: navOpen ? 'auto' : 'none', transition: 'opacity .24s ease' }} />}
 
       {/* ══════════ BARRE DES ESPACES ══════════ */}
       {rail && (
@@ -267,17 +287,21 @@ export default function Shell({
       )}
 
       {/* ══════════ SIDEBAR ══════════ */}
-      <aside style={{
-        position: 'relative', width: navW, flexShrink: 0, display: 'flex', flexDirection: 'column',
-        background: T.navBg, borderRight: '1px solid rgba(255,255,255,0.06)',
-        transition: 'width 0.25s cubic-bezier(0.16,1,0.3,1), background 0.4s ease', overflow: 'visible',
+      <aside aria-hidden={narrow && !navOpen ? true : undefined} style={{
+        position: narrow ? 'fixed' : 'relative', width: navW, flexShrink: 0, display: 'flex', flexDirection: 'column', boxSizing: 'border-box',
+        background: T.navBg, borderRight: '1px solid rgba(255,255,255,0.06)', overflow: 'visible',
+        ...(narrow
+          ? { top: 0, bottom: 0, left: 0, zIndex: 80, transform: navOpen ? 'none' : 'translateX(-104%)', visibility: navOpen ? 'visible' as const : 'hidden' as const,
+              boxShadow: navOpen ? '30px 0 70px -24px rgba(0,0,0,0.9)' : 'none', paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)',
+              transition: `transform .28s cubic-bezier(0.16,1,0.3,1), visibility 0s linear ${navOpen ? '0s' : '.28s'}` }
+          : { transition: 'width 0.25s cubic-bezier(0.16,1,0.3,1), background 0.4s ease' }),
       }}>
         <span aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 1, background: T.rim, pointerEvents: 'none' }} />
 
         {/* en-tête : l'espace où l'on est (grand écran) ; logo + sélecteur d'espace (petit écran, sans barre des espaces) */}
         {rail ? (
-          <div title={inf.desc} style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: navOpen ? '0 14px' : '0', justifyContent: navOpen ? 'flex-start' : 'center', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-            {infra === 'scaleflow' ? (navOpen ? (
+          <div title={inf.desc} style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: open ? '0 14px' : '0', justifyContent: open ? 'flex-start' : 'center', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+            {infra === 'scaleflow' ? (open ? (
               <>
                 <span style={{ fontSize: 16, fontWeight: 650, letterSpacing: '-0.025em', whiteSpace: 'nowrap' }}>
                   <span style={{ color: '#EDEDEF' }}>scale</span><span style={{ color: '#8B8B94' }}>flow</span>
@@ -287,94 +311,60 @@ export default function Shell({
             ) : <span style={{ display: 'flex', color: T.accentText }}><Icon d={inf.icon} size={16} /></span>) : (
               <>
                 <SpaceMark k={infra} size={26} on />
-                {navOpen && (
+                {open && (
                   <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
                     <span data-no-tr style={{ fontSize: 14, fontWeight: 650, letterSpacing: '-0.02em', color: '#EDEDEF', whiteSpace: 'nowrap' }}>{inf.name}</span>
                     <span style={{ fontSize: 10.5, color: '#7C7C86', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{inf.desc.split(' · ')[0]}</span>
                   </span>
                 )}
-                {navOpen && inf.beta && <span style={{ padding: '1px 6px', borderRadius: 4, background: 'rgba(6,182,212,0.08)', border: '1px solid rgba(6,182,212,0.18)', color: '#67E8F9', fontSize: 10.5, fontWeight: 600 }}>BETA</span>}
+                {open && inf.beta && <span style={{ padding: '1px 6px', borderRadius: 4, background: 'rgba(6,182,212,0.08)', border: '1px solid rgba(6,182,212,0.18)', color: '#67E8F9', fontSize: 10.5, fontWeight: 600 }}>BETA</span>}
               </>
             )}
           </div>
         ) : (
-          <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: '0 14px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-            <button type="button" onClick={() => onSpace('scaleflow')} aria-label="Accueil ScaleFlow" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, width: 28, height: 28, borderRadius: 8, background: '#7462E8', flexShrink: 0, border: 'none', cursor: 'pointer', padding: 0 }}>
-              <span style={{ width: 12, height: 2.5, borderRadius: 99, background: '#fff', transform: 'skewX(-14deg)' }} />
-              <span style={{ width: 12, height: 2.5, borderRadius: 99, background: '#fff', transform: 'skewX(14deg)' }} />
+          <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, height: 54, padding: '0 8px 0 14px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+            <button type="button" onClick={() => { onSpace('scaleflow'); setNavOpen(false) }} aria-label="Accueil ScaleFlow" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, width: 30, height: 30, borderRadius: 9, background: '#7462E8', flexShrink: 0, border: 'none', cursor: 'pointer', padding: 0 }}>
+              <span style={{ width: 13, height: 2.5, borderRadius: 99, background: '#fff', transform: 'skewX(-14deg)' }} />
+              <span style={{ width: 13, height: 2.5, borderRadius: 99, background: '#fff', transform: 'skewX(14deg)' }} />
             </button>
-            {navOpen && (
-              <span style={{ fontFamily: 'inherit', fontSize: 15, fontWeight: 600, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
-                <span style={{ color: '#EDEDEF' }}>scale</span><span style={{ color: '#8B8B94' }}>flow</span>
-              </span>
-            )}
+            <span style={{ flex: 1, fontFamily: 'inherit', fontSize: 16, fontWeight: 600, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
+              <span style={{ color: '#EDEDEF' }}>scale</span><span style={{ color: '#8B8B94' }}>flow</span>
+            </span>
+            <button type="button" onClick={() => { setNavOpen(false); setUserMenu(false) }} aria-label="Fermer le menu" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, border: 'none', borderRadius: 12, background: 'transparent', color: '#A1A1AA', cursor: 'pointer', flexShrink: 0 }}>
+              <Icon d="M18 6L6 18|M6 6l12 12" size={18} />
+            </button>
           </div>
         )}
 
-        {/* sélecteur d'espace (petit écran seulement : la barre des espaces n'y est pas) */}
+        {/* espaces (petit écran : la barre de gauche n'y est pas) — une rangée, un appui = on change d'espace */}
         {!rail && (
-        <div style={{ flexShrink: 0, position: 'relative', padding: '10px 10px 4px' }}>
-          <button onClick={() => setInfraOpen(o => !o)} style={{
-            display: 'flex', alignItems: 'center', gap: 9, width: '100%', height: navOpen ? 40 : 36,
-            padding: navOpen ? '0 8px' : '0', justifyContent: navOpen ? 'flex-start' : 'center', border: `1px solid ${infraOpen ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.08)'}`,
-            borderRadius: 7, background: '#111113', cursor: 'pointer', textAlign: 'left', boxSizing: 'border-box', transition: 'border-color .12s ease',
-          }}>
-            <SpaceMark k={infra} size={22} on />
-            {navOpen && (
-              <>
-                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-                  <span style={{ fontSize: 11, fontWeight: 500, color: '#7C7C86' }}>Espace</span>
-                  <span data-no-tr style={{ fontSize: 13, fontWeight: 500, color: '#EDEDEF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{inf.name}</span>
-                </span>
-                <span style={{ display: 'flex', color: '#7C7C86', flexShrink: 0 }}><Icon d="M7 15l5 5 5-5|M7 9l5-5 5 5" size={13} /></span>
-              </>
-            )}
-          </button>
-
-          {infraOpen && (
-            <div style={{
-              position: 'absolute', top: 'calc(100% - 2px)', left: 10, width: navOpen ? undefined : 250, right: navOpen ? 10 : undefined, zIndex: 40, borderRadius: 10, overflow: 'hidden',
-              background: '#161618', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 16px 40px -12px rgba(0,0,0,0.7)',
-              animation: 'aIn 0.2s cubic-bezier(0.16,1,0.3,1) both',
-            }}>
-              {spaces.map(k => {
-                const o = INFRAS[k], on = infra === k
-                return (
-                  <button key={o.k} onClick={() => { onSpace(o.k); setInfraOpen(false) }}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '11px 12px', border: 'none', cursor: 'pointer', textAlign: 'left',
-                      background: on ? 'rgba(255,255,255,0.07)' : 'transparent', transition: 'background .14s ease', boxSizing: 'border-box',
-                    }}>
-                    <SpaceMark k={o.k} size={26} on={on} />
-                    <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span data-no-tr style={{ fontSize: 12.5, fontWeight: 600, color: '#EDEDEF' }}>{o.name}</span>
-                        {o.beta && <span style={{ padding: '1px 6px', borderRadius: 4, background: 'rgba(6,182,212,0.08)', border: '1px solid rgba(6,182,212,0.18)', color: '#67E8F9', fontSize: 11, fontWeight: 500, lineHeight: 1.3 }}>BETA</span>}
-                      </span>
-                      <span style={{ fontSize: 11.5, color: '#8B8B94' }}>{o.desc}</span>
-                    </span>
-                    {on && <span style={{ color: T.accentText, flexShrink: 0 }}><Icon d="M20 6L9 17l-5-5" size={14} sw={2.4} /></span>}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </div>
+          <div style={{ flexShrink: 0, display: 'flex', gap: 2, padding: '10px 8px 8px', overflowX: 'auto', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+            {spaces.map(k => {
+              const o = INFRAS[k], on = infra === k
+              return (
+                <button key={k} type="button" onClick={() => onSpace(k)} aria-label={o.name} aria-current={on ? 'page' : undefined}
+                  style={{ position: 'relative', flex: '1 0 50px', minWidth: 50, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '8px 2px 7px', border: 'none', borderRadius: 12, background: on ? 'rgba(255,255,255,0.07)' : 'transparent', cursor: 'pointer' }}>
+                  <SpaceMark k={k} size={36} on={on} />
+                  <span style={{ fontSize: 10, fontWeight: on ? 650 : 500, letterSpacing: '-0.025em', color: on ? '#EDEDEF' : '#7C7C86', lineHeight: 1, whiteSpace: 'nowrap' }}>{o.short}</span>
+                </button>
+              )
+            })}
+          </div>
         )}
 
         {/* recherche ⌘K (visuel) */}
-        {navOpen && (
+        {open && (
           <div style={{ flexShrink: 0, padding: '6px 10px' }}>
-            <button onClick={() => { setPaletteOpen(true); setPaletteQ('') }} style={{
-              display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 30, padding: '0 8px 0 10px',
+            <button onClick={() => { setPaletteOpen(true); setPaletteQ(''); if (narrow) setNavOpen(false) }} style={{
+              display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: narrow ? 42 : 30, padding: '0 8px 0 10px',
               border: '1px solid rgba(255,255,255,0.07)', borderRadius: 7, background: '#111113', color: '#7C7C86',
-              fontSize: 13, fontWeight: 400, cursor: 'pointer', textAlign: 'left', boxSizing: 'border-box', transition: 'all 0.16s ease',
+              fontSize: narrow ? 15 : 13, fontWeight: 400, cursor: 'pointer', textAlign: 'left', boxSizing: 'border-box', transition: 'all 0.16s ease',
             }}
               onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.16)'; e.currentTarget.style.color = '#A1A1AA' }}
               onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.07)'; e.currentTarget.style.color = '#71717A' }}>
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-4.35-4.35" /></svg>
               <span style={{ flex: 1 }}>Rechercher…</span>
-              <span style={{ display: 'flex', gap: 2 }}>
+              <span style={{ display: narrow ? 'none' : 'flex', gap: 2 }}>
                 <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 16, height: 16, padding: '0 3px', borderRadius: 4, background: 'rgba(255,255,255,0.06)', fontFamily: MONO, fontSize: 11, color: '#7C7C86' }}>⌘</span>
                 <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 16, height: 16, padding: '0 3px', borderRadius: 4, background: 'rgba(255,255,255,0.06)', fontFamily: MONO, fontSize: 11, color: '#7C7C86' }}>K</span>
               </span>
@@ -386,26 +376,26 @@ export default function Shell({
         <nav style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '4px 10px 10px', display: 'flex', flexDirection: 'column', gap: 2 }}>
           {NAV.map((sec, si) => (
             <div key={si} style={{ display: 'flex', flexDirection: 'column', gap: 2, flexShrink: 0 }}>
-              {sec.g && navOpen ? (
-                <div style={{ padding: '14px 10px 4px', fontSize: 11.5, fontWeight: 500, color: '#7C7C86' }}>{sec.g}</div>
+              {sec.g && open ? (
+                <div style={{ padding: narrow ? '16px 12px 6px' : '14px 10px 4px', fontSize: narrow ? 12 : 11.5, fontWeight: 500, color: '#7C7C86' }}>{sec.g}</div>
               ) : sec.g ? <div style={{ height: 11 }} /> : null}
               {sec.items.map(it => {
                 const on = page === it.k
                 return (
-                  <button key={`${it.k}:${it.l}`} onClick={() => it.arg ? openTool(setPage, it.k, it.arg) : setPage(it.k)} title={it.l} style={{
-                    display: 'flex', alignItems: 'center', gap: 9, width: '100%', flexShrink: 0, height: 30,
-                    padding: navOpen ? '0 9px' : '0', border: 'none', borderRadius: 6, cursor: 'pointer', boxSizing: 'border-box',
-                    justifyContent: navOpen ? 'flex-start' : 'center',
+                  <button key={`${it.k}:${it.l}`} onClick={() => it.arg ? openTool(go, it.k, it.arg) : go(it.k)} title={it.l} style={{
+                    display: 'flex', alignItems: 'center', gap: narrow ? 12 : 9, width: '100%', flexShrink: 0, height: narrow ? 46 : 30,
+                    padding: open ? (narrow ? '0 12px' : '0 9px') : '0', border: 'none', borderRadius: narrow ? 10 : 6, cursor: 'pointer', boxSizing: 'border-box',
+                    justifyContent: open ? 'flex-start' : 'center',
                     background: on ? 'rgba(255,255,255,0.07)' : 'transparent', color: on ? '#EDEDEF' : '#A1A1AA',
-                    fontSize: 13, fontWeight: 500, transition: 'background .12s ease, color .12s ease', position: 'relative',
+                    fontSize: narrow ? 15 : 13, fontWeight: 500, transition: 'background .12s ease, color .12s ease', position: 'relative',
                   }}
                     onMouseEnter={e => { if (!on) { e.currentTarget.style.background = 'rgba(255,255,255,0.05)'; e.currentTarget.style.color = '#EDEDEF' } }}
                     onMouseLeave={e => { if (!on) { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#A1A1AA' } }}>
-                    <span style={{ display: 'flex', flexShrink: 0, color: on ? T.accentText : '#71717A' }}><Icon d={it.i} size={15} /></span>
-                    {navOpen && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.l}</span>}
-                    {navOpen && it.out && <span title="Dans l’espace ScaleFlow" style={{ display: 'flex', color: '#5A5A63', flexShrink: 0 }}><Icon d="M7 17L17 7|M8 7h9v9" size={12} /></span>}
-                    {navOpen && it.soon && <span style={{ padding: '1px 6px', borderRadius: 5, fontSize: 11, fontWeight: 500, color: '#A1A1AA', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}>{it.soon}</span>}
-                    {navOpen && it.n != null && <span style={{ fontSize: 11.5, fontVariantNumeric: 'tabular-nums', color: '#7C7C86' }}>{fmtNumber(it.n)}</span>}
+                    <span style={{ display: 'flex', flexShrink: 0, color: on ? T.accentText : '#71717A' }}><Icon d={it.i} size={narrow ? 18 : 15} /></span>
+                    {open && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.l}</span>}
+                    {open && it.out && <span title="Dans l’espace ScaleFlow" style={{ display: 'flex', color: '#5A5A63', flexShrink: 0 }}><Icon d="M7 17L17 7|M8 7h9v9" size={12} /></span>}
+                    {open && it.soon && <span style={{ padding: '1px 6px', borderRadius: 5, fontSize: 11, fontWeight: 500, color: '#A1A1AA', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}>{it.soon}</span>}
+                    {open && it.n != null && <span style={{ fontSize: 11.5, fontVariantNumeric: 'tabular-nums', color: '#7C7C86' }}>{fmtNumber(it.n)}</span>}
                   </button>
                 )
               })}
@@ -415,7 +405,7 @@ export default function Shell({
 
         {/* bas : crédits + user */}
         <div style={{ flexShrink: 0, borderTop: '1px solid rgba(255,255,255,0.05)', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6, position: 'relative' }}>
-          {navOpen && (
+          {open && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '7px 9px', borderRadius: 8, background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
                 <span style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
@@ -426,11 +416,11 @@ export default function Shell({
                   <span style={{ display: 'block', height: '100%', width: `${balance === null ? 0 : Math.min(100, Math.round((balance / 5000) * 100))}%`, borderRadius: 99, background: T.accent }} />
                 </span>
               </span>
-              <button onClick={() => openTool(setPage, 'settings', { tab: 'billing' })} title="Acheter des crédits" style={{ height: 22, padding: '0 8px', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 5, background: '#161618', color: '#EDEDEF', fontSize: 11, fontWeight: 500, cursor: 'pointer', whiteSpace: 'nowrap' }}>＋</button>
+              <button onClick={() => openTool(go, 'settings', { tab: 'billing' })} title="Acheter des crédits" style={{ height: 22, padding: '0 8px', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 5, background: '#161618', color: '#EDEDEF', fontSize: 11, fontWeight: 500, cursor: 'pointer', whiteSpace: 'nowrap' }}>＋</button>
             </div>
           )}
 
-          {userMenu && navOpen && (
+          {userMenu && open && (
             <div style={{
               position: 'absolute', left: 10, right: 10, bottom: 'calc(100% - 4px)', zIndex: 40, borderRadius: 10, overflow: 'hidden',
               background: '#161618', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 16px 40px -12px rgba(0,0,0,0.7)', animation: 'aIn 0.2s cubic-bezier(0.16,1,0.3,1) both',
@@ -454,7 +444,7 @@ export default function Shell({
               ))}
               </div>
               <div style={{ height: 1, background: 'rgba(255,255,255,0.06)', margin: '5px 0' }} />
-              <button onClick={() => { setPage('settings'); setUserMenu(false) }} style={menuItemStyle}>
+              <button onClick={() => { go('settings'); setUserMenu(false) }} style={menuItemStyle}>
                 <span style={{ color: '#7C7C86', display: 'flex' }}><Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V15z" size={14} /></span>
                 Réglages
               </button>
@@ -465,13 +455,23 @@ export default function Shell({
             </div>
           )}
 
+          {narrow && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <LangSwitch theme={T} />
+              <span style={{ flex: 1 }} />
+              <button onClick={() => go('pricing')} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 9, border: '1px solid rgba(167,139,250,0.45)', background: 'rgba(167,139,250,0.08)', color: '#C4B5FD', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>✦ Abonnements</button>
+              <button onClick={() => go('settings')} aria-label="Réglages" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 9, background: 'transparent', color: '#A1A1AA', cursor: 'pointer' }}>
+                <Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V15z" size={16} />
+              </button>
+            </div>
+          )}
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '5px 4px' }}>
             <button onClick={() => setUserMenu(m => !m)} aria-label="Menu utilisateur" style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 7,
+              display: 'flex', alignItems: 'center', justifyContent: 'center', width: narrow ? 38 : 26, height: narrow ? 38 : 26, borderRadius: narrow ? 10 : 7,
               background: '#18181B', border: '1px solid rgba(255,255,255,0.08)', color: '#EDEDEF',
               fontSize: 11, fontWeight: 600, flexShrink: 0, cursor: 'pointer',
             }}>{initial}</button>
-            {navOpen && (
+            {open && (
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                 <span style={{ fontSize: 12, fontWeight: 600, color: '#EDEDEF', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{userName}</span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 500, color: '#7C7C86', overflow: 'hidden' }}>
@@ -480,14 +480,14 @@ export default function Shell({
                 </span>
               </span>
             )}
-            <button onClick={() => setNavOpen(o => !o)} aria-label="Replier" style={{
+            {!narrow && <button onClick={() => setNavOpen(o => !o)} aria-label="Replier" style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', width: 24, height: 24, border: 'none', borderRadius: 6,
               background: 'transparent', color: '#7C7C86', cursor: 'pointer', flexShrink: 0, transition: 'all 0.16s ease',
             }}
               onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.06)'; e.currentTarget.style.color = '#EDEDEF' }}
               onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = '#71717A' }}>
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={navOpen ? 'M15 18l-6-6 6-6' : 'M9 18l6-6-6-6'} /></svg>
-            </button>
+            </button>}
           </div>
         </div>
       </aside>
@@ -495,18 +495,29 @@ export default function Shell({
       {/* ══════════ COLONNE PRINCIPALE ══════════ */}
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {/* topbar */}
-        <header style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 14, height: 48, padding: narrow ? '0 12px' : '0 20px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: T.appBg }}>
+        <header style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: narrow ? 6 : 14, height: narrow ? 52 : 48, padding: narrow ? '0 8px 0 4px' : '0 20px', paddingTop: narrow ? 'env(safe-area-inset-top)' : undefined, borderBottom: '1px solid rgba(255,255,255,0.06)', background: T.appBg }}>
+          {narrow && (
+            <button type="button" onClick={() => setNavOpen(true)} aria-label="Ouvrir le menu" aria-expanded={navOpen} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, border: 'none', borderRadius: 12, background: 'transparent', color: '#EDEDEF', cursor: 'pointer', flexShrink: 0 }}>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M4 7h16M4 12h16M4 17h10" /></svg>
+            </button>
+          )}
+          {narrow && <span style={{ display: 'flex', flexShrink: 0, marginRight: 4 }}><SpaceMark k={infra} size={26} on /></span>}
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, flex: narrow ? 1 : undefined, overflow: 'hidden' }}>
             {(narrow ? path.slice(-1) : path).map((l, i, arr) => (
               <Fragment key={i}>
-                <span style={{ fontSize: 13, fontWeight: 500, color: i === arr.length - 1 ? '#EDEDEF' : '#71717A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l}</span>
+                <span style={{ fontSize: narrow ? 16 : 13, fontWeight: narrow ? 650 : 500, letterSpacing: narrow ? '-0.02em' : undefined, color: i === arr.length - 1 ? '#EDEDEF' : '#71717A', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l}</span>
                 {i < arr.length - 1 && <span style={{ color: '#7C7C86', fontSize: 13 }}>/</span>}
               </Fragment>
             ))}
           </div>
 
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            <LangSwitch theme={T} />
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: narrow ? 2 : 8, flexShrink: 0 }}>
+            {!narrow && <LangSwitch theme={T} />}
+            {narrow && (
+              <button type="button" onClick={() => { setPaletteOpen(true); setPaletteQ('') }} aria-label="Rechercher" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 42, height: 42, border: 'none', borderRadius: 12, background: 'transparent', color: '#A1A1AA', cursor: 'pointer' }}>
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-4.35-4.35" /></svg>
+              </button>
+            )}
             {!narrow && <UpdateChip theme={T} />}
             {/* pastille de run (visuelle) */}
             {!narrow && <button onClick={() => setPage('activity')} style={{
@@ -523,12 +534,13 @@ export default function Shell({
               {live.length > 0 && <span style={{ position: 'relative', fontSize: 11, fontWeight: 700, padding: '0 6px', borderRadius: 99, background: 'rgba(167,139,250,0.2)', color: '#C4B5FD' }}>{live.length}</span>}
             </button>}
             <span style={{ position: 'relative' }}>
-              <button onClick={() => setBellOpen(o => !o)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6, background: bellOpen ? 'rgba(255,255,255,0.07)' : 'transparent', color: bellOpen ? '#EDEDEF' : '#8B8B94', cursor: 'pointer', transition: 'background .12s ease' }}
+              <button onClick={() => setBellOpen(o => !o)} style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', width: narrow ? 42 : 28, height: narrow ? 42 : 28, border: narrow ? 'none' : '1px solid rgba(255,255,255,0.08)', borderRadius: narrow ? 12 : 6, background: bellOpen ? 'rgba(255,255,255,0.07)' : 'transparent', color: bellOpen ? '#EDEDEF' : narrow ? '#A1A1AA' : '#8B8B94', cursor: 'pointer', transition: 'background .12s ease' }}
                 aria-label="Notifications">
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>
+                {narrow && live.length > 0 && <span aria-hidden style={{ position: 'absolute', top: 9, right: 9, width: 8, height: 8, borderRadius: 99, background: '#A78BFA', border: '2px solid #0A0A0B' }} />}
+                <svg viewBox="0 0 24 24" width={narrow ? 19 : 14} height={narrow ? 19 : 14} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>
               </button>
               {bellOpen && (
-                <div style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: 260, zIndex: 50, borderRadius: 8, overflow: 'hidden', background: '#161618', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 16px 40px -12px rgba(0,0,0,0.7)', animation: 'aIn 0.18s cubic-bezier(0.16,1,0.3,1) both' }}>
+                <div style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, width: narrow ? 'min(300px, calc(100vw - 20px))' : 260, zIndex: 50, borderRadius: 8, overflow: 'hidden', background: '#161618', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 16px 40px -12px rgba(0,0,0,0.7)', animation: 'aIn 0.18s cubic-bezier(0.16,1,0.3,1) both' }}>
                   <div style={{ padding: '11px 13px', borderBottom: '1px solid rgba(255,255,255,0.05)', fontSize: 13, fontWeight: 600, color: '#EDEDEF' }}>Notifications</div>
                   {bellRuns.length === 0
                     ? <div style={{ padding: '22px 13px', textAlign: 'center', color: '#7C7C86', fontSize: 12 }}>Tu es à jour — rien de nouveau.</div>
@@ -545,23 +557,43 @@ export default function Shell({
                 </div>
               )}
             </span>
-            <button onClick={() => setPage('pricing')} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 6, border: '1px solid rgba(167,139,250,0.45)', background: page === 'pricing' ? 'rgba(167,139,250,0.18)' : 'rgba(167,139,250,0.08)', color: '#C4B5FD', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }} aria-label="Abonnements">✦ Abonnements</button>
-            <button onClick={() => setPage('settings')} style={{
+            {!narrow && <button onClick={() => setPage('pricing')} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 6, border: '1px solid rgba(167,139,250,0.45)', background: page === 'pricing' ? 'rgba(167,139,250,0.18)' : 'rgba(167,139,250,0.08)', color: '#C4B5FD', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }} aria-label="Abonnements">✦ Abonnements</button>}
+            {!narrow && <button onClick={() => setPage('settings')} style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28,
               border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6,
               background: page === 'settings' ? 'rgba(255,255,255,0.07)' : 'transparent', color: page === 'settings' ? '#EDEDEF' : '#8B8B94', cursor: 'pointer', transition: 'background .12s ease',
             }} aria-label="Réglages">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6 1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V10a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
-            </button>
+            </button>}
           </div>
         </header>
         <UpdateBanner theme={T} />
         <WhatsNewBar theme={T} />
 
         {/* contenu */}
-        <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', position: 'relative', background: T.mainWash }}>
-          <div style={{ maxWidth: 1360, margin: '0 auto', padding: narrow ? '20px 16px 40px' : '28px 32px 48px', width: '100%', boxSizing: 'border-box' }}>{children}</div>
+        <main style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', overscrollBehaviorY: 'contain', WebkitOverflowScrolling: 'touch', display: 'flex', flexDirection: 'column', position: 'relative', background: T.mainWash }}>
+          <div style={{ maxWidth: 1360, margin: '0 auto', padding: narrow ? '16px 14px 32px' : '28px 32px 48px', width: '100%', boxSizing: 'border-box' }}>{children}</div>
         </main>
+
+        {/* TÉLÉPHONE : onglets du bas (pages les plus utilisées de l'espace + le menu complet) */}
+        {narrow && (
+          <nav aria-label="Navigation rapide" style={{ flexShrink: 0, display: 'flex', alignItems: 'stretch', borderTop: '1px solid rgba(255,255,255,0.07)', background: '#0A0A0B', paddingBottom: 'env(safe-area-inset-bottom)' }}>
+            {bottomTabs.map(it => {
+              const on = page === it.k
+              return (
+                <button key={it.k} type="button" onClick={() => setPage(it.k)} aria-current={on ? 'page' : undefined}
+                  style={{ flex: 1, minWidth: 0, height: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '0 2px', border: 'none', background: 'transparent', color: on ? '#EDEDEF' : '#7C7C86', cursor: 'pointer' }}>
+                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 46, height: 26, borderRadius: 99, background: on ? 'rgba(255,255,255,0.09)' : 'transparent', color: on ? T.accentText : 'inherit', transition: 'background .16s ease' }}><Icon d={it.i} size={19} /></span>
+                  <span style={{ maxWidth: '100%', fontSize: 10.5, fontWeight: on ? 650 : 500, letterSpacing: '-0.01em', lineHeight: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{MOBILE_LABEL[it.k] ?? it.l}</span>
+                </button>
+              )
+            })}
+            <button type="button" onClick={() => setNavOpen(true)} aria-label="Ouvrir le menu" style={{ flex: 1, minWidth: 0, height: 56, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 5, padding: '0 2px', border: 'none', background: 'transparent', color: '#7C7C86', cursor: 'pointer' }}>
+              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 46, height: 26 }}><Icon d="M4 7h16|M4 12h16|M4 17h16" size={19} /></span>
+              <span style={{ fontSize: 10.5, fontWeight: 500, letterSpacing: '-0.01em', lineHeight: 1 }}>Menu</span>
+            </button>
+          </nav>
+        )}
       </div>
 
       {/* ══════════ PALETTE DE COMMANDES (⌘K) ══════════ */}

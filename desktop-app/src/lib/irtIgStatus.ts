@@ -13,15 +13,22 @@ export const STATE_LABELS: Record<string, string> = {
   who_dont_follow_you: 'Non recommandé aux non-abonnés',
   under_18: 'Moins de 18 ans',
 }
-export type Health = { level: 'ok' | 'warn' | 'unknown'; issues: string[] }
+/** Les indicateurs qui lèvent l'ALERTE (demande du propriétaire, 03/12/2026 : « l'alerte, juste les comptes non
+ *  recommandés ») : le compte ou son contenu n'est plus recommandé par Instagram. Les autres indicateurs en alerte
+ *  (contenu supprimé, fonctions bloquées, moins de 18 ans) restent lisibles dans la fiche du compte, sans alerte. */
+export const RECO_FLAGS = ['what_cant_be_recommended', 'who_dont_follow_you']
+/** `level` 'warn' = compte NON RECOMMANDÉ (`issues` = pourquoi) ; `others` = autres indicateurs en alerte, pour information. */
+export type Health = { level: 'ok' | 'warn' | 'unknown'; issues: string[]; others: string[] }
 
 /** Santé d'un compte à partir de account_state (green / warning / unknown par indicateur). */
 export function healthOf(state: Record<string, unknown> | null | undefined): Health {
-  if (!state || typeof state !== 'object') return { level: 'unknown', issues: [] }
+  if (!state || typeof state !== 'object') return { level: 'unknown', issues: [], others: [] }
   // « monetization » en warning = simplement compte non professionnel (iRemoTech : « Healthy (Not Professional) ») → pas un problème
-  const issues = Object.entries(state).filter(([k, v]) => v === 'warning' && k !== 'monetization').map(([k]) => STATE_LABELS[k] ?? k)
-  if (issues.length) return { level: 'warn', issues }
-  return Object.values(state).some(v => v === 'green') ? { level: 'ok', issues: [] } : { level: 'unknown', issues: [] }
+  const warn = Object.entries(state).filter(([k, v]) => v === 'warning' && k !== 'monetization').map(([k]) => k)
+  const issues = warn.filter(k => RECO_FLAGS.includes(k)).map(k => STATE_LABELS[k] ?? k)
+  const others = warn.filter(k => !RECO_FLAGS.includes(k)).map(k => STATE_LABELS[k] ?? k)
+  if (issues.length) return { level: 'warn', issues, others }
+  return { level: others.length || Object.values(state).some(v => v === 'green') ? 'ok' : 'unknown', issues: [], others }
 }
 
 /** Trial (Reels d'essai) = compte PROFESSIONNEL. iRemoTech : « monetization » vert = pro, warning = « Healthy (Not
@@ -75,7 +82,7 @@ export function statusFromJobs(jobs: IrtJob[]): Record<string, IgStatusRaw> {
   }
   return out
 }
-/** Statut prêt à afficher (sain / signalé + raisons, compte professionnel, heure). null = jamais lu. Pure. */
+/** Statut prêt à afficher (sain / non recommandé + raisons, compte professionnel, heure). null = jamais lu. Pure. */
 export function statusView(r: IgStatusRaw | null | undefined): IgStatus | null {
   return r ? { ...healthOf(r.state), pro: trialEligible(r.state), at: r.at } : null
 }
@@ -92,9 +99,10 @@ export const STATUS_FAIL: Record<string, string> = {
   rejected_by_dispatcher: 'refusé par iRemoTech avant de démarrer',
   shortcut_did_not_work: 'raccourci iOS d’iRemoTech en échec',
 }
-/** Résumé d'un statut pour le journal (« sain », « signalé : … »). Pure. */
+/** Résumé d'un statut pour le journal (« sain », « non recommandé par Instagram — … »). Pure. */
 export function statusLine(r: IgStatusRaw): string {
   const v = statusView(r)!
   const pro = v.pro === true ? ' · compte professionnel' : v.pro === false ? ' · compte non professionnel' : ''
-  return v.level === 'warn' ? `signalé par Instagram — ${v.issues.join(', ')}${pro}` : v.level === 'ok' ? `sain${pro}` : `rien de lisible${pro}`
+  const more = v.others.length ? ` · à noter : ${v.others.join(', ')}` : ''
+  return v.level === 'warn' ? `non recommandé par Instagram — ${v.issues.join(', ')}${more}${pro}` : v.level === 'ok' ? `sain${more}${pro}` : `rien de lisible${pro}`
 }

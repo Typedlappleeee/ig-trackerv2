@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import type { Theme, InfraKey } from '@/lib/theme'
-import { Btn, Empty, FIELD, Icon, Panel, Segmented, Skeleton, Modal, SkeletonRows, toast, confirmDialog } from '@/lib/ui'
+import { Btn, Empty, FIELD, Icon, Panel, Segmented, Skeleton, Modal, SkeletonRows, toast, confirmDialog, useNarrow } from '@/lib/ui'
 import { PageHeader } from '@/components/Kit'
 import { StatBar } from '@/components/CineHero'
 import { openTool } from '@/lib/openTool'
@@ -103,6 +103,8 @@ export default function Phones({ theme, infra, user, org, isSuperAdmin, onNaviga
   theme: Theme; infra: InfraKey; user: User; org: OrgState; isSuperAdmin?: boolean; onNavigate?: (p: string) => void
 }) {
   const { currentOrg, role, perms } = org
+  const narrow = useNarrow()   // téléphone : pas de colonne « Groupe », bouton Réglages en icône → tout tient sans défiler de côté
+  const cols = narrow ? '30px 24px minmax(0,1fr) auto 34px' : COLS
   const [phones, setPhones] = useState<Phone[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -362,15 +364,15 @@ export default function Phones({ theme, infra, user, org, isSuperAdmin, onNaviga
         </div>
 
         {/* En-tête de table + corps : défilement horizontal sur mobile (colonnes fixes). */}
-        <div style={{ overflowX: 'auto' }}><div style={{ minWidth: !loading && !error && shown.length > 0 ? 680 : undefined }}>
+        <div style={{ overflowX: 'auto' }}><div style={{ minWidth: !narrow && !loading && !error && shown.length > 0 ? 680 : undefined }}>
         <div style={{
-          display: 'grid', gridTemplateColumns: COLS, gap: 10, alignItems: 'center',
-          padding: '0 18px', height: 38, borderBottom: '1px solid rgba(255,255,255,0.06)',
+          display: 'grid', gridTemplateColumns: cols, gap: narrow ? 8 : 10, alignItems: 'center',
+          padding: narrow ? '0 10px' : '0 18px', height: 38, borderBottom: '1px solid rgba(255,255,255,0.06)',
         }}>
           <span />
           <span><Check on={allOn} mid={someOn} accent={theme.accent} onClick={toggleAll} /></span>
           <span style={TH}>Compte</span>
-          <span style={TH}>Groupe</span>
+          {!narrow && <span style={TH}>Groupe</span>}
           <span style={TH}>Statut</span>
           <span style={{ ...TH, textAlign: 'right' }} />
         </div>
@@ -405,8 +407,8 @@ export default function Phones({ theme, infra, user, org, isSuperAdmin, onNaviga
                   key={p.id}
                   onClick={() => toggle(p.id)}
                   style={{
-                    display: 'grid', gridTemplateColumns: COLS, gap: 10, alignItems: 'center',
-                    padding: '0 18px', minHeight: 60, boxSizing: 'border-box', fontSize: 13, cursor: 'pointer',
+                    display: 'grid', gridTemplateColumns: cols, gap: narrow ? 8 : 10, alignItems: 'center',
+                    padding: narrow ? '0 10px' : '0 18px', minHeight: 60, boxSizing: 'border-box', fontSize: 13, cursor: 'pointer',
                     borderBottom: i < shown.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none',
                     background: on ? 'rgba(255,255,255,0.04)' : 'transparent',
                     transition: 'background .12s ease',
@@ -439,9 +441,9 @@ export default function Phones({ theme, infra, user, org, isSuperAdmin, onNaviga
                   </span>
 
                   {/* Groupe */}
-                  <span style={{ fontSize: 12, color: '#A1A1AA', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {!narrow && <span style={{ fontSize: 12, color: '#A1A1AA', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {p.group_name ?? <span style={{ color: '#7C7C86' }}>—</span>}
-                  </span>
+                  </span>}
 
                   {/* Statut */}
                   <span>
@@ -454,7 +456,7 @@ export default function Phones({ theme, infra, user, org, isSuperAdmin, onNaviga
 
                   {/* Actions : GeeLark sert à l'automatisation — pas de démarrage manuel. */}
                   <span style={{ display: 'flex', justifyContent: 'flex-end', gap: 5 }} onClick={e => e.stopPropagation()}>
-                    <Btn theme={theme} sm tone="quiet" icon="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M4 12h2|M18 12h2|M12 4v2|M12 18v2" label="Réglages" onClick={() => setSettingsPhone(p)} />
+                    <Btn theme={theme} sm tone="quiet" icon="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M4 12h2|M18 12h2|M12 4v2|M12 18v2" label={narrow ? undefined : 'Réglages'} onClick={() => setSettingsPhone(p)} />
                   </span>
                 </div>
               )

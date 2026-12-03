@@ -1228,7 +1228,7 @@ export default function ViralWatch({ theme, user, org, isAdmin, onNavigate, tab,
   const dropNiche = niches.length > 1 && <Drop label="Niche" value={fNiche} onChange={setFNiche} options={[{ v: '', l: 'Toutes' }, ...niches.map(n => ({ v: n, l: n }))]} />
   /** UNE ligne de filtres en menus déroulants. `what` : dash (comptes + pays), trends (+ période, niche), explore (+ niveau, durée ; le tri est sur la ligne du compteur). */
   const filterBar = (what: 'dash' | 'trends' | 'explore') => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+    <div className="sf-hscroll" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
       {dropSource}{dropRegion}
       {what !== 'dash' && <Drop label="Période" value={range} onChange={setRange} options={PERIODS} />}
       {what !== 'dash' && dropNiche}

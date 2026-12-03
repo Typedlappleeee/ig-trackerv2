@@ -191,15 +191,15 @@ export function UpdateBanner({ theme }: { theme: Theme }) {
 
   return (
     <>
-      <div role="status" data-no-tr style={{
+      <div role="status" data-no-tr className="sf-bar" style={{
         flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '9px 20px',
         background: '#111113', borderBottom: '1px solid rgba(255,255,255,0.07)', boxShadow: `inset 2px 0 0 ${theme.accent}`, color: '#E4E4E7', fontSize: 12.5,
       }}>
         <span style={{ fontWeight: 600, color: '#EDEDEF' }}>{pick({ fr: 'Nouvelle version de ScaleFlow en ligne', en: 'A new version of ScaleFlow is live' })}{when}.</span>
         {fresh.length > 0
-          ? <span style={{ color: '#C4C4CC' }}>{pick({ fr: 'Au programme : ', en: "What's in it: " })}<b style={{ color: '#E4E4E7' }}>{pick(fresh[0].title)}</b>
+          ? <span className="sf-m-hide" style={{ color: '#C4C4CC' }}>{pick({ fr: 'Au programme : ', en: "What's in it: " })}<b style={{ color: '#E4E4E7' }}>{pick(fresh[0].title)}</b>
               {' · '}<button type="button" onClick={() => setNotes(true)} style={{ border: 'none', background: 'none', padding: 0, color: theme.accentText, cursor: 'pointer', fontSize: 12.5, fontWeight: 600, textDecoration: 'underline' }}>{pick({ fr: 'détails', en: 'details' })}</button></span>
-          : <span style={{ color: '#A1A1AA' }}>{pick({ fr: "Rafraîchis la page pour l'avoir — ton onglet utilise l'ancienne.", en: 'Refresh the page to get it — this tab is still on the old one.' })}</span>}
+          : <span className="sf-m-hide" style={{ color: '#A1A1AA' }}>{pick({ fr: "Rafraîchis la page pour l'avoir — ton onglet utilise l'ancienne.", en: 'Refresh the page to get it — this tab is still on the old one.' })}</span>}
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
           <Btn sm theme={theme} tone="quiet" label={pick({ fr: 'Plus tard', en: 'Later' })} onClick={later} />
           <Btn sm theme={theme} tone="primary" label={pick({ fr: 'Rafraîchir', en: 'Refresh' })} onClick={() => active ? setConfirm(true) : reload()} />

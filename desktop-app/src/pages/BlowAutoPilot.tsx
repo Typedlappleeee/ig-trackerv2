@@ -109,23 +109,23 @@ export function progressRows(logs: string[]): { tag: string; state: 'run' | 'ok'
 
 function H({ title, sub, right, image }: { title: string; sub?: string; right?: ReactNode; image?: string }) {
   if (image) return (
-    <div style={{ position: 'relative', overflow: 'hidden', isolation: 'isolate', borderRadius: 18, border: '1px solid rgba(255,255,255,0.08)', minHeight: 150, display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', padding: '22px 26px', marginBottom: 18, background: '#0E0E10' }}>
+    <div className="sf-hero" style={{ position: 'relative', overflow: 'hidden', isolation: 'isolate', borderRadius: 18, border: '1px solid rgba(255,255,255,0.08)', minHeight: 150, display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', padding: '22px 26px', marginBottom: 18, background: '#0E0E10' }}>
       <img src={`${import.meta.env.BASE_URL}${image.replace(/^\//, '')}`} alt="" aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: -2, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '60% 50%' }} />
       <span aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: -1, background: 'linear-gradient(90deg, rgba(10,10,11,.95) 0%, rgba(10,10,11,.8) 42%, rgba(10,10,11,.3) 80%, rgba(10,10,11,.45) 100%)' }} />
-      <div style={{ flex: 1, minWidth: 0, maxWidth: 680 }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 7px', borderRadius: 4, background: 'rgba(24,24,27,.8)', border: '1px solid rgba(255,255,255,0.1)', color: GOLD, fontSize: 11.5, fontWeight: 600, marginBottom: 10 }}>iRemoTech · Studio</div>
+      <div className="sf-hero-txt" style={{ flex: 1, minWidth: 0, maxWidth: 680 }}>
+        <div className="sf-m-hide" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 7px', borderRadius: 4, background: 'rgba(24,24,27,.8)', border: '1px solid rgba(255,255,255,0.1)', color: GOLD, fontSize: 11.5, fontWeight: 600, marginBottom: 10 }}>iRemoTech · Studio</div>
         <h1 style={{ margin: 0, fontSize: 'clamp(28px, 3.4vw, 40px)', fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.05, color: '#F4F4F5' }}>{title}</h1>
-        {sub && <p style={{ margin: '8px 0 0', fontSize: 14.5, color: '#C4C4CC', lineHeight: 1.5 }}>{sub}</p>}
+        {sub && <p className="sf-m-hide" style={{ margin: '8px 0 0', fontSize: 14.5, color: '#C4C4CC', lineHeight: 1.5 }}>{sub}</p>}
       </div>
       {right}
     </div>
   )
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, marginBottom: 22, flexWrap: 'wrap' }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 7px', borderRadius: 4, background: '#18181B', border: '1px solid rgba(255,255,255,0.08)', color: GOLD, fontSize: 11.5, fontWeight: 600, marginBottom: 10 }}>iRemoTech · Studio</div>
+    <div className="sf-hero sf-hero-plain" style={{ display: 'flex', alignItems: 'flex-end', gap: 12, marginBottom: 22, flexWrap: 'wrap' }}>
+      <div className="sf-hero-txt" style={{ flex: 1, minWidth: 0 }}>
+        <div className="sf-m-hide" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '2px 7px', borderRadius: 4, background: '#18181B', border: '1px solid rgba(255,255,255,0.08)', color: GOLD, fontSize: 11.5, fontWeight: 600, marginBottom: 10 }}>iRemoTech · Studio</div>
         <h1 style={{ margin: 0, fontSize: 'clamp(28px, 3.2vw, 38px)', fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.05, color: '#F4F4F5' }}>{title}</h1>
-        {sub && <p style={{ margin: '8px 0 0', fontSize: 14.5, color: '#8B8B94', lineHeight: 1.5, maxWidth: 720 }}>{sub}</p>}
+        {sub && <p className="sf-m-hide" style={{ margin: '8px 0 0', fontSize: 14.5, color: '#8B8B94', lineHeight: 1.5, maxWidth: 720 }}>{sub}</p>}
       </div>
       {right}
     </div>
@@ -1842,7 +1842,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         return (<>
           {/* UNE ligne : recherche + menus déroulants (demande du propriétaire, 30/11/2026 : « trop de détails » — avant, quatre
               rangées de boutons : filtres, âge des comptes, groupes, marchés) */}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="sf-m-grid2" style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
             <input value={pickQ} onChange={e => setPickQ(e.target.value)} placeholder="Rechercher un iPhone ou un compte…" style={{ ...inp, flex: '1 1 200px', minWidth: 0 }} />
             <select value={grpFilter} title="Groupe d’iPhones" onChange={e => { if (e.target.value === '＋') setNewGroup(''); else setGrpFilter(e.target.value) }} style={{ ...MENU, ...(grpFilter ? MENU_ON : {}) }}>
               <option value="" style={OPT}>Tous les groupes</option>
@@ -1926,7 +1926,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                 )}
               </div>
               {opts?.manage && (
-                <div style={{ gridArea: 'sets', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.02)', border: `1px solid ${EDGE}` }} onClick={e => e.stopPropagation()}>
+                <div className="sf-m-grid2" style={{ gridArea: 'sets', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.02)', border: `1px solid ${EDGE}` }} onClick={e => e.stopPropagation()}>
                   <select value={team.groups[id] ?? ''} onChange={e => { if (e.target.value === '＋') { pendingGroupPhone.current = id; setNewGroup('') } else setPhoneGroup(id, e.target.value) }} style={{ ...inp, height: 28, fontSize: 12, cursor: 'pointer', maxWidth: 160 }}>
                     <option value="" style={{ background: FIELD_BG }}>📁 Sans groupe</option>
                     {teamGroups(team).map(g => <option key={g} value={g} style={{ background: FIELD_BG }}>📁 {g}</option>)}
@@ -3156,7 +3156,7 @@ function LaunchBar({ n, summary, options, label, disabled, running, onClick, che
       </div>
     </div>
     {visible && away && !disabled && !running && box && typeof document !== 'undefined' && createPortal(
-      <div style={{ position: 'fixed', left: box.left, width: box.width, bottom: 14, zIndex: 180, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 12, padding: '9px 10px 9px 16px', borderRadius: 14, border: '1px solid rgba(233,196,106,0.5)', background: 'rgba(22,20,14,0.96)', boxShadow: '0 18px 44px -14px rgba(0,0,0,.95)', backdropFilter: 'blur(8px)' }}>
+      <div style={{ position: 'fixed', left: box.left, width: box.width, bottom: 'calc(14px + var(--sf-bottom, 0px))', zIndex: 180, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 12, padding: '9px 10px 9px 16px', borderRadius: 14, border: '1px solid rgba(233,196,106,0.5)', background: 'rgba(22,20,14,0.96)', boxShadow: '0 18px 44px -14px rgba(0,0,0,.95)', backdropFilter: 'blur(8px)' }}>
         <span style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: '#EDEDEF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{summary}</span>
         {checks && checks.length > 0 && <span style={{ flex: 'none', fontSize: 12, fontWeight: 600, color: warnCol }}>{`⚠ ${checks.length} à vérifier`}</span>}
         <button style={{ ...btn, flex: 'none', height: 36 }} onClick={() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Réglages ↓</button>

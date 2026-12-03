@@ -29,6 +29,13 @@ const KEYFRAMES = `
 @keyframes sfhRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes sfhFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
 @media (prefers-reduced-motion: reduce){.sfh *{animation:none!important;transition:none!important}}
+/* TÉLÉPHONE : le texte d'une carte de service prend toute la largeur (l'illustration passe derrière, voilée) */
+@media (max-width:759px){
+  .sfh-svc{min-height:0!important;border-radius:18px!important}
+  .sfh-body{max-width:100%!important;padding:16px 16px 14px!important;gap:10px!important}
+  .sfh-fade{background:linear-gradient(90deg,#0E0E10 0%,rgba(14,14,16,.92) 52%,rgba(14,14,16,.74) 100%)!important}
+  .sfh-chip{height:34px!important;padding:0 13px!important;font-size:13px!important}
+}
 .sfh-svc:hover .sfh-ph0{transform:rotate(-13deg) translate(-10px,2px)}
 .sfh-svc:hover .sfh-ph1{transform:translateY(-8px)}
 .sfh-svc:hover .sfh-ph2{transform:rotate(13deg) translate(10px,2px)}
@@ -139,8 +146,8 @@ function ServiceCard({ s, i, span, pick }: { s: Svc; i: number; span: number; pi
       <span aria-hidden style={{ position: 'absolute', right: '-12%', top: '-45%', width: 460, height: 460, borderRadius: 999, background: `radial-gradient(circle, rgba(${s.tone},${h ? 0.34 : 0.22}), transparent 62%)`, transition: 'background .3s ease', pointerEvents: 'none' }} />
       <Phones tone={s.tone} kind={s.art} pick={pick} />
       {/* fondu : le texte reste lisible par-dessus l'illustration */}
-      <span aria-hidden style={{ position: 'absolute', inset: 0, zIndex: 3, background: s.big ? 'linear-gradient(90deg, #0E0E10 0%, rgba(14,14,16,0.96) 46%, rgba(14,14,16,0) 66%)' : 'linear-gradient(90deg, #0E0E10 0%, rgba(14,14,16,0.95) 55%, rgba(14,14,16,0.25) 100%)', pointerEvents: 'none' }} />
-      <div style={{ position: 'relative', zIndex: 4, display: 'flex', flexDirection: 'column', gap: 12, height: '100%', boxSizing: 'border-box', padding: s.big ? '22px 24px 20px' : '20px 22px 18px', maxWidth: s.big ? 'calc(100% - 218px)' : '84%' }}>
+      <span aria-hidden className="sfh-fade" style={{ position: 'absolute', inset: 0, zIndex: 3, background: s.big ? 'linear-gradient(90deg, #0E0E10 0%, rgba(14,14,16,0.96) 46%, rgba(14,14,16,0) 66%)' : 'linear-gradient(90deg, #0E0E10 0%, rgba(14,14,16,0.95) 55%, rgba(14,14,16,0.25) 100%)', pointerEvents: 'none' }} />
+      <div className="sfh-body" style={{ position: 'relative', zIndex: 4, display: 'flex', flexDirection: 'column', gap: 12, height: '100%', boxSizing: 'border-box', padding: s.big ? '22px 24px 20px' : '20px 22px 18px', maxWidth: s.big ? 'calc(100% - 218px)' : '84%' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
           {s.space ? <SpaceMark k={s.space} size={38} on /> : <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 38, height: 38, borderRadius: 11, flexShrink: 0, color: s.color, background: `rgba(${s.tone},0.14)`, border: `1px solid rgba(${s.tone},0.4)` }}><Icon d={s.icon} size={18} /></span>}
           <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
@@ -295,7 +302,7 @@ export default function SfHome({ user, org, data, spaces, isAdmin, canBlowsome, 
             style={{ display: 'flex', alignItems: 'center', gap: 12, width: 'min(560px, 100%)', height: 52, padding: '0 16px 0 18px', marginTop: 4, borderRadius: 15, border: '1px solid rgba(255,255,255,0.13)', background: 'rgba(17,17,19,0.82)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', color: '#8B8B94', fontSize: 15, cursor: 'pointer', textAlign: 'left', boxShadow: '0 20px 50px -24px rgba(0,0,0,0.9)', transition: 'all .18s ease' }}>
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="M20 20l-4.35-4.35" /></svg>
             <span style={{ flex: 1 }}>Chercher une page, un outil, un service…</span>
-            <span style={{ display: 'flex', gap: 3, fontFamily: "'JetBrains Mono', monospace", fontSize: 11.5, color: '#A1A1AA' }}>
+            <span className="sf-m-hide" style={{ display: 'flex', gap: 3, fontFamily: "'JetBrains Mono', monospace", fontSize: 11.5, color: '#A1A1AA' }}>
               <span style={{ padding: '2px 6px', borderRadius: 5, background: 'rgba(255,255,255,0.08)' }}>Ctrl</span><span style={{ padding: '2px 6px', borderRadius: 5, background: 'rgba(255,255,255,0.08)' }}>K</span>
             </span>
           </button>

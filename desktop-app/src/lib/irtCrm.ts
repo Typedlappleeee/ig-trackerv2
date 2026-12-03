@@ -26,7 +26,7 @@ export interface Todo { k: TodoKey; label: string; color: string; w: number }
 export const TODOS: Record<TodoKey, Omit<Todo, 'k'>> = {
   banned: { label: 'Compte introuvable', color: '#F87171', w: 100 },
   private: { label: 'Passé en privé', color: '#FB923C', w: 90 },
-  flag: { label: 'Signalé par Instagram', color: '#F87171', w: 85 },   // statut lu par iRemoTech (scan quotidien) : un indicateur en alerte
+  flag: { label: 'Non recommandé par Instagram', color: '#F87171', w: 85 },   // statut lu par iRemoTech (scan quotidien) : compte ou contenu plus recommandé (RECO_FLAGS)
   err: { label: 'Échec aujourd’hui', color: '#F87171', w: 80 },
   drop: { label: 'Portée en chute', color: '#FB923C', w: 70 },
   idle: { label: 'Rien depuis 48 h', color: '#FBBF24', w: 60 },
@@ -163,9 +163,9 @@ export function groupRows(rows: CrmRow[], by: 'none' | 'phone' | 'market', marke
 // ── Export ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const HEALTH_SHORT: Record<Health, string> = { banned: 'Introuvable', private: 'Privé', drop: 'Portée en chute', low: 'Portée faible', ok: 'OK', unknown: '—' }
 export const CTA_SHORT: Record<CtaState, string> = { link: 'En ligne', sf: 'Publiée', nolink: 'Story sans lien', none: 'Pas faite', unknown: '—' }
-/** Statut Instagram en une ligne (« Sain », « Signalé : … », « Pas encore lu »). Pure. */
+/** Statut Instagram en une ligne (« Sain », « Non recommandé : … », « Pas encore lu »). Pure. */
 export function igStatusText(ig: IgStatus | null | undefined): string {
-  return !ig ? 'Pas encore lu' : ig.level === 'warn' ? `Signalé : ${ig.issues.join(', ')}` : ig.level === 'ok' ? 'Sain' : 'Rien de lisible'
+  return !ig ? 'Pas encore lu' : ig.level === 'warn' ? `Non recommandé : ${ig.issues.join(', ')}` : ig.level === 'ok' ? 'Sain' : 'Rien de lisible'
 }
 /** Tableau pour un tableur (séparateur « ; », guillemets doublés) : une ligne par compte. Pure. */
 export function toCsv(rows: CrmRow[], marketLabel: (m: Market | null) => string = m => m ?? ''): string {

@@ -96,7 +96,7 @@ export default function Auth({ initial = 'login', onDone }: { initial?: AuthMode
   const cta = { login: 'Se connecter', signup: 'Créer mon compte', forgot: 'Envoyer le lien', reset: 'Enregistrer' }[mode]
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', background: '#0A0A0B', color: '#EDEDEF' }}>
+    <div className="sf-app" style={{ display: 'flex', overflowY: 'auto', background: '#0A0A0B', color: '#EDEDEF' }}>
       <style>{SPOT_KEYFRAMES}</style>
       {/* Vitrine animée */}
       {!narrow && (

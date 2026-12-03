@@ -13,7 +13,7 @@ import { HEALTH_LABEL, type IgStat } from '@/lib/irtStats'
 import { tierOf, reelUrl } from '@/lib/irtReels'
 import { CRM_TAGS, cachedNotes, pullNotes, saveNote, type CrmNotes, type CrmTag } from '@/lib/irtCrmNotes'
 import { buildRows, SEGMENTS, inSegment, segmentCounts, sortRows, groupRows, toCsv, HEALTH_SHORT, CTA_SHORT, type CrmAccount, type CrmRow, type SegKey, type SortKey, type CrmGroup } from '@/lib/irtCrm'
-import { toast } from '@/lib/ui'
+import { toast, useNarrow } from '@/lib/ui'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
 const EDGE = 'rgba(255,255,255,0.07)', FIELD_BG = '#161618', FIELD_EDGE = 'rgba(255,255,255,0.09)'
@@ -141,6 +141,7 @@ export default function IrtCrm(p: CrmProps) {
   const [checked, setChecked] = useState<Set<string>>(new Set())
   const [openKey, setOpenKey] = useState<string | null>(null)
   const irtShown = useIrtVisible()   // iRemoTech en arrière-plan : la fiche ne reste pas par-dessus une autre page
+  const narrow = useNarrow()         // téléphone : une carte par compte au lieu du tableau de 12 colonnes
   const counts = useMemo(() => segmentCounts(rows), [rows])
   const visible = useMemo(() => sortRows(rows.filter(r => inSegment(r, segK)), sort.k, sort.d), [rows, segK, sort])
   const groups = useMemo(() => groupRows(visible, groupBy, mLabel), [visible, groupBy])
@@ -228,6 +229,67 @@ export default function IrtCrm(p: CrmProps) {
     )
   }
 
+  // ── TÉLÉPHONE : le tableau (990 px de large) devient une liste de cartes, l'essentiel d'un compte sur 3 lignes ──
+  /** Zone d'appui large autour de la case à cocher (17 px, trop petite au doigt). */
+  const tap = (el: React.ReactNode, on: () => void) => <span onClick={e => { e.stopPropagation(); on() }} style={{ display: 'grid', placeItems: 'center', width: 40, height: 40, margin: '-6px -6px -6px -8px', flexShrink: 0 }}>{el}</span>
+  const mGroupHead = (g: CrmGroup) => {
+    const isClosed = closed.has(g.key), keys = g.rows.map(r => r.key), on = keys.filter(k => checked.has(k)).length
+    const chip = (t: React.ReactNode, color = MUTED) => <span style={{ fontSize: 11.5, color, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{t}</span>
+    return (
+      <div key={`g-${g.key}`} onClick={() => setClosed(c => { const n = new Set(c); n.has(g.key) ? n.delete(g.key) : n.add(g.key); return n })} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', cursor: 'pointer', background: '#17171B', borderTop: `1px solid ${EDGE}` }}>
+        {tap(<Check on={on === keys.length && keys.length > 0} some={on > 0} onClick={() => toggle(keys, on !== keys.length)} title="Cocher tout le groupe" />, () => toggle(keys, on !== keys.length))}
+        <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '4px 12px', flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 14, fontWeight: 700, color: INK }}><span data-no-tr={groupBy === 'phone' ? true : undefined}>{g.label}</span>{groupBy === 'phone' && g.market ? <span style={{ fontWeight: 500, color: DIM, fontSize: 12 }}>{mLabel(g.market).split(' ')[0]}</span> : null}</span>
+          {chip(`${g.sum.n} compte(s)`)}
+          {chip(`🎬 ${g.sum.reels}`, g.sum.reels ? OK : DIM)}
+          {chip(`👁 ${shortNum(g.sum.views)}`)}
+          {chip(`🔗 ${g.sum.cta}/${g.sum.n}`, g.sum.cta === g.sum.n ? OK : '#FBBF24')}
+          {g.sum.winners > 0 && chip(`🏆 ${g.sum.winners}`, GOLD)}
+          {g.sum.problems > 0 && chip(`⚠ ${g.sum.problems}`, BAD)}
+        </span>
+        <span style={{ color: DIM, fontSize: 11, flexShrink: 0 }}>{isClosed ? '▶' : '▼'}</span>
+      </div>
+    )
+  }
+  const mLine = (r: CrmRow) => {
+    const on = checked.has(r.key), lastCol = !r.last ? DIM : Date.now() - r.last > 48 * 3600_000 ? BAD : Date.now() - r.last > 24 * 3600_000 ? '#FBBF24' : OK
+    const todo = r.todo.filter(t => t.k !== 'unread'), top = todo.slice(0, 1), more = todo.length - top.length
+    const edge = r.todo[0] && r.todo[0].w >= 60 ? r.todo[0].color : r.tier ? r.tier.color : null
+    const tag = r.note?.tag ? CRM_TAGS.find(t => t.k === r.note!.tag) : null
+    const state = statePill(r)
+    const meta = [groupBy !== 'phone' ? r.phone : '', r.market && groupBy !== 'market' ? mLabel(r.market).split(' ')[0] : '', r.days != null ? `${r.exact ? '' : '≥ '}${r.days} j` : ''].filter(Boolean)
+    return (
+      <div key={r.key} className="pol-row" onClick={() => setOpenKey(r.key)} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '12px 10px 12px 12px', cursor: 'pointer', borderTop: `1px solid ${EDGE}`, background: on ? 'rgba(233,196,106,0.06)' : undefined, boxShadow: edge ? `inset 3px 0 0 ${edge}` : undefined }}>
+        {tap(<Check on={on} onClick={() => toggle([r.key], !on)} />, () => toggle([r.key], !on))}
+        <Avatar name={r.name} size={34} />
+        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+            <span data-no-tr style={{ color: INK, fontWeight: 650, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
+            {r.isNew && <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, ...(r.fresh ? { color: '#04220F', background: '#4ADE80' } : { color: '#93C5FD', background: 'transparent', boxShadow: 'inset 0 0 0 1px rgba(96,165,250,0.7)' }) }}>{r.fresh ? '● NEW < 1 j' : 'NEW < 3 j'}</span>}
+            {tag ? <span style={{ fontSize: 12, flexShrink: 0 }}>{tag.icon}</span> : r.note?.note ? <span style={{ fontSize: 12, flexShrink: 0 }}>📝</span> : null}
+            {meta.length > 0 && <span data-no-tr={groupBy !== 'phone' ? true : undefined} style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 11.5, color: DIM }}>{meta.join(' · ')}</span>}
+          </span>
+          {(state || top.length > 0 || r.s) && <span style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+            {state}
+            {top.map(t => <Pill key={t.k} color={t.color}>{t.label}</Pill>)}
+            {more > 0 && top.length > 0 && <span style={{ fontSize: 11, fontWeight: 600, color: MUTED, padding: '2px 6px', borderRadius: 99, background: 'rgba(255,255,255,0.06)' }}>+{more}</span>}
+            {!top.length && r.s && <span style={{ fontSize: 12, color: OK }}>✓ rien à faire</span>}
+          </span>}
+          <span style={{ display: 'flex', alignItems: 'center', gap: '4px 12px', flexWrap: 'wrap', fontSize: 12.5, color: MUTED, fontVariantNumeric: 'tabular-nums' }}>
+            <span>🎬 <b style={{ color: r.reels ? OK : DIM }}>{r.reels}</b></span>
+            <span>👁 {r.s && !r.s.missing ? shortNum(r.views24) : '—'}</span>
+            <span>👥 {shortNum(r.followers)}</span>
+            {r.best && r.best.views > 0 && <Pill color={r.tier?.color ?? '#A1A1AA'}>{r.tier?.k === 't100' ? '🏆 ' : ''}{shortNum(r.best.views)}</Pill>}
+            {r.cta !== 'unknown' && <Pill color={CTACOL[r.cta]}>{r.cta === 'link' ? '🔗 ' : r.cta === 'sf' ? '✓ ' : r.cta === 'none' ? '✗ ' : ''}{CTA_SHORT[r.cta]}</Pill>}
+            {r.last ? <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, color: lastCol }}><Dot color={lastCol} />{since(r.last)}</span> : null}
+          </span>
+        </span>
+        <span style={{ color: DIM, fontSize: 16, alignSelf: 'center', flexShrink: 0 }}>›</span>
+      </div>
+    )
+  }
+  const SORTS: { k: SortKey; l: string }[] = [{ k: 'priority', l: 'À faire' }, { k: 'name', l: 'Compte' }, { k: 'followers', l: 'Abonnés' }, { k: 'reels', l: 'Reels' }, { k: 'views', l: 'Vues 24 h' }, { k: 'best', l: 'Meilleur 72 h' }, { k: 'last', l: 'Dernier post' }]
+
   return (
     <div>
       {/* Segments : ce qu'il y a à traiter, en un clic */}
@@ -279,6 +341,20 @@ export default function IrtCrm(p: CrmProps) {
 
       {p.loading ? <CrmSkeleton rows={8} /> : !visible.length ? (
         <div style={{ padding: 26, borderRadius: 14, border: `1px dashed ${FIELD_EDGE}`, color: MUTED, fontSize: 13, textAlign: 'center' }}>{rows.length ? (segK === 'problem' || segK === 'watch' ? '✓ Aucun compte dans ce cas : tout va bien.' : 'Aucun compte dans ce segment.') : p.loading ? 'Chargement…' : 'Aucun compte iRemoTech détecté.'}</div>
+      ) : narrow ? (
+        <div style={{ borderRadius: 14, border: `1px solid ${EDGE}`, background: '#0E0E10', overflow: 'hidden' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: '#131316' }}>
+            {tap(<Check on={allOn} some={picked.length > 0} onClick={() => toggle(visible.map(r => r.key), !allOn)} title="Cocher tous les comptes affichés" />, () => toggle(visible.map(r => r.key), !allOn))}
+            <span style={{ fontSize: 12.5, color: MUTED }}>Tout cocher</span>
+            <label style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: MUTED }}>
+              Trier
+              <select value={sort.k} onChange={e => { const k = e.target.value as SortKey; setSort({ k, d: k === 'name' ? 1 : -1 }) }} style={{ height: 36, padding: '0 8px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK }}>
+                {SORTS.map(o => <option key={o.k} value={o.k} style={{ background: FIELD_BG, color: INK }}>{o.l}</option>)}
+              </select>
+            </label>
+          </div>
+          {groups.flatMap(g => [groupBy !== 'none' ? mGroupHead(g) : null, ...(closed.has(g.key) ? [] : g.rows.map(mLine))])}
+        </div>
       ) : (
         <div style={{ borderRadius: 14, border: `1px solid ${EDGE}`, background: '#0E0E10', overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, color: INK }}>
@@ -302,7 +378,7 @@ export default function IrtCrm(p: CrmProps) {
           </table>
         </div>
       )}
-      <div style={{ marginTop: 10, fontSize: 12, color: DIM }}>Clique un compte pour ouvrir sa fiche · clique un titre de colonne pour trier · coche des comptes pour lancer une action dessus · <span style={{ color: GOLD }}>partagé avec toute l’agence</span></div>
+      <div className="sf-m-hide" style={{ marginTop: 10, fontSize: 12, color: DIM }}>Clique un compte pour ouvrir sa fiche · clique un titre de colonne pour trier · coche des comptes pour lancer une action dessus · <span style={{ color: GOLD }}>partagé avec toute l’agence</span></div>
 
       {/* Fiche rendue dans <body> (portail) : dans l'application, un bloc parent animé décale tout élément « fixed », et la
           fiche s'ouvrait tout en haut de la page au lieu de rester à l'écran (bug vu par le propriétaire le 30/11/2026) */}
@@ -313,10 +389,10 @@ export default function IrtCrm(p: CrmProps) {
 }
 
 /** Fiche d'un compte : état, étiquette et note du manager, chiffres, derniers Reels, dernières automatisations. */
-/** Pastille « État » : la portée du compte (stats), sauf si Instagram le signale alors que sa portée va bien — un « OK »
- *  vert à côté de « Signalé par Instagram » se contredirait. null = rien à montrer. */
+/** Pastille « État » : la portée du compte (stats), sauf si Instagram ne le recommande plus alors que sa portée va bien —
+ *  un « OK » vert à côté de « Non recommandé par Instagram » se contredirait. null = rien à montrer. */
 function statePill(r: CrmRow): React.ReactNode {
-  if (r.ig?.level === 'warn' && (r.health === 'ok' || r.health === 'unknown')) return <Pill color={BAD} title={`Signalé par Instagram : ${r.ig.issues.join(', ')}`}><Dot color={BAD} />Signalé</Pill>
+  if (r.ig?.level === 'warn' && (r.health === 'ok' || r.health === 'unknown')) return <Pill color={BAD} title={`Non recommandé par Instagram : ${r.ig.issues.join(', ')}`}><Dot color={BAD} />Non recommandé</Pill>
   return r.health === 'unknown' ? null : <Pill color={HCOL[r.health]} title={HEALTH_LABEL[r.health]}><Dot color={HCOL[r.health]} />{HEALTH_SHORT[r.health]}</Pill>
 }
 function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, onStatus }: { run?: StatusRun[string]; onStatus?: () => void; r: CrmRow; entries: IrtResultEntry[]; onClose: () => void; onNote: (p: { tag?: CrmTag | null; note?: string }) => void; onLaunch: (k: 'reel' | 'story' | 'warmup') => void; canLaunch: boolean; onLink?: (url: string) => void }) {
@@ -339,14 +415,14 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
   const head = (t: string) => <div style={{ margin: '18px 0 8px', fontSize: 11, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: MUTED }}>{t}</div>
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.55)', display: 'flex', justifyContent: 'flex-end' }}>
-      <div onClick={e => e.stopPropagation()} style={{ width: 'min(480px, 100vw)', height: '100%', overflowY: 'auto', background: '#0C0C0E', borderLeft: `1px solid ${EDGE}`, boxShadow: '-30px 0 60px -30px rgba(0,0,0,.9)', padding: '18px 18px 28px' }}>
+      <div onClick={e => e.stopPropagation()} className="sf-sheet" style={{ width: 'min(480px, 100vw)', height: '100%', overflowY: 'auto', overscrollBehavior: 'contain', boxSizing: 'border-box', background: '#0C0C0E', borderLeft: `1px solid ${EDGE}`, boxShadow: '-30px 0 60px -30px rgba(0,0,0,.9)', padding: '18px 18px 28px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Avatar name={r.name} size={46} />
           <div style={{ minWidth: 0, flex: 1 }}>
             <a data-no-tr href={`https://www.instagram.com/${r.user}/`} target="_blank" rel="noreferrer" style={{ fontSize: 17, fontWeight: 700, color: INK, textDecoration: 'none' }}>{r.name} <span style={{ fontSize: 12, color: DIM }}>↗</span></a>
             <div style={{ fontSize: 12, color: MUTED, marginTop: 2 }}><span data-no-tr>{r.phone}</span>{r.market ? ` · ${mLabel(r.market)}` : ''}{r.days != null ? ` · ${r.exact ? '' : '≥ '}${r.days} j` : ''}</div>
           </div>
-          <button onClick={onClose} title="Fermer" style={{ ...BTN, width: 32, padding: 0 }}>✕</button>
+          <button onClick={onClose} title="Fermer" aria-label="Fermer" style={{ ...BTN, width: 40, height: 40, padding: 0, fontSize: 15, flexShrink: 0 }}>✕</button>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 }}>
           {statePill(r)}
@@ -398,11 +474,12 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
         </div>}
         {!r.ig ? <div style={{ fontSize: 12.5, color: DIM }}>Pas encore lu : le scan quotidien du serveur le lit pour chaque compte.</div> : <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <Pill color={r.ig.level === 'warn' ? BAD : r.ig.level === 'ok' ? OK : MUTED}>{r.ig.level === 'warn' ? '⚠ Signalé par Instagram' : r.ig.level === 'ok' ? '✓ Sain' : 'Rien de lisible'}</Pill>
+            <Pill color={r.ig.level === 'warn' ? BAD : r.ig.level === 'ok' ? OK : MUTED}>{r.ig.level === 'warn' ? '⚠ Non recommandé par Instagram' : r.ig.level === 'ok' ? '✓ Sain' : 'Rien de lisible'}</Pill>
             {r.ig.pro != null && <Pill color={MUTED} title={r.ig.pro ? undefined : 'Le Reel d’essai (Trial) demande un compte professionnel'}>{r.ig.pro ? 'Compte professionnel' : 'Compte non professionnel'}</Pill>}
             <span style={{ fontSize: 12, color: DIM }}>{`lu ${ago(new Date(r.ig.at).toISOString())}`}</span>
           </div>
           {r.ig.level === 'warn' && <div style={{ marginTop: 6, fontSize: 12.5, color: '#FCA5A5', lineHeight: 1.5 }}>{r.ig.issues.join(' · ')}</div>}
+          {r.ig.others.length > 0 && <div style={{ marginTop: 6, fontSize: 12, color: DIM, lineHeight: 1.5 }}>{`À noter, sans alerte : ${r.ig.others.join(' · ')}`}</div>}
         </>}
 
         {head('Derniers Reels')}
