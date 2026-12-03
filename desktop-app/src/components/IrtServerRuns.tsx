@@ -11,6 +11,7 @@ import {
 } from '@/lib/irtServer'
 import { describeRhythm, ROUTINE_LABEL, fmtZoned, PARIS, parisInputToUtc, utcToParisInput, SCAN_STATUS_STOP } from '@/lib/irtRoutine'
 import { ServerTimeline, ServerFailures } from '@/components/IrtServerDay'
+import IrtServerPlan from '@/components/IrtServerPlan'
 import { confirmDialog, toast } from '@/lib/ui'
 
 const INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', EDGE = 'rgba(255,255,255,0.07)', OK = '#4ADE80', BAD = '#F87171', BLUE = '#60A5FA', GOLD = '#E9C46A'
@@ -165,7 +166,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
           <span style={{ fontSize: 13, color: INK, fontWeight: 600 }} data-no-tr>{`${KIND_ICON[r.kind ?? ''] ?? '☁'} ${r.title ?? 'Session'}`}</span>
           <span style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, color: st.c, background: `${st.c}1A`, border: `1px solid ${st.c}33` }}>{r.cancel_requested && r.status === 'running' ? 'Arrêt demandé…' : st.t}</span>
           <span style={{ fontSize: 11.5, color: DIM }} data-no-tr>{[r.created_by_name, when].filter(Boolean).join(' · ')}</span>
-          <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {r.status !== 'scheduled' && (
               <span style={{ fontSize: 12.5, fontVariantNumeric: 'tabular-nums', color: MUTED }}>
                 <b style={{ color: OK }}>{`✓ ${ok}`}</b>{ko > 0 && <b style={{ color: BAD, marginLeft: 8 }}>{`✗ ${ko}`}</b>}<span style={{ marginLeft: 8 }}>{`${done}/${total}`}</span>
@@ -235,6 +236,8 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
         {late && <div style={{ padding: '0 14px 10px 33px', fontSize: 12, color: GOLD }}>L’heure est passée et la session n’a pas démarré : le programme du serveur est trop ancien ou éteint. Redémarre-le, ou clique « Lancer maintenant ».</div>}
         {isOpen && (
           <div style={{ padding: '0 14px 14px' }}>
+            {/* chaque post prévu : compte, média, description, lieu / lien (déplié d'origine tant que la session n'a pas commencé) */}
+            {r.kind !== 'scan' && <IrtServerPlan key={r.id} run={r} startOpen={r.status === 'scheduled' || r.status === 'queued'} />}
             {phones.length > 0 && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 8, marginBottom: 12 }}>
                 {phones.map(ph => { const c = ph.finished ? (ph.fail ? '#FBBF24' : OK) : BLUE

@@ -58,6 +58,33 @@ describe('page Serveur : charge, relance des ratés, chiffres', async () => {
     expect(again.phones.map(p => `${p.dev}:${p.jobs.length}`)).toEqual(['d1:1', 'd2:1'])
     expect(retryPlan(plan, [{ d: 'd1', n: '@a', ok: true, j: 0 }])).toBeNull()
   })
+  it('posts prévus d’une session : une ligne par post, avec son résultat quand il est connu', async () => {
+    const { planRows, filterPlanRows } = await import('./irtServer')
+    const vid = (t: string) => ({ id: t, title: t, filename: 'x.mp4', storage_path: `u/${t}.mp4`, file_url: null })
+    const loc = { q: 'Paris', label: 'Paris, France', city: 'paris', region: 'france' }
+    const plan = { kind: 'reel' as const, opts: { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }, phones: [
+      { dev: 'd1', name: 'TEL1', jobs: [{ container: '@a', vids: [vid('Reel 1 · copie 2')], caption: 'bonjour #fyp', location: loc }, { container: '@b', vids: [vid('Reel 2')], caption: 'salut' }, { container: '@c', vids: [vid('Reel 3')], caption: '' }, { container: '@gone', vids: [vid('Reel 4')], caption: '' }] },
+      { dev: 'd2', name: 'TEL2', jobs: [{ container: '@d', vids: [vid('Photo 1'), vid('Photo 2')], caption: 'x', link: 'mon-lien.com/d' }] },
+      { dev: '__status__', name: 'statuts', step: 'status' as const, jobs: [{ container: '', vids: [], caption: '' }] },
+    ] }
+    // session pas encore lancée : tout est « à faire », la tâche finale d'un scan n'est pas un post
+    const before = planRows(plan, { total: 5 })
+    expect(before.map(r => `${r.phone}/${r.j}/${r.account}/${r.state}`)).toEqual(['TEL1/0/@a/todo', 'TEL1/1/@b/todo', 'TEL1/2/@c/todo', 'TEL1/3/@gone/todo', 'TEL2/0/@d/todo'])
+    expect(before[0]).toMatchObject({ caption: 'bonjour #fyp', location: 'Paris, France', link: null, media: [{ title: 'Reel 1 · copie 2', path: 'u/Reel 1 · copie 2.mp4' }] })
+    expect(before[4]).toMatchObject({ link: 'mon-lien.com/d', location: null }); expect(before[4].media.length).toBe(2)
+    // session lancée : résultats retrouvés par iPhone + numéro de tâche ; compte introuvable = ignoré, pas raté
+    const after = planRows(plan, { results: [{ d: 'd1', n: '@a', ok: true, j: 0 }, { d: 'd1', n: '@b', ok: false, j: 1, e: 'galerie vide' }, { d: 'd1', n: '@c', ok: false, j: 2, t: true, e: 'Share touché' }], skipped: [{ p: 'TEL1', n: '@GONE', c: 1 }] })
+    expect(after.map(r => r.state)).toEqual(['ok', 'fail', 'check', 'skipped', 'todo'])
+    expect(after[1].error).toBe('galerie vide'); expect(after[0].error).toBeNull()
+    // un résultat d'un AUTRE iPhone au même numéro de tâche ne se mélange pas
+    expect(planRows(plan, { results: [{ d: 'd2', n: '@d', ok: true, j: 0 }] }).map(r => r.state)).toEqual(['todo', 'todo', 'todo', 'todo', 'ok'])
+    // recherche : compte, iPhone, titre du média, description, lien
+    expect(filterPlanRows(before, 'tel2').map(r => r.account)).toEqual(['@d'])
+    expect(filterPlanRows(before, 'copie 2').map(r => r.account)).toEqual(['@a'])
+    expect(filterPlanRows(before, 'MON-LIEN').map(r => r.account)).toEqual(['@d'])
+    expect(filterPlanRows(before, '  ').length).toBe(5)
+    expect(planRows(null).length).toBe(0)
+  })
   it('reprise d’une session interrompue : jamais un post réussi ni touché, jamais le post en cours à la coupure', async () => {
     const { resumePlan, startedPhones } = await import('./irtServer')
     const job = (c: string) => ({ container: c, vids: [], caption: '' })

@@ -190,6 +190,49 @@ export function resumePlan(plan: ServerPlan, results: RunResult[] | undefined, s
 export function startedPhones(plan: ServerPlan, lines: string[]): Set<string> {
   return new Set(plan.phones.filter(p => lines.some(l => l.startsWith(`[${p.name}]`))).map(p => p.dev))
 }
+// ── Posts PRÉVUS d'une session (demande du propriétaire, 03/12/2026 : « voir les infos de chaque post programmé ») ─────
+/** Une ligne par tâche prévue : compte, médias, description, lieu / lien, et ce qu'on sait déjà de son résultat. */
+export interface PlanRow {
+  dev: string; phone: string; j: number; account: string
+  media: { id: string; title: string; path: string | null; url: string | null }[]
+  caption: string; location: string | null; link: string | null; bio: string | null
+  /** todo = pas encore faite ; check = bouton de publication touché (à vérifier à la main) ; skipped = compte introuvable sur l'iPhone */
+  state: 'todo' | 'ok' | 'fail' | 'check' | 'skipped'
+  error: string | null
+}
+/** Le plan d'une session, à plat (la tâche finale « statut » d'un scan n'est pas un post). Les résultats se retrouvent
+ *  par iPhone (`d`) et numéro de tâche (`j`) ; un compte ignoré, par le nom de l'iPhone et du compte. Pure. */
+export function planRows(plan: ServerPlan | null | undefined, progress?: ServerRun['progress'] | null): PlanRow[] {
+  const res = progress?.results ?? []
+  const gone = new Set((progress?.skipped ?? []).map(x => `${x.p}::${x.n.toLowerCase()}`))
+  return (plan?.phones ?? []).filter(p => !p.step).flatMap(p => (p.jobs ?? []).map((job, j): PlanRow => {
+    const r = res.find(x => x.d === p.dev && x.j === j)
+    return {
+      dev: p.dev, phone: p.name || p.dev, j, account: job.container,
+      media: (job.vids ?? []).map(v => ({ id: v.id, title: v.title || v.filename || 'média', path: v.storage_path ?? null, url: v.file_url ?? null })),
+      caption: job.caption ?? '', location: job.location?.label ?? null, link: job.link || null, bio: job.bio ?? null,
+      state: r ? (r.ok ? 'ok' : r.t ? 'check' : 'fail') : gone.has(`${p.name || p.dev}::${String(job.container).toLowerCase()}`) ? 'skipped' : 'todo',
+      error: r && !r.ok ? r.e ?? null : null,
+    }
+  }))
+}
+/** Lignes qui contiennent le texte cherché (compte, iPhone, titre du média, description, lien). Pure. */
+export function filterPlanRows(rows: PlanRow[], q: string): PlanRow[] {
+  const t = q.trim().toLowerCase()
+  if (!t) return rows
+  return rows.filter(r => [r.account, r.phone, r.caption, r.link ?? '', r.location ?? '', ...r.media.map(m => m.title)].some(x => x.toLowerCase().includes(t)))
+}
+const planCache = new Map<string, ServerPlan>()
+/** Plan d'une session (lourd, jamais chargé avec la liste : lu à l'ouverture de la session, gardé en mémoire). */
+export async function fetchRunPlan(runId: string): Promise<ServerPlan | null> {
+  const hit = planCache.get(runId)
+  if (hit) return hit
+  const { data, error } = await supabase.from('irt_server_runs').select('plan').eq('id', runId).maybeSingle()
+  const plan = !error && data ? (data as { plan: ServerPlan | null }).plan : null
+  if (plan && Array.isArray(plan.phones)) { planCache.set(runId, plan); return plan }
+  return null
+}
+
 /** Reprend une session interrompue dans une nouvelle session (voir `resumePlan`). */
 export async function resumeInterrupted(s: Scope, r: ServerRun, byName: string | null, runAt?: Date | null): Promise<{ ok: boolean; n?: number; check?: { phone: string; container: string }[]; error?: string }> {
   const { data, error } = await supabase.from('irt_server_runs').select('plan').eq('id', r.id).maybeSingle()

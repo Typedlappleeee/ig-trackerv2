@@ -43,6 +43,9 @@ export default function Scheduled({ theme, infra, user, org }: { theme: Theme; i
   const [busy, setBusy] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [confirmCancel, setConfirmCancel] = useState<Sched | null>(null)
+  // programmation dépliée : ses comptes, sa description entière, ses crédits (demande du propriétaire, 03/12/2026 :
+  // « voir les infos de chaque post programmé » — la ligne ne disait que « N comptes » et le début de la description)
+  const [openId, setOpenId] = useState<string | null>(null)
   const [view, setView] = useState<'list' | 'calendar'>(() => { const o = takeOpenArg<{ view?: 'list' | 'calendar' }>('scheduled'); if (o?.view) return o.view; try { return localStorage.getItem('sf-sched-view') === 'calendar' ? 'calendar' : 'list' } catch { return 'list' } })
   const changeView = (v: 'list' | 'calendar') => { setView(v); try { localStorage.setItem('sf-sched-view', v) } catch { /* ignore */ } }
   // Calendrier : décale un post serveur en attente (même heure, autre jour).
@@ -126,8 +129,12 @@ export default function Scheduled({ theme, infra, user, org }: { theme: Theme; i
     const n = s.phones?.length ?? 0
     const cancellable = s.status === 'geelark' && new Date(s.scheduled_at).getTime() > Date.now()
     const cancelServer = s.status === 'pending'
+    const isOpen = openId === s.id
+    const names = (s.phones ?? []).map(p => p.phone_name || p.name || p.geelark_id || '').filter(Boolean)
+    const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })
     return (
-      <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 20px', minHeight: 62, boxSizing: 'border-box', borderTop: i > 0 ? '1px solid rgba(255,255,255,0.05)' : 'none', flexWrap: 'wrap', transition: 'background .12s ease' }}
+      <div key={s.id} role="button" aria-expanded={isOpen} title={isOpen ? undefined : 'Voir les comptes et la description'} onClick={() => setOpenId(isOpen ? null : s.id)}
+        style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 20px', minHeight: 62, boxSizing: 'border-box', borderTop: i > 0 ? '1px solid rgba(255,255,255,0.05)' : 'none', flexWrap: 'wrap', transition: 'background .12s ease', cursor: 'pointer' }}
         onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.02)' }}
         onMouseLeave={e => { e.currentTarget.style.background = 'transparent' }}>
         <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 14, fontWeight: 700, color: '#C4B5FD', minWidth: 50, fontVariantNumeric: 'tabular-nums' }}>{new Date(s.scheduled_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -141,7 +148,30 @@ export default function Scheduled({ theme, infra, user, org }: { theme: Theme; i
           {s.error_msg && <span data-no-tr title={s.error_msg} style={{ fontSize: 11.5, color: '#F87171', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.error_msg}</span>}
         </span>
         <span title={s.error_msg ?? undefined}><Chip text={st.label} tone={st.tone} /></span>
-        {(cancellable || cancelServer) && <Btn theme={theme} sm tone="danger" label={busy === s.id ? '…' : 'Annuler'} disabled={busy === s.id} onClick={() => setConfirmCancel(s)} />}
+        {(cancellable || cancelServer) && <span onClick={e => e.stopPropagation()}><Btn theme={theme} sm tone="danger" label={busy === s.id ? '…' : 'Annuler'} disabled={busy === s.id} onClick={() => setConfirmCancel(s)} /></span>}
+        <span aria-hidden style={{ fontSize: 12, color: '#7C7C86' }}>{isOpen ? '▴' : '▾'}</span>
+        {isOpen && (
+          <div onClick={e => e.stopPropagation()} style={{ flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: 10, margin: '2px 0 6px', padding: '12px 14px', borderRadius: 12, background: '#0D0D0F', border: '1px solid rgba(255,255,255,0.07)', cursor: 'default' }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: '#8B8B94', marginBottom: 6 }}>{`Comptes · ${n}`}</div>
+              {names.length ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {names.map((nm, k) => <span key={k} data-no-tr style={{ padding: '3px 9px', borderRadius: 99, fontSize: 12, color: '#E4E4E7', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>{nm}</span>)}
+              </div> : <span style={{ fontSize: 12.5, color: '#7C7C86' }}>Liste des comptes non enregistrée pour cette programmation.</span>}
+            </div>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: '#8B8B94', marginBottom: 6 }}>Description</div>
+              <div data-no-tr style={{ fontSize: 13, color: s.caption ? '#D4D4D8' : '#7C7C86', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{s.caption || '—'}</div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 18px', fontSize: 12.5, color: '#A1A1AA' }}>
+              <span>{`Prévu le ${when(s.scheduled_at)}`}</span>
+              {s.executed_at && <span>{`Lancé le ${when(s.executed_at)}`}</span>}
+              {s.created_by_name && <span>Programmé par <b data-no-tr style={{ color: '#E4E4E7', fontWeight: 600 }}>{s.created_by_name}</b></span>}
+              {s.result?.credits_total != null && <span>{`${s.result.credits_total.toLocaleString('fr-FR')} crédit(s)`}</span>}
+              {(s.result?.geelark_task_ids?.length ?? 0) > 0 && <span>{`${s.result!.geelark_task_ids!.length} tâche(s) GeeLark`}</span>}
+            </div>
+            {s.error_msg && <div data-no-tr style={{ fontSize: 12.5, color: '#FCA5A5', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{s.error_msg}</div>}
+          </div>
+        )}
       </div>
     )
   }

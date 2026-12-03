@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-03e',
+    date: '2026-12-03',
+    title: { fr: 'Le détail de chaque post programmé', en: 'The detail of every scheduled post' },
+    items: {
+      fr: [
+        'Serveur iRemoTech : ouvre une session pour voir chaque post prévu — iPhone, compte, média de la Banque (un clic l’ouvre), description, lieu ou lien CTA. La liste est déjà dépliée pour une session programmée.',
+        'Une fois la session lancée, chaque ligne montre son état : publié, raté (avec la raison), à vérifier ou ignoré. Recherche par compte, iPhone ou média.',
+        'Page « Programmé » de GeeLark : un clic sur une programmation montre ses comptes, sa description entière, ses crédits et qui l’a programmée.',
+      ],
+      en: [
+        'iRemoTech server: open a session to see every planned post — iPhone, account, Bank media (one click opens it), caption, location or CTA link. The list is already unfolded for a scheduled session.',
+        'Once the session has started, each line shows its state: published, failed (with the reason), to check or skipped. Search by account, iPhone or media.',
+        'GeeLark “Scheduled” page: clicking a scheduled post shows its accounts, its full caption, its credits and who scheduled it.',
+      ],
+    },
+  },
+  {
     id: '2026-12-03d',
     date: '2026-12-03',
     title: { fr: 'Genjutsu : les liens « Partager » d’Instagram marchent', en: 'Genjutsu: Instagram “Share” links now work' },
