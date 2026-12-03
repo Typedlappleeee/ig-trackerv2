@@ -501,15 +501,36 @@ export function parseLinks(text: string): string[] {
     if (/(^|\.)instagr\.am$/i.test(u.hostname)) u = new URL(`https://www.instagram.com${u.pathname}`)
     let link = u.toString()
     if (/(^|\.)instagram\.com$/i.test(u.hostname)) {
+      // lien de PARTAGE (« /share/XXXX », « /share/reel/XXXX ») : gardé tel quel, résolu au moment de prendre la vidéo —
+      // testé AVANT « /reel/CODE », que « /share/reel/XXXX » contient aussi (son XXXX n'est pas le code du Reel)
+      const share = u.pathname.match(/^\/share\/((?:(?:reel|reels|p|tv|v)\/)?[\w-]{4,80})\/?$/i)?.[1]
       const code = u.pathname.match(/\/(?:reel|reels|p|tv)\/([\w-]+)/i)?.[1]
-      if (!code) continue
-      link = `https://www.instagram.com/reel/${code}/`
+      if (share) link = `https://www.instagram.com/share/${share}`
+      else if (code) link = `https://www.instagram.com/reel/${code}/`
+      else continue
     }
     if (!out.includes(link)) out.push(link)
   }
   return out
 }
 export const isInstagram = (link: string) => /^https:\/\/www\.instagram\.com\//.test(link)
+/** Lien de PARTAGE Instagram (« instagram.com/share/… », demande du propriétaire du 03/12/2026) : une redirection vers
+ *  le vrai Reel. Le navigateur ne peut pas la lire (CORS) → suivie par /api/ig-share, qui ne renvoie que le lien du Reel. */
+export const isShareLink = (link: string) => /^https:\/\/www\.instagram\.com\/share\//.test(link)
+const shareResolved = new Map<string, string>()
+export async function resolveShareLink(link: string): Promise<string> {
+  const hit = shareResolved.get(link)
+  if (hit) return hit
+  const token = await freshAccessToken()
+  if (!token) throw new Error('session expirée : reconnecte-toi')
+  type Res = { ok?: boolean; url?: string; error?: string }
+  const j = await fetch(`${GJ_ORIGIN}/api/ig-share`, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ url: link }) })
+    .then(r => r.json() as Promise<Res>)
+    .catch((): never => { throw new Error('lien de partage : serveur injoignable, réessaie') })
+  if (!j?.ok || !j.url || !/^https:\/\/www\.instagram\.com\/reel\/[\w-]+\/$/.test(j.url)) throw new Error(`lien de partage non résolu : ${j?.error ?? 'réponse vide'}`)
+  shareResolved.set(link, j.url)
+  return j.url
+}
 export const isDirectVideo = (link: string) => /^https:\/\/[^?#]+\.(mp4|mov|webm)(?:[?#]|$)/i.test(link)
 
 const srcCache: Record<string, SourceVideo & { at: number }> = readJson(SRC_KEY, {})
@@ -526,9 +547,11 @@ export function resolveVideo(link: string): Promise<SourceVideo> {
   p = (async (): Promise<SourceVideo> => {
     let v: SourceVideo
     if (isInstagram(link)) {
+      // lien de partage → vrai lien du Reel d'abord (le relais ne connaît que « /reel/CODE »)
+      const target = isShareLink(link) ? await resolveShareLink(link) : link
       let last: unknown = null, got: { url?: string; pseudo?: string | null } | null = null
       for (let k = 0; k < 3 && !got; k++) {
-        try { got = await relay<{ url?: string; pseudo?: string | null }>({ a: 'ig_video', url: link }) } catch (e) {
+        try { got = await relay<{ url?: string; pseudo?: string | null }>({ a: 'ig_video', url: target }) } catch (e) {
           last = e
           if (/pas de vidéo|pas un lien|lien invalide|clé HikerAPI/i.test(errMsg(e))) break
           await sleep(2000 * (k + 1))

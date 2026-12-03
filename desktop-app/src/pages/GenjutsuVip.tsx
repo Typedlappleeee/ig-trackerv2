@@ -48,7 +48,8 @@ const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSO
 const cfgDefaults = (): AutoCfg => ({ on: false, count: 3, device: 'iphone15', gps: 'germany' })
 const crumbs = (path: string) => path.split('/').join(' › ')
 const mmss = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
-const reelLabel = (link: string) => link.match(/\/reel\/([\w-]+)/)?.[1] ?? link.replace(/^https?:\/\//, '').slice(0, 42)
+// (lien de partage « /share/XXXX » ou « /share/reel/XXXX » : son XXXX n'est pas le code du Reel → montré comme « share/XXXX »)
+const reelLabel = (link: string) => { const sh = link.match(/\/share\/(?:\w+\/)?([\w-]+)\/?$/)?.[1]; return sh ? `share/${sh}` : link.match(/\/reel\/([\w-]+)/)?.[1] ?? link.replace(/^https?:\/\//, '').slice(0, 42) }
 type Access = 'loading' | 'ok' | 'nopass' | 'nosql' | 'denied'
 type SrcState = { state: 'checking' | 'ok' | 'error'; user?: string | null; error?: string }
 type Filter = 'all' | 'active' | 'done' | 'failed'
@@ -646,9 +647,9 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
             )}
           </Step>
 
-          <Step n={2} title="Les vidéos" sub="Colle des liens de reels (un par ligne), importe des vidéos depuis ton PC ou choisis-les dans la Banque.">
+          <Step n={2} title="Les vidéos" sub="Colle des liens de reels (un par ligne, liens « Partager » d’Instagram compris), importe des vidéos depuis ton PC ou choisis-les dans la Banque.">
             <textarea value={linksText} onChange={e => setLinksText(e.target.value)} rows={3} spellCheck={false}
-              placeholder={'https://www.instagram.com/reel/…\nhttps://www.instagram.com/reel/…'}
+              placeholder={'https://www.instagram.com/reel/…\nhttps://www.instagram.com/share/…'}
               style={{ ...field, height: 'auto', minHeight: 76, padding: '9px 10px', lineHeight: 1.5, resize: 'vertical', fontFamily: "'JetBrains Mono',monospace", fontSize: 12 }} />
             {(links.length > 0 || files.length > 0) && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 }}>

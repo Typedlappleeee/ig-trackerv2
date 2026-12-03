@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
-import { parseLinks, buildPrompt, isDirectVideo, buildWanPrompt, buildDuoPrompt, pickWanId, estimateCredits } from './genjutsuHF'
+import { parseLinks, buildPrompt, isDirectVideo, isShareLink, isInstagram, buildWanPrompt, buildDuoPrompt, pickWanId, estimateCredits } from './genjutsuHF'
 
 // prompt WAN par défaut de l'équipe (réglages par défaut : textes gardés, tenue de la vidéo)
 const WAN_DEFAULT = `Perform a photorealistic, full-body character replacement in <<<video_1>>>.
@@ -44,6 +44,22 @@ describe('Genjutsu — liens collés', () => {
     ])
     expect(isDirectVideo('https://cdn.exemple.com/v/clip.mp4?sig=1')).toBe(true)
     expect(isDirectVideo('https://exemple.com/page')).toBe(false)
+  })
+  it('liens de PARTAGE d’Instagram (« /share/… ») : gardés tels quels, sans doublon, jamais pris pour un code de Reel', () => {
+    const l = parseLinks(`https://www.instagram.com/share/BAUeF77JGV
+      instagram.com/share/reel/BAabc_12-3/?igsh=xyz
+      https://www.instagram.com/share/p/BAzzz99999/
+      https://www.instagram.com/share/BAUeF77JGV/
+      https://www.instagram.com/reel/DgLWhJctAks/
+      https://www.instagram.com/share/`)
+    expect(l).toEqual([
+      'https://www.instagram.com/share/BAUeF77JGV',
+      'https://www.instagram.com/share/reel/BAabc_12-3',     // et non « /reel/BAabc_12-3/ » : ce n'est pas le code du Reel
+      'https://www.instagram.com/share/p/BAzzz99999',
+      'https://www.instagram.com/reel/DgLWhJctAks/',
+    ])
+    expect(l.map(isShareLink)).toEqual([true, true, true, false])
+    expect(l.every(isInstagram)).toBe(true)
   })
   it('accepte les liens Instagram collés sans « https:// »', () => {
     expect(parseLinks(`instagram.com/reel/AAA111/

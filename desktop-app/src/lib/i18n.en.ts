@@ -4962,6 +4962,8 @@ export const EN: Dict = {
     "Lire aussi le statut Instagram de chaque compte (sain ou non recommandé). iRemoTech pilote l’iPhone environ 2 minutes par compte : pendant ce temps l’iPhone ne fait rien d’autre.": "Also read the Instagram status of each account (healthy or not recommended). iRemoTech drives the iPhone for about 2 minutes per account: the iPhone does nothing else meanwhile.",
     "la vidéo envoyée n’est pas arrivée dans la pellicule de l’iPhone (le média le plus récent est une photo) → rien n’est publié": "the video that was sent has not reached the iPhone’s camera roll (the most recent media is a photo) → nothing is published",
     "le média envoyé n’est pas arrivé dans la pellicule de l’iPhone (le plus récent est un autre fichier) → rien n’est publié": "the media that was sent has not reached the iPhone’s camera roll (the most recent one is another file) → nothing is published",
+    "lien de partage : serveur injoignable, réessaie": "share link: server unreachable, try again",
+    "Colle des liens de reels (un par ligne, liens « Partager » d’Instagram compris), importe des vidéos depuis ton PC ou choisis-les dans la Banque.": "Paste reel links (one per line, Instagram “Share” links included), import videos from your PC or pick them in the Bank.",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6556,5 +6558,6 @@ export const EN: Dict = {
     ["🎞️ Vidéo la plus récente ({0}, durée lue) → tap ({1}, {2})", "🎞️ Most recent video ({0}, duration read) → tap ({1}, {2})"],
     ["⏳ le média le plus récent de la pellicule n’est pas celui qui vient d’être envoyé (pas le bon type) : pas encore arrivé → {0} s puis relecture", "⏳ the most recent media in the camera roll is not the one just sent (wrong type): not arrived yet → {0} s then re-read"],
     ["✓ c’est bien une vidéo (durée vue par {0})", "✓ it is a video (duration seen by {0})"],
+    ["lien de partage non résolu : {0}", "share link not resolved: {0}"],
   ],
 }

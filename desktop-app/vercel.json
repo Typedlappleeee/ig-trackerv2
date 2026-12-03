@@ -51,6 +51,9 @@
     },
     "api/duoplus.js": {
       "maxDuration": 60
+    },
+    "api/ig-share.js": {
+      "maxDuration": 15
     }
   },
   "rewrites": [

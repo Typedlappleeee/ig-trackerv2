@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-03d',
+    date: '2026-12-03',
+    title: { fr: 'Genjutsu : les liens « Partager » d’Instagram marchent', en: 'Genjutsu: Instagram “Share” links now work' },
+    items: {
+      fr: [
+        'Tu peux coller un lien de partage (instagram.com/share/…) comme un lien de Reel : ScaleFlow retrouve tout seul le vrai Reel avant de prendre la vidéo.',
+        'Si le lien est supprimé, expiré ou privé, le rendu le dit clairement au lieu de rester bloqué.',
+      ],
+      en: [
+        'You can paste a share link (instagram.com/share/…) just like a Reel link: ScaleFlow finds the real Reel on its own before fetching the video.',
+        'If the link is deleted, expired or private, the render says so clearly instead of hanging.',
+      ],
+    },
+  },
+  {
     id: '2026-12-03c',
     date: '2026-12-03',
     title: { fr: 'Posting iRemoTech : plus jamais une photo publiée à la place de la vidéo', en: 'iRemoTech posting: a photo is never published in place of the video again' },
