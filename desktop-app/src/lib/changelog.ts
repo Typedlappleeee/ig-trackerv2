@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-03c',
+    date: '2026-12-03',
+    title: { fr: 'Posting iRemoTech : plus jamais une photo publiée à la place de la vidéo', en: 'iRemoTech posting: a photo is never published in place of the video again' },
+    items: {
+      fr: [
+        'Reels : avant de choisir le média dans la galerie de l’iPhone, ScaleFlow vérifie que c’est bien une vidéo (sa durée est écrite sur la vignette). Avant, si la vidéo envoyée n’était pas encore arrivée, la photo restée en tête de la pellicule partait en Reel.',
+        'Si la vidéo n’est pas encore là, ScaleFlow l’attend (3 relectures, environ 40 secondes). Si elle n’arrive pas, rien n’est publié et le journal le dit.',
+        'Story CTA : même contrôle dans l’autre sens, une ancienne vidéo ne part pas en Story à la place de la photo envoyée.',
+      ],
+      en: [
+        'Reels: before picking the media in the iPhone gallery, ScaleFlow checks that it really is a video (its duration is written on the thumbnail). Before, if the video that was sent had not arrived yet, the photo left at the top of the camera roll went out as a Reel.',
+        'If the video is not there yet, ScaleFlow waits for it (3 re-reads, about 40 seconds). If it never arrives, nothing is published and the log says so.',
+        'Story CTA: same check the other way round, an old video does not go out as a Story in place of the photo that was sent.',
+      ],
+    },
+  },
+  {
     id: '2026-12-03b',
     date: '2026-12-03',
     title: { fr: 'ScaleFlow sur téléphone : menu en bas, pages à la taille de l’écran', en: 'ScaleFlow on your phone: bottom menu, pages that fit the screen' },

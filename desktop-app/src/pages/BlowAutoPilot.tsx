@@ -1301,7 +1301,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           resetPublishFlag(p.dev)
           try {
             return kind === 'story'
-              ? await postStoryByVision(key, p.dev, { link: job.link, caption: job.caption }, vh)
+              ? await postStoryByVision(key, p.dev, { link: job.link, caption: job.caption, media: job.vids[0] && /\.(mp4|mov|m4v|webm)$/i.test(job.vids[0].storage_path ?? job.vids[0].file_url ?? '') ? 'video' : 'photo' }, vh)
               : kind === 'carousel'
                 ? await postCarouselByVision(key, p.dev, { count: job.vids.length, caption: job.caption, music: carMusic, location: job.location, stay: nextSame }, vh)
                 : await postReelByVision(key, p.dev, { caption: job.caption, location: job.location, stay: nextSame, trial: reelTrial }, vh)

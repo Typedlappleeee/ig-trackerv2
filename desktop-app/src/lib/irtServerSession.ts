@@ -229,11 +229,14 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
       if (!injected) { log(`❌ ${why || 'média introuvable ou injection refusée'} → suivant`); log('🧹 post raté → posting annulé, Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; h.tick(false); rec(job.container, false, why || 'média introuvable ou injection refusée', ji); continue }
       log('⏳ 10 s (indexation)…')
       await sleep(10000)
+      // Story : type du fichier envoyé (photo ou vidéo), vérifié sur la case de la galerie avant de la taper
+      const sv = job.vids[0]
+      const storyMedia = sv && /\.(mp4|mov|m4v|webm)$/i.test(sv.storage_path ?? sv.file_url ?? sv.filename ?? '') ? 'video' as const : 'photo' as const
       const doPost = async () => {
         resetPublishFlag(p.dev)
         try {
           return kind === 'story'
-            ? await postStoryByVision(key, p.dev, { link: job.link, caption: job.caption }, vh)
+            ? await postStoryByVision(key, p.dev, { link: job.link, caption: job.caption, media: storyMedia }, vh)
             : kind === 'carousel'
               ? await postCarouselByVision(key, p.dev, { count: job.vids.length, caption: job.caption, music: !!opts.carMusic, location: locFromServer(job.location), stay: nextSame }, vh)
               : await postReelByVision(key, p.dev, { caption: job.caption, location: locFromServer(job.location), stay: nextSame, trial: !!opts.trial }, vh)

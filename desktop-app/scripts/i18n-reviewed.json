@@ -1178,5 +1178,7 @@
  "[data-par]",
  "Facebook",
  "lp-tile2 lp-spot lp-rv lp-tile2-",
- "lp-plan lp-spot lp-rv"
+ "lp-plan lp-spot lp-rv",
+ "first (leftmost)",
+ "Do NOT tap anything. This is an Instagram media gallery: a grid of thumbnails with {0} columns under \"Recents\". Look ONLY at the {1} thumbnail of the FIRST row of that grid. Answer done ONLY if that thumbnail clearly shows a video duration label (such as 0:06 or 1:02) in its bottom-right corner. If it shows no duration label (it is a photo), if it is the camera tile, or if you are not sure, answer stop."
 ]

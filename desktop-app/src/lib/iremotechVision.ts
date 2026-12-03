@@ -1720,7 +1720,19 @@ export async function postReelByVision(key: string, deviceId: string, opts: { ca
     const stillCam = !!g && g.words.some(o => /^(reel|story|templates)$/i.test(o.text) && o.cy > g.H * 0.8)
     if (!inGallery && stillCam) { hooks?.log?.('❌ galerie non ouverte depuis la caméra REEL → rien n’est publié (Instagram sera relancé)'); return false }
   }
-  // 4. Sélectionner la 1re vignette (= dernière vidéo uploadée)
+  // 4. Sélectionner la 1re vignette (= dernière vidéo uploadée) — VÉRIFIÉ : c'est une vidéo (durée lue autour de la
+  //    vignette visée ; la grille de cette galerie n'est pas connue au pixel près, d'où un rectangle large d'une case).
+  {
+    const fx = A.firstThumb.x * W, fy = A.firstThumb.y * H, cwT = W / 3
+    const around = { x0: Math.max(0, fx - cwT * 0.55), x1: Math.min(W, fx + cwT * 0.55), y0: Math.max(0, fy - cwT), y1: Math.min(H, fy + cwT) }
+    let v = false
+    for (let k = 0; k <= MEDIA_WAITS.length && !v; k++) {
+      if (k) { if (hooks?.shouldStop?.()) return false; hooks?.log?.(`   ⏳ pas de vidéo en tête de la galerie : la vidéo envoyée n’est pas encore arrivée → ${MEDIA_WAITS[k - 1] / 1000} s puis relecture`); await sleep(MEDIA_WAITS[k - 1]) }
+      const gs = await readScreenWords(key, deviceId)
+      v = !!gs && await cellIsVideo(gs.shot, gs.words, around, gs.W, gs.H)
+    }
+    if (!v) { hooks?.log?.(`❌ ${MEDIA_NOT_ARRIVED}`); return false }
+  }
   hooks?.log?.('🎞️ Sélection de la dernière vidéo…')
   await tapFrac(A.firstThumb.x, A.firstThumb.y)
   await sleep(1800)
@@ -1833,14 +1845,79 @@ async function postViaReelGallery(key: string, deviceId: string, A: typeof REEL_
   // sélection multiple active (pastille BLANCHE à droite de « Recents ») → la couper
   const pill = await meanLuma(scr.shot, 0.74, (g.recY - 0.02 * H) / H, 0.94, (g.recY + 0.02 * H) / H)
   if (pill > 170) { hooks?.log?.('   sélection multiple active → coupée'); await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.83 * W), y: g.recY }); await sleep(1500) }
-  const camera = (await meanLuma(scr.shot, 0.03, (g.gridTop + g.rowH * 0.2) / H, 0.3, (g.gridTop + g.rowH * 0.8) / H)) < 60
-  const cell = camera ? 1 : 0
+  /** Case du média le plus récent (juste après l'appareil photo s'il est là) et ce qu'elle contient. */
+  const locate = async (s: NonNullable<typeof scr>) => {
+    const gg = reelGrid(s.words, s.W, s.H)
+    const cam = (await meanLuma(s.shot, 0.03, (gg.gridTop + gg.rowH * 0.2) / s.H, 0.3, (gg.gridTop + gg.rowH * 0.8) / s.H)) < 60
+    const c = cam ? 1 : 0
+    return { gg, cam, c, video: await cellIsVideo(s.shot, s.words, { x0: gg.cw * c, x1: gg.cw * (c + 1), y0: gg.gridTop, y1: gg.gridTop + gg.rowH }, s.W, s.H) }
+  }
+  let at = await locate(scr)
+  // VÉRIFIÉ : c'est une VIDÉO (durée sur la vignette). Sinon la vidéo envoyée n'est pas encore là → on l'attend.
+  // (durée non lue : l'IA donne un second avis tout de suite, puis une dernière fois avant d'abandonner)
+  if (!at.video) at.video = await brainSeesVideo(scr, at.c, 3, hooks)
+  for (let k = 0; !at.video && k < MEDIA_WAITS.length; k++) {
+    if (hooks?.shouldStop?.()) return false
+    hooks?.log?.(`   ⏳ le média le plus récent de la pellicule n’est pas une vidéo : la vidéo envoyée n’est pas encore arrivée → ${MEDIA_WAITS[k] / 1000} s puis relecture`)
+    await sleep(MEDIA_WAITS[k])
+    const again = await openAppChecked(key, deviceId, 'instagram_reel', hooks) ? (await sleep(2000), await readScreenWords(key, deviceId)) : null
+    if (!again || !newReelGallery(again.words, again.H)) continue
+    scr = again
+    at = await locate(again)
+  }
+  if (!at.video) at.video = await brainSeesVideo(scr, at.c, 3, hooks)
+  if (!at.video) { hooks?.log?.(`❌ ${MEDIA_NOT_ARRIVED}`); return false }
+  g = at.gg
+  const camera = at.cam, cell = at.c
   const pt = { x: Math.round(g.cw * (cell + 0.5)), y: Math.round(g.gridTop + g.rowH / 2) }
-  hooks?.log?.(`🎞️ Vidéo la plus récente (${camera ? 'case après l’appareil photo' : '1re case'}) → tap (${pt.x}, ${pt.y})`)
+  hooks?.log?.(`🎞️ Vidéo la plus récente (${camera ? 'case après l’appareil photo' : '1re case'}, durée lue) → tap (${pt.x}, ${pt.y})`)
   await sendAction(key, deviceId, { type: 'tap', x: pt.x, y: pt.y })
   await sleep(3500)
   return finishPostFromGallery(key, deviceId, W, H, A, caption, hooks, 'Vidéo publiée (REEL)', false, location, stay, trial)
 }
+// ── Le média visé est-il bien une VIDÉO ? ───────────────────────────────────────────────────────────────────────
+// Vu par le propriétaire le 03/12/2026 : une PHOTO de Story publiée en Reel, avec la description du Reel. La vidéo
+// envoyée n'était pas encore dans la pellicule (iRemoTech accepte le fichier, rien ne dit quand il arrive sur l'iPhone)
+// et le posting tapait « le média le plus récent » sans regarder ce que c'était : la photo de Story restée en 1re place.
+// Dans les galeries d'Instagram, une VIDÉO porte sa durée (« 0:06 ») en bas de sa vignette ; une photo n'en a jamais.
+// Règle : pas de durée lue sur la case visée → on attend la vidéo, et si elle n'arrive pas, RIEN n'est publié.
+export type CellRect = { x0: number; x1: number; y0: number; y1: number }
+const DURATION = /^\d{1,2}[:.]\d{2}$/
+/** Une durée de vidéo est lue dans ce rectangle de l'écran (une case de galerie). Pure. */
+export function durationInRect(words: { text: string; cx: number; cy: number }[], r: CellRect): boolean {
+  return words.some(o => DURATION.test(o.text) && o.cx >= r.x0 && o.cx <= r.x1 && o.cy >= r.y0 && o.cy <= r.y1)
+}
+/** La case `r` d'une galerie montre une VIDÉO : durée lue par la lecture de l'écran entier (`words`), sinon par deux
+ *  lectures resserrées sur le bas de la case (texte blanc isolé, puis tons inversés). Essayé sur de vraies captures
+ *  (galeries « Add to story » et « New post », 26 écrans sans galerie) : toutes les vidéos reconnues, aucune photo ni
+ *  aucun autre écran pris pour une vidéo. */
+export async function cellIsVideo(shot: string, words: { text: string; cx: number; cy: number }[], r: CellRect, W: number, H: number): Promise<boolean> {
+  if (durationInRect(words, r)) return true
+  const h = r.y1 - r.y0
+  const cropX: [number, number] = [Math.max(0, r.x0 / W), Math.min(1, r.x1 / W)]
+  const cropY: [number, number] = [Math.max(0, (r.y0 + h * 0.7) / H), Math.min(1, (r.y1 + h * 0.03) / H)]
+  for (const o of [{ whiteText: true }, { threshold: 200, invert: true }]) {
+    const ws = await ocrWords(shot, '0123456789:', { cropX, cropY, scale: 4, psms: ['7', '6'], ...o })
+    if (ws.some(w => /^\d{1,2}:\d{2}$/.test(w.text))) return true
+  }
+  return false
+}
+/** SECOND AVIS quand aucune durée n'est LUE sur la case (vignette très claire : durée blanche sur fond blanc) : l'IA
+ *  regarde la capture, sans rien taper. true seulement si elle voit nettement une durée de vidéo sur cette case — une
+ *  vraie vidéo n'est donc pas refusée à tort, et une photo ne passe pas (« pas sûr » = non). Sans IA : false. */
+async function brainSeesVideo(s: { shot: string; words: { text: string; cx: number; cy: number }[]; W: number; H: number }, col: number, cols: number, hooks?: VisionHooks): Promise<boolean> {
+  if (!hasVisionBrain() || hooks?.shouldStop?.()) return false
+  const pos = ['first (leftmost)', 'second', 'third', 'fourth'][col] ?? `number ${col + 1}`
+  const act = await askBrain(s.shot, s.words, s.W, s.H, `Do NOT tap anything. This is an Instagram media gallery: a grid of thumbnails with ${cols} columns under "Recents". Look ONLY at the ${pos} thumbnail of the FIRST row of that grid. Answer done ONLY if that thumbnail clearly shows a video duration label (such as 0:06 or 1:02) in its bottom-right corner. If it shows no duration label (it is a photo), if it is the camera tile, or if you are not sure, answer stop.`).catch(() => null)
+  if (act?.kind !== 'done') return false
+  hooks?.log?.(`   ✓ c’est bien une vidéo (durée vue par ${visionBrainName()})`)
+  return true
+}
+/** Attentes (ms) avant de relire la galerie quand la vidéo envoyée n'y est pas encore : 3 relectures, ~40 s en tout. */
+const MEDIA_WAITS = [8000, 12000, 20000]
+export const MEDIA_NOT_ARRIVED = 'la vidéo envoyée n’est pas arrivée dans la pellicule de l’iPhone (le média le plus récent est une photo) → rien n’est publié'
+export const STORY_MEDIA_NOT_ARRIVED = 'le média envoyé n’est pas arrivé dans la pellicule de l’iPhone (le plus récent est un autre fichier) → rien n’est publié'
+
 /** Grille de la galerie « New reel » : 3 colonnes de cases hautes sous « Recents ». Pure. */
 export function reelGrid(words: { text: string; cy: number }[], W: number, H: number): { recY: number; cw: number; gridTop: number; rowH: number } {
   const rec = words.find(o => /^recents?$/i.test(o.text) && o.cy < H * 0.4)
@@ -1899,7 +1976,22 @@ async function postViaPostMode(key: string, deviceId: string, W: number, H: numb
   const camera = gshot ? (await meanLuma(gshot, 0.03, (gridTop + cw * 0.15) / H, 0.22, (gridTop + cw * 0.85) / H)) < 60 : true
   const cell = camera ? 1 : 0
   const pt = gridCellPoint(cell, gridTop, W)
-  hooks?.log?.(`🎞️ Vidéo la plus récente (${camera ? 'case après l’appareil photo' : '1re case'}) → tap (${pt.x}, ${pt.y})`)
+  // VÉRIFIÉ : la case visée est une VIDÉO (durée sur sa vignette, cases carrées). Une photo ici = la vidéo envoyée
+  // n'est pas arrivée : une photo ne part jamais à la place d'un Reel.
+  const cellRect = { x0: cw * cell, x1: cw * (cell + 1), y0: gridTop, y1: gridTop + cw }
+  let lastShot = gshot
+  let isVideo = !!gshot && (await cellIsVideo(gshot, [], cellRect, W, H) || await brainSeesVideo({ shot: gshot, words: [], W, H }, cell, GRID_COLS, hooks))
+  for (let k = 0; !isVideo && k < MEDIA_WAITS.length; k++) {
+    if (hooks?.shouldStop?.()) return false
+    hooks?.log?.(`   ⏳ le média le plus récent de la pellicule n’est pas une vidéo : la vidéo envoyée n’est pas encore arrivée → ${MEDIA_WAITS[k] / 1000} s puis relecture`)
+    await sleep(MEDIA_WAITS[k])
+    const again = await snapRetry(key, deviceId)
+    if (again) lastShot = again
+    isVideo = !!again && await cellIsVideo(again, [], cellRect, W, H)
+  }
+  if (!isVideo && lastShot && lastShot !== gshot) isVideo = await brainSeesVideo({ shot: lastShot, words: [], W, H }, cell, GRID_COLS, hooks)
+  if (!isVideo) { hooks?.log?.(`❌ ${MEDIA_NOT_ARRIVED}`); return false }
+  hooks?.log?.(`🎞️ Vidéo la plus récente (${camera ? 'case après l’appareil photo' : '1re case'}, durée lue) → tap (${pt.x}, ${pt.y})`)
   await sendAction(key, deviceId, { type: 'tap', x: pt.x, y: pt.y })
   await sleep(1800)
   return finishPostFromGallery(key, deviceId, W, H, A, caption, hooks, 'Vidéo publiée (POST)', false, location, stay, trial)
@@ -3644,7 +3736,7 @@ const STORY_ANCHORS = {
   shareSheet: { x: 0.5, y: 0.93 },    // bouton « Share » de la feuille de partage (bas, pleine largeur)
 }
 
-export async function postStoryByVision(key: string, deviceId: string, opts: { caption?: string; link?: string; anchors?: typeof STORY_ANCHORS }, hooks?: VisionHooks): Promise<boolean> {
+export async function postStoryByVision(key: string, deviceId: string, opts: { caption?: string; link?: string; /** type du média envoyé : vérifié sur la case de la galerie avant de la taper */ media?: 'photo' | 'video'; anchors?: typeof STORY_ANCHORS }, hooks?: VisionHooks): Promise<boolean> {
   const A = opts.anchors ?? STORY_ANCHORS
   const shot0 = await snapRetry(key, deviceId)
   const { w: W, h: H } = shot0 ? await imgSize(shot0) : { w: 0, h: 0 }
@@ -3676,6 +3768,31 @@ export async function postStoryByVision(key: string, deviceId: string, opts: { c
     if (!await selectMode(key, deviceId, [/story|stories/i], 'STORY', hooks, inStoryCamera)) return false
     await sleep(1600)
   }
+  /** MIROIR de la photo de Story publiée en Reel (03/12/2026) : le média le plus récent de la galerie « Add to story »
+   *  est-il du TYPE envoyé (photo : aucune durée sur sa case ; vidéo : une durée) ? Sinon le fichier envoyé n'est pas
+   *  encore dans la pellicule et c'est un ANCIEN média (la vidéo du dernier Reel…) qui partirait en Story avec le lien.
+   *  3 relectures espacées, puis rien n'est publié. Sans `opts.media` (type inconnu) : rien n'est vérifié. */
+  const storyMediaOk = async (s0: NonNullable<Awaited<ReturnType<typeof readScreenWords>>>, gridTop0: number, cell: number): Promise<boolean> => {
+    if (!opts.media) return true
+    let s: typeof s0 | null = s0, gridTop = gridTop0
+    for (let k = 0; ; k++) {
+      if (s) {
+        const cw = s.W / 3
+        const video = await cellIsVideo(s.shot, s.words, { x0: cw * cell, x1: cw * (cell + 1), y0: gridTop, y1: gridTop + cw * 1.76 }, s.W, s.H)
+        if (video === (opts.media === 'video')) return true
+        // vidéo attendue mais durée non lue (vignette très claire) : second avis de l'IA, à la 1re et à la dernière lecture
+        if (opts.media === 'video' && (k === 0 || k === MEDIA_WAITS.length) && await brainSeesVideo(s, cell, 3, hooks)) return true
+      }
+      if (k >= MEDIA_WAITS.length || hooks?.shouldStop?.()) break
+      hooks?.log?.(`   ⏳ le média le plus récent de la pellicule n’est pas celui qui vient d’être envoyé (pas le bon type) : pas encore arrivé → ${MEDIA_WAITS[k] / 1000} s puis relecture`)
+      await sleep(MEDIA_WAITS[k])
+      s = await readScreenWords(key, deviceId)
+      const again = s ? storyGalleryPick(s.words, s.W, s.H) : null
+      if (again) gridTop = again.gridTop; else s = null   // la galerie n'est plus à l'écran : rien à en conclure
+    }
+    hooks?.log?.(`❌ ${STORY_MEDIA_NOT_ARRIVED}`)
+    return false
+  }
   // 2bis. Galerie « Add to story » ouverte DIRECTEMENT (depuis la galerie POST, iPhone normal) : 3 colonnes sous « Recents »,
   //       1re case = appareil photo → le média le plus récent est la case juste après. Pas de caméra ni de vignette.
   const sg = await readScreenWords(key, deviceId)
@@ -3683,6 +3800,7 @@ export async function postStoryByVision(key: string, deviceId: string, opts: { c
   if (sg && sgPick) {
     const cw = sg.W / 3
     const camera = (await meanLuma(sg.shot, 0.04, (sgPick.gridTop + cw * 0.15) / sg.H, 0.29, (sgPick.gridTop + cw * 1.5) / sg.H)) < 60
+    if (!await storyMediaOk(sg, sgPick.gridTop, camera ? 1 : 0)) return false
     const x = Math.round(camera ? cw * 1.5 : cw * 0.5), y = sgPick.y
     hooks?.log?.(`🖼️ Galerie « Add to story » → média le plus récent (${camera ? '2e case, après l’appareil photo' : '1re case'}) → tap (${x}, ${y})`)
     await sendAction(key, deviceId, { type: 'tap', x, y })
@@ -3730,6 +3848,7 @@ export async function postStoryByVision(key: string, deviceId: string, opts: { c
   if (sg2 && pick2) {
     const cw = sg2.W / 3
     const camera = (await meanLuma(sg2.shot, 0.04, (pick2.gridTop + cw * 0.15) / sg2.H, 0.29, (pick2.gridTop + cw * 1.5) / sg2.H)) < 60
+    if (!await storyMediaOk(sg2, pick2.gridTop, camera ? 1 : 0)) return false
     const x = Math.round(camera ? cw * 1.5 : cw * 0.5)
     hooks?.log?.(`🖼️ Galerie « Add to story » → média le plus récent (${camera ? '2e case' : '1re case'}) → tap (${x}, ${pick2.y})`)
     await sendAction(key, deviceId, { type: 'tap', x, y: pick2.y })
