@@ -298,7 +298,7 @@ export function phoneProgress(lines: string[]): PhoneProgress[] {
 export interface Routine { id: string; title: string | null; def: RoutineDef; state: RoutineState; created_by_name: string | null; created_at: string }
 export async function saveRoutine(s: Scope, def: RoutineDef, byName: string | null): Promise<{ ok: boolean; next?: number | null; error?: string }> {
   const next = nextRun(def, Date.now())
-  if (!next) return { ok: false, error: 'aucune heure valide (ex. 14:00)' }
+  if (!next) return { ok: false, error: def.every ? 'série sans passage à venir (heure, intervalle ou nombre de fois à revoir)' : 'aucune heure valide (ex. 14:00)' }
   const { error } = await supabase.from('irt_server_runs').insert({
     org_id: s.orgId, user_id: s.userId, kind: def.kind, title: routineTitle(def), devices: [], plan: def, created_by_name: byName,
     status: 'routine', progress: { enabled: true, next: new Date(next).toISOString(), last: null, lastError: null, fired: 0 },

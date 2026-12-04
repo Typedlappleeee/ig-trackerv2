@@ -2180,13 +2180,13 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // « Reposter en Trial » (bouton d'un Reel, vue Reels) : les copies sont prêtes dans leur dossier → le posting part TOUT
   // DE SUITE sur les comptes choisis (le compte du Reel par défaut), option Trial imposée pour ce lancement seulement ;
   // les réglages du Posting (description, pause entre deux posts, options) servent tels quels, sans être modifiés.
-  const trialReady = (folder: string, accs: { device: string; name: string }[], per: number, where: 'pc' | 'server', proFirst: boolean) => {
+  const trialReady = (folder: string, accs: { device: string; name: string }[], per: number, where: 'pc' | 'server') => {
     const by: Record<string, Set<string>> = {}, only: Record<string, string[]> = {}
     for (const a of accs) { (by[a.device] ??= new Set()).add(a.name); (only[a.device] ??= []).push(a.name) }
     setTrialReel(null)
     setSel(new Set(Object.keys(by))); setSelConts(by)
     setPostTypeS('reel'); setStorySub(false); goTab('posting')   // le journal du lancement est sur l'écran Posting
-    void run('reel', only, { folder, trial: true, perAcct: per, where, proFirst })
+    void run('reel', only, { folder, trial: true, perAcct: per, where })
   }
   const LogPanel = () => {
     if (!logs.length && !running) return runHistory.length ? (

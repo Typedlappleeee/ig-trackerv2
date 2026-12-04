@@ -1,8 +1,9 @@
 // « Reposter en Trial » : bouton d'un Reel de la vue Reels (Suivi des comptes). Demande du propriétaire (04/12/2026) :
 // « ça affiche le compte et un bouton "reposter ce reels en trials", ça reposte sur le compte en trials, et pouvoir
 // choisir le nombre de trials ». Une petite fenêtre : le compte du Reel (par défaut), le nombre de trials, où lancer ;
-// le bouton prépare les copies spoofées (lib/irtTrialPrep.ts) puis LANCE le posting en Reel d'essai. Sans compte
-// professionnel, ScaleFlow ne publie rien (jamais un Reel normal à la place).
+// le bouton prépare les copies spoofées (lib/irtTrialPrep.ts) puis LANCE le posting en Reel d'essai. AUCUN contrôle
+// « compte professionnel » ici (demande du propriétaire, 04/12/2026 : « ça non, normalement ils sont tous en pro, juste
+// si y a pas les trials ça annule le posting ») : si l'option Trial n'est pas sur le compte, le posting ne publie rien.
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { prepareTrialFolder, TRIAL_MAX } from '@/lib/irtTrialPrep'
@@ -22,27 +23,23 @@ export default function IrtTrialRelaunch({ scope, reel, accounts, onClose, onRea
   scope: { orgId: string | null; userId: string }; reel: TrialReel; accounts: TrialAccount[]
   onClose: () => void
   /** copies prêtes → le posting part : dossier de la Banque, comptes, trials par compte, où le lancer */
-  onReady: (folder: string, accs: { device: string; name: string }[], perAccount: number, where: 'pc' | 'server', proFirst: boolean) => void
+  onReady: (folder: string, accs: { device: string; name: string }[], perAccount: number, where: 'pc' | 'server') => void
   canServer: boolean; defaultWhere: 'pc' | 'server'
   /** description des posts, telle que réglée dans le Posting (rappel affiché) */
   captionHint: string
 }) {
   const origin = useMemo(() => accounts.filter(a => a.device === reel.device && a.name.slice(1).toLowerCase() === reel.username.toLowerCase()), [accounts, reel])
-  const pros = useMemo(() => accounts.filter(a => a.pro === true), [accounts])
-  const sameMarket = useMemo(() => reel.market ? pros.filter(a => a.market === reel.market) : [], [pros, reel.market])
+  const sameMarket = useMemo(() => reel.market ? accounts.filter(a => a.market === reel.market) : [], [accounts, reel.market])
   const [who, setWho] = useState<Who>('origin')
   const [per, setPer] = useState(() => { try { return Math.max(1, Math.min(TRIALS_PER_ACCOUNT_MAX, Number(localStorage.getItem('sf-irt-trial-n')) || 3)) } catch { return 3 } })
   const [where, setWhere] = useState<'pc' | 'server'>(canServer ? defaultWhere : 'pc')
-  const [proFirst, setProFirst] = useState(true)   // passer d'abord le compte en professionnel s'il ne l'est pas
   const [busy, setBusy] = useState(false)
   const [lines, setLines] = useState<string[]>([])
   const stop = useRef(false)
-  const targets = who === 'market' ? sameMarket : who === 'all' ? pros : origin
+  const targets = who === 'market' ? sameMarket : who === 'all' ? accounts : origin
   const posts = targets.length * per, copies = Math.min(TRIAL_MAX, posts)
   const mLabel = reel.market ? MARKETS.find(m => m.k === reel.market)?.label ?? reel.market : null
-  const notPro = who === 'origin' && origin[0]?.pro === false     // statut lu : compte personnel → rien ne serait publié
-  const unknownPro = who === 'origin' && origin.length > 0 && origin[0].pro == null
-  const blocked = !copies || (notPro && !proFirst)
+  const blocked = !copies
 
   const run = async () => {
     if (busy || blocked) return
@@ -54,17 +51,13 @@ export default function IrtTrialRelaunch({ scope, reel, accounts, onClose, onRea
       const n = Math.floor(r.ready / per)
       if (!n) { setLines(l => [...l, '⚠ Pas assez de copies prêtes : rien n’est lancé.']); return }
       if (n < targets.length) toast(`${r.ready} copie(s) prête(s) : ${n} compte(s) lancé(s) sur ${targets.length}`, 'bad')
-      onReady(r.folder, targets.slice(0, n).map(a => ({ device: a.device, name: a.name })), per, where, proFirst)
+      onReady(r.folder, targets.slice(0, n).map(a => ({ device: a.device, name: a.name })), per, where)
     } catch (e) {
       setLines(l => [...l, `❌ ${e instanceof Error ? e.message : String(e)}`])
     } finally { setBusy(false) }
   }
 
   const note = who === 'origin' && !origin.length ? <span style={{ color: WARN }}>Ce compte n’est plus dans la liste des comptes de ScaleFlow : choisis d’autres comptes.</span>
-    : (notPro || unknownPro) && proFirst ? <span>Ce compte sera d’abord passé en compte professionnel s’il ne l’est pas, puis le Reel sera reposté.</span>
-    : notPro ? <span style={{ color: WARN }}>Ce compte n’est pas professionnel : le Reel d’essai n’existe que sur un compte professionnel. Coche la case ci-dessus pour le passer en professionnel avant.</span>
-    : unknownPro ? <span style={{ color: WARN }}>On ne sait pas encore si ce compte est professionnel (statut pas lu). S’il ne l’est pas, ScaleFlow ne publiera rien — jamais un Reel normal à la place.</span>
-    : who !== 'origin' && !targets.length ? <span style={{ color: WARN }}>Aucun compte professionnel connu pour l’instant dans ce choix.</span>
     : posts > TRIAL_MAX ? <span style={{ color: WARN }}>{`Plafond de ${TRIAL_MAX} copies par lancement : seuls les ${Math.floor(TRIAL_MAX / per)} premiers comptes seront lancés.`}</span>
     : null
 
@@ -88,8 +81,8 @@ export default function IrtTrialRelaunch({ scope, reel, accounts, onClose, onRea
           <label style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, color: DIM }}>Sur quel compte ?
             <select value={who} disabled={busy} onChange={e => setWho(e.target.value as Who)} style={{ ...FIELD, cursor: 'pointer' }}>
               <option value="origin" data-no-tr>{`@${reel.username}`}</option>
-              {reel.market && <option value="market">{`Tous les comptes pros du même marché (${sameMarket.length})`}</option>}
-              <option value="all">{`Tous les comptes pros (${pros.length})`}</option>
+              {reel.market && <option value="market">{`Tous les comptes du même marché (${sameMarket.length})`}</option>}
+              <option value="all">{`Tous les comptes (${accounts.length})`}</option>
             </select>
           </label>
         </div>
@@ -100,13 +93,10 @@ export default function IrtTrialRelaunch({ scope, reel, accounts, onClose, onRea
           </select>
         </label>}
 
-        <label style={{ marginTop: 11, display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: INK, cursor: busy ? 'not-allowed' : 'pointer' }}>
-          <input type="checkbox" checked={proFirst} disabled={busy} onChange={e => setProFirst(e.target.checked)} />💼 Passer le compte en pro avant, s’il ne l’est pas
-        </label>
-
         <div style={{ marginTop: 9, fontSize: 12, lineHeight: 1.55, color: DIM }}>
           {who === 'origin' ? `Le Reel est reposté ${per} fois sur ce compte en Reel d’essai, avec une copie différente à chaque fois.` : `Chaque compte reposte le Reel ${per} fois en Reel d’essai, avec une copie différente à chaque fois.`}
           {' '}<span>Description des posts, comme réglée dans le Posting :</span>{' '}<span data-no-tr>{captionHint}</span>.
+          {' '}<span>Si l’option Trial n’est pas proposée sur un compte, rien n’est publié dessus.</span>
         </div>
         {note && <div style={{ marginTop: 8, fontSize: 12, lineHeight: 1.5 }}>{note}</div>}
 

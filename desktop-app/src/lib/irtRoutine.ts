@@ -28,7 +28,11 @@ export interface RoutineDef {
   // pour les relire (VERSION < 11)
   story?: { links: Record<string, string>; defaultLink: string; texts: RoutineText; domain?: string; domains?: Partial<Record<Market, string>>; phoneDomains?: Record<string, string>; markets?: Record<string, Market>; acctMarkets?: Record<string, Market> }
   opts: ServerOpts
+  /** SÉRIE (« toutes les 3 h à partir de 14 h, 4 fois ») : passages à `start`, `start + hours`, … `count` fois, puis plus
+   *  rien. Quand ce champ est là, `times` / `days` ne servent pas. `start` = instant (ms) du 1er passage. */
+  every?: SeriesDef
 }
+export interface SeriesDef { start: number; hours: number; count: number }
 export interface RoutineState { enabled?: boolean; next?: string | null; last?: string | null; lastError?: string | null; fired?: number }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -73,12 +77,49 @@ export function sameClockAsParis(at: number, tz: string): boolean { return tzOff
 /** Fuseau de l'ordinateur (navigateur). */
 export const browserTz = (): string => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || PARIS } catch { return PARIS } }
 
+// ── SÉRIE : « à partir de 14 h, un passage toutes les 3 h, 4 fois » (demande du propriétaire, 04/12/2026) ─────────────
+export const SERIES_MAX = 48
+const hoursLabel = (h: number) => Number.isInteger(h) ? `${h} h` : `${Math.floor(h)} h ${pad(Math.round((h % 1) * 60))}`
+/** Instant (ms) du prochain « HH:MM » à l'heure de Paris, strictement après `now` (aujourd'hui, sinon demain). null si
+ *  l'heure n'est pas valide. Pure. */
+export function nextParisClock(time: string, now: number): number | null {
+  const m = /^\s*(\d{1,2})[:h](\d{2})\s*$/.exec(time || '')
+  if (!m) return null
+  const hh = Number(m[1]), mm = Number(m[2])
+  if (hh > 23 || mm > 59) return null
+  const local = new Date(now + tzOffset(now, PARIS))
+  for (let add = 0; add < 3; add++) {
+    const at = zonedToUtc(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + add, hh, mm, PARIS)
+    if (at > now) return at
+  }
+  return null
+}
+/** Série prête à enregistrer, ou null si un réglage n'est pas valide (heure, intervalle de 30 min à 24 h, 1 à 48 fois). Pure. */
+export function makeSeries(time: string, hours: number, count: number, now: number): SeriesDef | null {
+  const start = nextParisClock(time, now)
+  if (start == null || !(hours >= 0.5 && hours <= 24) || !(count >= 1 && count <= SERIES_MAX)) return null
+  return { start, hours: Math.round(hours * 2) / 2, count: Math.floor(count) }
+}
+/** Tous les passages d'une série (instants en ms). Pure. */
+export function seriesTimes(e: SeriesDef): number[] { return Array.from({ length: Math.max(0, Math.floor(e.count)) }, (_, k) => e.start + k * e.hours * 3600_000) }
+/** « 04/12 14:00 · 17:00 · 20:00 · 23:00 · 05/12 02:00 » (heure de Paris ; le jour n'est redit que quand il change). Pure. */
+export function describeSeries(e: SeriesDef): string {
+  let day = ''
+  return seriesTimes(e).map(at => { const f = fmtZoned(at), d = f.slice(0, 5); const out = d === day ? f.slice(6) : f; day = d; return out }).join(' · ')
+}
 /** Heures valides, triées, sans doublon (« 14:00 »). Pure. */
 export function cleanTimes(times: string[]): string[] {
   return [...new Set(times.map(t => { const m = /^\s*(\d{1,2})[:h](\d{2})\s*$/.exec(t); if (!m) return ''; const h = Number(m[1]), mi = Number(m[2]); return h < 24 && mi < 60 ? `${pad(h)}:${pad(mi)}` : '' }).filter(Boolean))].sort()
 }
 /** Prochain passage STRICTEMENT après `from` (ms). null = aucune heure valide. Pure. */
-export function nextRun(def: Pick<RoutineDef, 'times' | 'days' | 'tz'>, from: number): number | null {
+export function nextRun(def: Pick<RoutineDef, 'times' | 'days' | 'tz'> & { every?: SeriesDef }, from: number): number | null {
+  if (def.every) {
+    // série : le plus petit passage après `from` ; plus rien après le dernier
+    const { start, hours, count } = def.every, step = hours * 3600_000
+    if (!(step > 0) || !(count >= 1) || !Number.isFinite(start)) return null
+    const k = from < start ? 0 : Math.floor((from - start) / step) + 1
+    return k < Math.floor(count) ? start + k * step : null
+  }
   const times = cleanTimes(def.times)
   if (!times.length) return null
   const local = new Date(from + tzOffset(from, def.tz))   // « horloge murale » du fuseau, lue en UTC
@@ -95,7 +136,8 @@ export function nextRun(def: Pick<RoutineDef, 'times' | 'days' | 'tz'>, from: nu
 }
 const DAY = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.']
 /** « Tous les jours à 14:00 et 19:30 » / « lun., mer. à 09:00 ». Pure. */
-export function describeRhythm(def: Pick<RoutineDef, 'times' | 'days'> & { tz?: string }): string {
+export function describeRhythm(def: Pick<RoutineDef, 'times' | 'days'> & { tz?: string; every?: SeriesDef }): string {
+  if (def.every) return `Toutes les ${hoursLabel(def.every.hours)}, ${Math.floor(def.every.count)} fois, à partir du ${fmtZoned(def.every.start)}`
   const times = cleanTimes(def.times).join(' et ')
   const days = !def.days.length || def.days.length === 7 ? 'Tous les jours' : [...def.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAY[d]).join(', ')
   // routine créée depuis un ordinateur réglé sur un autre fuseau (avant l'heure de Paris pour tous) : on le dit

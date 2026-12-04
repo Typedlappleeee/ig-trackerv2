@@ -23,7 +23,7 @@ export type Health = { level: 'ok' | 'warn' | 'unknown'; issues: string[]; other
 /** Santé d'un compte à partir de account_state (green / warning / unknown par indicateur). */
 export function healthOf(state: Record<string, unknown> | null | undefined): Health {
   if (!state || typeof state !== 'object') return { level: 'unknown', issues: [], others: [] }
-  // « monetization » en warning = simplement compte non professionnel (iRemoTech : « Healthy (Not Professional) ») → pas un problème
+  // « monetization » en warning = compte pas monétisable (courant, même sur un compte professionnel) → pas un problème
   const warn = Object.entries(state).filter(([k, v]) => v === 'warning' && k !== 'monetization').map(([k]) => k)
   const issues = warn.filter(k => RECO_FLAGS.includes(k)).map(k => STATE_LABELS[k] ?? k)
   const others = warn.filter(k => !RECO_FLAGS.includes(k)).map(k => STATE_LABELS[k] ?? k)
@@ -31,11 +31,13 @@ export function healthOf(state: Record<string, unknown> | null | undefined): Hea
   return { level: others.length || Object.values(state).some(v => v === 'green') ? 'ok' : 'unknown', issues: [], others }
 }
 
-/** Trial (Reels d'essai) = compte PROFESSIONNEL. iRemoTech : « monetization » vert = pro, warning = « Healthy (Not
- *  Professional) ». null = pas de statut / indicateur inconnu. Pure. */
-export function trialEligible(state: Record<string, unknown> | null | undefined): boolean | null {
+/** Compte PROFESSIONNEL d'après le statut ? « monetization » vert = oui (seul un compte professionnel peut être monétisé).
+ *  Le reste ne dit RIEN : « warning » veut seulement dire « pas monétisable », ce qui est le cas de comptes bel et bien
+ *  professionnels — relevé le 04/12/2026 sur 218 comptes de l'agence, tous professionnels d'après le propriétaire :
+ *  165 « warning », 53 « unknown », aucun « green ». Jamais `false` donc : on ne dit pas « pas pro » sans preuve. Pure. */
+export function trialEligible(state: Record<string, unknown> | null | undefined): true | null {
   const m = state && typeof state === 'object' ? state.monetization : undefined
-  return m === 'green' ? true : m === 'warning' ? false : null
+  return m === 'green' ? true : null
 }
 
 /** Ligne sentinelle de l'espace où le serveur range les statuts lus. */
@@ -102,7 +104,7 @@ export const STATUS_FAIL: Record<string, string> = {
 /** Résumé d'un statut pour le journal (« sain », « non recommandé par Instagram — … »). Pure. */
 export function statusLine(r: IgStatusRaw): string {
   const v = statusView(r)!
-  const pro = v.pro === true ? ' · compte professionnel' : v.pro === false ? ' · compte non professionnel' : ''
+  const pro = v.pro === true ? ' · compte professionnel' : ''
   const more = v.others.length ? ` · à noter : ${v.others.join(', ')}` : ''
   return v.level === 'warn' ? `non recommandé par Instagram — ${v.issues.join(', ')}${more}${pro}` : v.level === 'ok' ? `sain${more}${pro}` : `rien de lisible${pro}`
 }

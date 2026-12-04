@@ -322,11 +322,11 @@ export default function IrtCrm(p: CrmProps) {
           <button onClick={() => setGroup('none')} style={seg(groupBy === 'none')}>Aucun</button>
         </div>
         {groupBy !== 'none' && groups.length > 1 && <button style={{ ...BTN, height: 28, fontSize: 12 }} onClick={() => setClosed(closed.size ? new Set() : new Set(groups.map(g => g.key)))}>{closed.size ? 'Tout déplier' : 'Tout replier'}</button>}
-        {(counts.pro > 0 || counts.notpro > 0 || proK !== 'all') && <select value={proK} title="Compte professionnel ou non, d’après le statut Instagram lu par le scan quotidien. Le Reel d’essai (Trial) demande un compte professionnel." onChange={e => { const k = e.target.value as typeof proK; setProK(k); lsSet('sf-irt-crm-pro', k); setChecked(new Set()) }}
+        {(counts.pro > 0 || proK !== 'all') && <select value={proK} title="« Pro vérifié » = compte professionnel vu sur l’iPhone par ScaleFlow. Les autres ne sont pas forcément personnels : ils n’ont pas encore été contrôlés." onChange={e => { const k = e.target.value as typeof proK; setProK(k); lsSet('sf-irt-crm-pro', k); setChecked(new Set()) }}
           style={{ ...BTN, height: 28, fontSize: 12, ...(proK !== 'all' ? { color: '#93C5FD', borderColor: 'rgba(96,165,250,0.5)' } : {}) }}>
-          <option value="all">Pro et non pro</option>
-          <option value="pro">{`💼 Professionnels (${counts.pro})`}</option>
-          <option value="notpro">{`👤 Non professionnels (${counts.notpro})`}</option>
+          <option value="all">Tous les comptes</option>
+          <option value="pro">{`💼 Pro vérifié (${counts.pro})`}</option>
+          <option value="notpro">{`Pro pas encore vérifié (${counts.notpro})`}</option>
         </select>}
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 12, color: DIM }}>{p.reading ? <ReadingNote r={p.reading} /> : p.loading ? null : lastRead ? `Stats lues ${ago(lastRead)}` : 'Stats jamais lues'}</span>
         <button style={BTN} onClick={exportCsv} disabled={!visible.length || p.loading} title="Télécharger les comptes affichés pour un tableur">⬇ Exporter</button>
@@ -402,12 +402,12 @@ export default function IrtCrm(p: CrmProps) {
 /** Fiche d'un compte : état, étiquette et note du manager, chiffres, derniers Reels, dernières automatisations. */
 /** Pastille « État » : la portée du compte (stats), sauf si Instagram ne le recommande plus alors que sa portée va bien —
  *  un « OK » vert à côté de « Non recommandé par Instagram » se contredirait. null = rien à montrer. */
-/** Compte professionnel ou non, d'après le statut Instagram lu par le scan quotidien ; rien tant qu'il n'a pas été lu. */
+/** Badge « PRO » : compte professionnel VÉRIFIÉ (vu sur l'iPhone par ScaleFlow). Jamais de badge « pas pro » : le statut
+ *  Instagram ne permet pas de le dire (04/12/2026 : il marquait « pas pro » des comptes tous professionnels). */
 function proBadge(r: CrmRow): React.ReactNode {
-  const pro = proState(r)
-  if (pro == null) return null
-  return <span title={pro ? 'Compte professionnel (lu dans le statut Instagram) : peut publier des Reels d’essai (Trial)' : 'Compte non professionnel (lu dans le statut Instagram) : le Reel d’essai (Trial) demande un compte professionnel'}
-    style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, color: pro ? '#93C5FD' : '#8B8B94', boxShadow: `inset 0 0 0 1px ${pro ? 'rgba(96,165,250,0.55)' : 'rgba(139,139,148,0.45)'}` }}>{pro ? 'PRO' : 'PAS PRO'}</span>
+  if (proState(r) !== true) return null
+  return <span title="Compte professionnel, vérifié sur l’iPhone par ScaleFlow"
+    style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, color: '#93C5FD', boxShadow: 'inset 0 0 0 1px rgba(96,165,250,0.55)' }}>PRO</span>
 }
 function statePill(r: CrmRow): React.ReactNode {
   if (r.ig?.level === 'warn' && (r.health === 'ok' || r.health === 'unknown')) return <Pill color={BAD} title={`Non recommandé par Instagram : ${r.ig.issues.join(', ')}`}><Dot color={BAD} />Non recommandé</Pill>
@@ -494,7 +494,7 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
         {!r.ig ? <div style={{ fontSize: 12.5, color: DIM }}>Pas encore lu : le scan quotidien du serveur le lit pour chaque compte.{proState(r) === true && <span style={{ display: 'block', marginTop: 6 }}><Pill color={MUTED}>Compte professionnel</Pill></span>}</div> : <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <Pill color={r.ig.level === 'warn' ? BAD : r.ig.level === 'ok' ? OK : MUTED}>{r.ig.level === 'warn' ? '⚠ Non recommandé par Instagram' : r.ig.level === 'ok' ? '✓ Sain' : 'Rien de lisible'}</Pill>
-            {proState(r) != null && <Pill color={MUTED} title={proState(r) ? undefined : 'Le Reel d’essai (Trial) demande un compte professionnel'}>{proState(r) ? 'Compte professionnel' : 'Compte non professionnel'}</Pill>}
+            {proState(r) === true && <Pill color={MUTED}>Compte professionnel</Pill>}
             <span style={{ fontSize: 12, color: DIM }}>{`lu ${ago(new Date(r.ig.at).toISOString())}`}</span>
           </div>
           {r.ig.level === 'warn' && <div style={{ marginTop: 6, fontSize: 12.5, color: '#FCA5A5', lineHeight: 1.5 }}>{r.ig.issues.join(' · ')}</div>}

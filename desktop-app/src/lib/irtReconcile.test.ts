@@ -66,9 +66,9 @@ describe('lecture automatique des comptes (2 fois par jour)', () => {
 
 import { trialEligible } from './irtAccounts'
 describe('éligibilité Trial', () => {
-  it('monétisation verte = pro = Trial ; warning = non pro ; inconnu = ?', () => {
+  it('monétisation verte = compte professionnel ; « warning » ou inconnu = on ne sait pas (jamais « pas pro »)', () => {
     expect(trialEligible({ monetization: 'green' })).toBe(true)
-    expect(trialEligible({ monetization: 'warning' })).toBe(false)
+    expect(trialEligible({ monetization: 'warning' })).toBeNull()
     expect(trialEligible({ monetization: 'unknown' })).toBeNull()
     expect(trialEligible(null)).toBeNull()
   })

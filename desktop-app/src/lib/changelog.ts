@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04g',
+    date: '2026-12-04',
+    title: { fr: 'Reposter en Trial : plus de blocage « pas professionnel »', en: 'Repost as Trial: no more “not professional” block' },
+    items: {
+      fr: [
+        '« Reposter en Trial » ne bloque plus sur « ce compte n’est pas professionnel » : le bouton lance directement. Si l’option Trial n’est pas proposée sur un compte, rien n’est publié dessus.',
+        'Le badge « PAS PRO » disparaît : il se trompait (le statut Instagram ne permet pas de dire qu’un compte n’est pas professionnel). Le badge « PRO » reste, pour les comptes vérifiés sur l’iPhone.',
+      ],
+      en: [
+        '“Repost as Trial” no longer blocks on “this account is not professional”: the button launches directly. If the Trial option is not offered on an account, nothing is published on it.',
+        'The “NOT PRO” badge is gone: it was wrong (the Instagram status cannot tell that an account is not professional). The “PRO” badge stays, for accounts verified on the iPhone.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04f',
     date: '2026-12-04',
     title: { fr: 'Une mise à jour ne coupe plus une automatisation', en: 'An update no longer cuts an automation' },
