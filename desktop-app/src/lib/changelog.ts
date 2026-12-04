@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04d',
+    date: '2026-12-04',
+    title: { fr: 'Reposter un Reel en Trial, en un bouton', en: 'Repost a Reel as Trial, in one button' },
+    items: {
+      fr: [
+        'Suivi des comptes › Reels : chaque Reel a son bouton « 🧪 Reposter en Trial ». Tu choisis le nombre de trials, et le Reel est reposté sur son compte en Reel d’essai, avec une copie différente à chaque fois.',
+        'Le posting part tout de suite, sur ce PC ou sur le serveur, avec la description et les options réglées dans le Posting. Tu peux aussi viser tous les comptes professionnels au lieu du seul compte du Reel.',
+        'Sans compte professionnel, rien n’est publié (jamais un Reel normal à la place). L’option Trial reste en bêta.',
+      ],
+      en: [
+        'Account tracking › Reels: every Reel has its “🧪 Repost as Trial” button. You choose the number of trials, and the Reel is reposted on its account as a Trial Reel, with a different copy each time.',
+        'Posting starts right away, on this PC or on the server, with the caption and options set in Posting. You can also target all professional accounts instead of only the Reel’s account.',
+        'Without a professional account nothing is published (never a normal Reel instead). The Trial option is still in beta.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04c',
     date: '2026-12-04',
     title: { fr: 'Relancer un Reel gagnant en Reels d’essai', en: 'Relaunch a winning Reel as Trial Reels' },

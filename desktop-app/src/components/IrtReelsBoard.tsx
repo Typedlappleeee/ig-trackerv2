@@ -21,7 +21,7 @@ function lsSet(k: string, v: string) { try { localStorage.setItem(k, v) } catch 
 const mLabel = (m: Market | null) => m ? MARKETS.find(x => x.k === m)?.label ?? m.toUpperCase() : 'Sans marché'
 
 export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, onRefresh, loading, reading, onTrial }: {
-  /** relancer un Reel gagnant en Reels d'essai (bouton « 🧪 Trial » sur les Reels à 10 000 vues et plus) */
+  /** reposter un Reel en Reels d'essai (bouton « 🧪 Reposter en Trial » sous chaque Reel, doré sur un Reel à palier) */
   onTrial?: (r: { code: string; username: string; device: string; views: number; market: Market | null }) => void
   wins?: WinArchive                // winners (≥ 10 000 vues) gardés 30 jours, même sortis des 12 derniers Reels du compte
   accounts: ReelAccount[]          // déjà filtrés (iPhone, marché, recherche) par la page Résultats
@@ -139,9 +139,7 @@ export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, on
                   ? <img src={img} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setDead(d => new Set(d).add(r.code))} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
                   : <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 26, opacity: 0.35 }}>🎬</span>}
                 {t && <span style={{ position: 'absolute', top: 7, left: 7, fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 6, color: '#0A0A0B', background: t.color }}>{t.k === 't100' ? `🏆 ${t.label}` : t.label}</span>}
-                {t && onTrial && <button type="button" title="Relancer ce Reel en Reels d’essai (Trial) : copies spoofées, puis le Posting s’ouvre prêt à lancer"
-                  onClick={e => { e.preventDefault(); e.stopPropagation(); onTrial({ code: r.code, username: r.username, device: r.device, views: r.views, market: r.market }) }}
-                  style={{ position: 'absolute', top: 32, left: 7, height: 24, padding: '0 8px', borderRadius: 7, border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.62)', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>🧪 Trial</button>}
+
                 <span style={{ position: 'absolute', top: 7, right: 7, fontSize: 10.5, fontWeight: 600, padding: '2px 6px', borderRadius: 6, color: '#fff', background: 'rgba(0,0,0,0.55)' }}>{ago(new Date(r.at).toISOString()).replace(/^il y a /, '')}</span>
                 <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '22px 9px 7px', background: 'linear-gradient(180deg, transparent, rgba(0,0,0,0.85))' }}>
                   <span style={{ display: 'block', fontSize: 19, fontWeight: 800, color: t?.color ?? '#fff', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>{shortNum(r.views)}</span>
@@ -151,6 +149,9 @@ export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, on
               <div style={{ padding: '7px 9px 9px' }}>
                 <div data-no-tr style={{ fontSize: 12.5, fontWeight: 600, color: INK, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>@{r.username}</div>
                 <div style={{ fontSize: 11, color: DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><span data-no-tr>{r.phone}</span>{r.market ? ` · ${mLabel(r.market)}` : ''}</div>
+                {onTrial && <button type="button" title="Reposte ce Reel sur ce compte en Reel d’essai (Trial) : tu choisis le nombre de trials, ScaleFlow fait une copie différente pour chacun"
+                  onClick={e => { e.preventDefault(); e.stopPropagation(); onTrial({ code: r.code, username: r.username, device: r.device, views: r.views, market: r.market }) }}
+                  style={{ marginTop: 7, width: '100%', height: 28, borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 650, whiteSpace: 'nowrap', ...(t ? { color: '#0A0A0B', background: GOLD, border: 'none' } : { color: INK, background: 'rgba(255,255,255,0.05)', border: `1px solid ${EDGE}` }) }}>🧪 Reposter en Trial</button>}
               </div>
             </a>
           )

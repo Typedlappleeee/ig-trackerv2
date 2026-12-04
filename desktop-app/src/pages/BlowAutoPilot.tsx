@@ -32,6 +32,7 @@ import { enqueueServerRun, serversOnline, saveRoutine } from '@/lib/irtServer'
 import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fmtZoned, sameClockAsParis, browserTz } from '@/lib/irtRoutine'
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { noteSeenRead } from '@/lib/irtSeenStore'
+import { pick } from '@/lib/i18n'
 import { proOf, type ProMarks } from '@/lib/irtPro'
 import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
@@ -436,9 +437,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const all = conts[dev] ?? [], picked = [...(selConts[dev] ?? [])]
     return { dev, name: (() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })(), containers: picked.length && picked.length === all.length ? null : picked }
   }).filter(p => p.containers === null || p.containers.length)
-  const sendToServer = async (plan: ServerPlan, push: (m: string) => void) => {
+  const sendToServer = async (plan: ServerPlan, push: (m: string) => void, now = false) => {
     const title = planTitle(plan)
-    const at = laterOn ? serverAtDate : null
+    const at = !now && laterOn ? serverAtDate : null
     const r = await enqueueServerRun({ orgId: currentOrg?.id ?? null, userId: user.id }, plan, title, myName, at)
     push(!r.ok ? `⚠ Envoi au serveur impossible : ${r.error}` : at ? `⏰ Session programmée pour le ${at.toLocaleString()} : ${title}. Le serveur la lancera tout seul, tu peux fermer ScaleFlow.` : `☁ Session envoyée au serveur : ${title}. Tu peux fermer ScaleFlow et éteindre ce PC — le journal s’affiche ci-dessous.`)
     if (r.ok) setServerAt('')
@@ -1019,17 +1020,21 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
   // ── Posting (Reel) / Story — flow unifié ────────────────────────────────────
-  async function run(kind: 'reel' | 'story' | 'carousel', only?: Record<string, string[]>) {
+  /** `over` = lancement DIRECT depuis un Reel (« Reposter en Trial ») : dossier, option Trial, posts par compte et lieu
+   *  d'exécution imposés pour ce lancement seulement, sans toucher aux réglages du Posting ; jamais une routine. */
+  async function run(kind: 'reel' | 'story' | 'carousel', only?: Record<string, string[]>, over?: { folder: string; trial: boolean; perAcct: number; where: 'pc' | 'server' }) {
     if (!irt.key || running) return
+    const trialOn = over ? over.trial : reelTrial
+    const onSrv = over ? over.where === 'server' : serverMode
     const { sel, selConts } = targetsOf(only)
     const totalJobs = [...sel].reduce((n, d) => n + (selConts[d]?.size ?? 0), 0)
     const failed: Record<string, Set<string>> = {}
     const fail = (dev: string, c: string) => { (failed[dev] ??= new Set()).add(c) }
-    const src = kind === 'story' ? storySrc : kind === 'carousel' ? photoSrc : reelSrc
+    const src = over ? { mode: 'folder' as const, folder: over.folder } : kind === 'story' ? storySrc : kind === 'carousel' ? photoSrc : reelSrc
     let pool: VidRef[] = kind === 'story' ? storyPool : kind === 'carousel' ? photoPool : reelPool
     const isImg = kind !== 'reel'
     const perPost = kind === 'carousel' ? carCount : 1
-    const perAcct = kind === 'story' ? 1 : sessMax // posts par compte (session) ; une seule Story CTA par compte
+    const perAcct = over ? over.perAcct : kind === 'story' ? 1 : sessMax // posts par compte (session) ; une seule Story CTA par compte
     if (totalJobs === 0) { setLogs(['⚠ Sélectionne au moins un container (onglet Téléphones).']); return }
     if (src.mode === 'folder' && !src.folder) { setLogs(['⚠ Choisis un dossier de la Banque.']); return }
     if (src.mode === 'pick' && pool.length === 0) { setLogs([`⚠ Ajoute au moins ${isImg ? 'une photo' : 'une vidéo'} au pool.`]); return }
@@ -1038,7 +1043,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       const missing = [...sel].flatMap(dev => [...(selConts[dev] ?? [])].filter(c => !(linkOf(dev, c) || storyLink.trim())))
       if (missing.length) { setLogs([`⚠ ${missing.length} container(s) sans lien CTA — mets un lien par container ou un lien par défaut.`]); return }
     }
-    if (serverMode && repeatOn) {
+    if (!over && serverMode && repeatOn) {
       if (kind === 'carousel') { setLogs(['⚠ « Répéter » ne gère pas encore le carrousel : Reels, Story CTA ou warm-up.']); return }
       if (src.mode !== 'folder') { setLogs(['⚠ « Répéter » a besoin d’un dossier de la Banque comme source (pas le pool à la main) : chaque passage y prend des vidéos jamais publiées.']); return }
       if (!repeatClean.length) { setLogs(['⚠ « Répéter » : écris au moins une heure, ex. 14:00.']); return }
@@ -1195,16 +1200,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     })).filter(p => p.jobs.length)
 
     // ☁ Sur le serveur : la session part dans la file, un serveur ScaleFlow la fait tourner (ce PC peut être éteint)
-    if (serverMode) {
+    if (onSrv) {
       const plan: ServerPlan = {
         kind,
-        opts: { airplaneOn, gapMin, gapScroll, parallel, carMusic, storyUnique, trash: kind === 'story' ? false : reelOnce, trial: kind === 'reel' && reelTrial },
+        opts: { airplaneOn, gapMin, gapScroll, parallel, carMusic, storyUnique, trash: kind === 'story' ? false : reelOnce, trial: kind === 'reel' && trialOn },
         phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.jobs.map(j => ({
           container: j.container, caption: j.caption, location: locToServer(j.location), ...(kind === 'story' ? { link: j.link } : {}),
           vids: j.vids.map(v => ({ id: v.id, title: v.title, filename: mediaFilename(v, kind), storage_path: v.storage_path, file_url: v.file_url })),
         })) })),
       }
-      await sendToServer(plan, push)
+      await sendToServer(plan, push, !!over)
       setRunning(false)
       return
     }
@@ -1329,7 +1334,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
               ? await postStoryByVision(key, p.dev, { link: job.link, caption: job.caption, media: job.vids[0] && /\.(mp4|mov|m4v|webm)$/i.test(job.vids[0].storage_path ?? job.vids[0].file_url ?? '') ? 'video' : 'photo' }, vh)
               : kind === 'carousel'
                 ? await postCarouselByVision(key, p.dev, { count: job.vids.length, caption: job.caption, music: carMusic, location: job.location, stay: nextSame }, vh)
-                : await postReelByVision(key, p.dev, { caption: job.caption, location: job.location, stay: nextSame, trial: reelTrial }, vh)
+                : await postReelByVision(key, p.dev, { caption: job.caption, location: job.location, stay: nextSame, trial: trialOn }, vh)
           } catch (e) { push(`${tag} ❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)}`); return false }
         }
         posted = await doPost()
@@ -2146,15 +2151,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (kind === 'warmup') goTab('warmup'); else { setStorySub(kind === 'story'); goTab('posting') }
     toast(`${accs.length} compte(s) coché(s) : vérifie les réglages puis lance`, 'ok')
   }
-  // Reel gagnant → Reels d'essai : copies prêtes dans leur dossier → Posting Reels ouvert sur ce dossier, Trial coché,
-  // comptes cochés. Rien n'est lancé ici.
-  const trialReady = (folder: string, accs: { device: string; name: string }[], per: number) => {
-    setPostTypeS('reel'); try { localStorage.setItem('sf-irt-post-type', 'reel') } catch { /* noop */ }
-    setSrc('reel', { mode: 'folder', folder })
-    setReelTrial(true); try { localStorage.setItem('sf-irt-reel-trial', '1') } catch { /* noop */ }
-    setSessMax(per); try { localStorage.setItem('sf-irt-sess-max', String(per)) } catch { /* noop */ }
+  // « Reposter en Trial » (bouton d'un Reel, vue Reels) : les copies sont prêtes dans leur dossier → le posting part TOUT
+  // DE SUITE sur les comptes choisis (le compte du Reel par défaut), option Trial imposée pour ce lancement seulement ;
+  // les réglages du Posting (description, pause entre deux posts, options) servent tels quels, sans être modifiés.
+  const trialReady = (folder: string, accs: { device: string; name: string }[], per: number, where: 'pc' | 'server') => {
+    const by: Record<string, Set<string>> = {}, only: Record<string, string[]> = {}
+    for (const a of accs) { (by[a.device] ??= new Set()).add(a.name); (only[a.device] ??= []).push(a.name) }
     setTrialReel(null)
-    launchOn('reel', accs)
+    setSel(new Set(Object.keys(by))); setSelConts(by)
+    setPostTypeS('reel'); setStorySub(false); goTab('posting')   // le journal du lancement est sur l'écran Posting
+    void run('reel', only, { folder, trial: true, perAcct: per, where })
   }
   const LogPanel = () => {
     if (!logs.length && !running) return runHistory.length ? (
@@ -2437,7 +2443,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={followedAccounts()} entries90={resEntries} byName={myName} onLaunch={launchOn} onLink={setLink} onStatus={irt.key ? readStatusNow : undefined} statusRun={statusRun}
         onRefreshStats={() => refreshIgStats(true)} onTrial={running ? undefined : setTrialReel} />}
-      {trialReel && <IrtTrialRelaunch scope={bankScope} reel={trialReel} accounts={followedAccounts()} onClose={() => setTrialReel(null)} onReady={trialReady} />}
+      {trialReel && <IrtTrialRelaunch scope={bankScope} reel={trialReel} accounts={followedAccounts()} onClose={() => setTrialReel(null)} onReady={trialReady}
+        canServer={SERVER_MODE_VISIBLE} defaultWhere={serverMode ? 'server' : 'pc'}
+        captionHint={capMode === 'ai' ? pick({ fr: `automatique, marché ${MARKETS.find(x => x.k === capMarket)?.label ?? capMarket}`, en: `automatic, ${MARKETS.find(x => x.k === capMarket)?.label ?? capMarket} market` }) : captions.length ? pick({ fr: `${captions.length} légende(s) de ta liste`, en: `${captions.length} caption(s) from your list` }) : pick({ fr: 'aucune', en: 'none' })} />}
       {curTab === 'igaccounts' && irt.key && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px', padding: '10px 12px', borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
           <Toggle on={autoStatus} onClick={() => { const v = !autoStatus; setAutoStatus(v); try { localStorage.setItem('sf-irt-autoscan', v ? '1' : '0') } catch { /* noop */ } }}
