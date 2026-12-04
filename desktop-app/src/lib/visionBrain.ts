@@ -39,7 +39,10 @@ export function buttonsFrom(words: { text: string; cx: number; cy: number }[], H
 }
 
 /** Réponse du modèle → action sûre (pure, testée). null = réponse illisible ou bouton interdit. */
-export function parseBrain(text: string | null, btns: Btn[], W: number, H: number, o: { allowPhotos?: boolean } = {}): BrainAction | null {
+/** Options d'une demande : `allowPhotos` = rendre l'accès aux photos ; `allowSettings` = la consigne demande de changer UN
+ *  réglage précis (ex. type de compte) ; `forbid` = libellés (normalisés) refusés en plus pour cette consigne. */
+export type BrainOpts = { allowPhotos?: boolean; allowSettings?: boolean; forbid?: RegExp }
+export function parseBrain(text: string | null, btns: Btn[], W: number, H: number, o: BrainOpts = {}): BrainAction | null {
   if (!text) return null
   const m = text.match(/\{[\s\S]*\}/)
   if (!m) return null
@@ -56,6 +59,7 @@ export function parseBrain(text: string | null, btns: Btn[], W: number, H: numbe
   if (!b) return null
   const n = norm(b.text)
   const texts = btns.map(x => norm(x.text))
+  if (o.forbid?.test(n)) return null   // interdit propre à la consigne en cours (ex. « personal », « business »)
   // Demande d'accès aux PHOTOS, à la caméra ou au micro à l'écran : l'IA ne la refuse JAMAIS (« Don't Allow », « Limit
   // Access… », « Select Photos… », « None ») — vu le 30/11/2026 : un refus vidait la galerie d'Instagram et tous les
   // posts suivants de l'iPhone rataient. Ces alertes sont réglées par les règles du moteur.
@@ -75,13 +79,13 @@ export function parseBrain(text: string | null, btns: Btn[], W: number, H: numbe
 const MODELS = ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct']
 
 /** Demande au cerveau la prochaine action pour atteindre `goal`. null = pas de cerveau / pas de décision sûre. */
-export async function askBrain(shot: string, words: { text: string; cx: number; cy: number }[], W: number, H: number, goal: string, history: string[] = [], o: { allowPhotos?: boolean } = {}): Promise<BrainAction | null> {
+export async function askBrain(shot: string, words: { text: string; cx: number; cy: number }[], W: number, H: number, goal: string, history: string[] = [], o: BrainOpts = {}): Promise<BrainAction | null> {
   if (!KEY && !CLAUDE) return null
   const btns = buttonsFrom(words, H)
   const system = [
     'You drive an iPhone running Instagram, one tap at a time. Look at the screenshot and the numbered list of texts read on screen (with their x,y position in pixels).',
     `GOAL: ${goal}`,
-    'RULES (never break them): skip every optional step (Skip, Not now, Cancel, Later, No thanks, Next when it only advances). NEVER allow contacts, notifications, location or tracking (choose "Don\'t Allow" / "Not now"). NEVER follow accounts, never delete, never log out, never pay or subscribe, never change settings, never post anything unless the goal says so.',
+    'RULES (never break them): skip every optional step (Skip, Not now, Cancel, Later, No thanks, Next when it only advances). NEVER allow contacts, notifications, location or tracking (choose "Don\'t Allow" / "Not now"). NEVER follow accounts, never delete, never log out, never pay or subscribe, ' + (o.allowSettings ? 'change ONLY the one setting the goal names and no other' : 'never change settings') + ', never post anything unless the goal says so.',
     'A permission alert about the Photo Library, the Camera or the Microphone is NOT yours to refuse: never tap "Don\'t Allow", "Limit Access" or "Select Photos" on it (answer wait, the app answers it itself).',
     'If you see a human verification / captcha / "confirm you\'re human", an account ban/suspension or an error you cannot fix: answer stop.',
     'Reply with ONE JSON object only: {"action":"tap","id":<number from the list>,"reason":"..."} or {"action":"back","reason":"..."} (top-left back arrow / close X) or {"action":"wait","reason":"..."} (loading) or {"action":"done","reason":"..."} (goal reached) or {"action":"stop","reason":"..."}.',

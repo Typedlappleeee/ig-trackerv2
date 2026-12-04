@@ -12,7 +12,7 @@ import { ago } from '@/lib/irtAccounts'
 import { HEALTH_LABEL, type IgStat } from '@/lib/irtStats'
 import { tierOf, reelUrl } from '@/lib/irtReels'
 import { CRM_TAGS, cachedNotes, pullNotes, saveNote, type CrmNotes, type CrmTag } from '@/lib/irtCrmNotes'
-import { buildRows, SEGMENTS, inSegment, segmentCounts, sortRows, groupRows, toCsv, HEALTH_SHORT, CTA_SHORT, type CrmAccount, type CrmRow, type SegKey, type SortKey, type CrmGroup } from '@/lib/irtCrm'
+import { buildRows, proState, SEGMENTS, inSegment, segmentCounts, sortRows, groupRows, toCsv, HEALTH_SHORT, CTA_SHORT, type CrmAccount, type CrmRow, type SegKey, type SortKey, type CrmGroup } from '@/lib/irtCrm'
 import { toast, useNarrow } from '@/lib/ui'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
@@ -403,8 +403,8 @@ export default function IrtCrm(p: CrmProps) {
  *  un « OK » vert à côté de « Non recommandé par Instagram » se contredirait. null = rien à montrer. */
 /** Compte professionnel ou non, d'après le statut Instagram lu par le scan quotidien ; rien tant qu'il n'a pas été lu. */
 function proBadge(r: CrmRow): React.ReactNode {
-  if (r.ig?.pro == null) return null
-  const pro = r.ig.pro
+  const pro = proState(r)
+  if (pro == null) return null
   return <span title={pro ? 'Compte professionnel (lu dans le statut Instagram) : peut publier des Reels d’essai (Trial)' : 'Compte non professionnel (lu dans le statut Instagram) : le Reel d’essai (Trial) demande un compte professionnel'}
     style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, color: pro ? '#93C5FD' : '#8B8B94', boxShadow: `inset 0 0 0 1px ${pro ? 'rgba(96,165,250,0.55)' : 'rgba(139,139,148,0.45)'}` }}>{pro ? 'PRO' : 'PAS PRO'}</span>
 }
@@ -489,10 +489,10 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
         {run?.s === 'err' && run.url && <div style={{ margin: '-2px 0 8px', fontSize: 12, color: MUTED, lineHeight: 1.5 }}>
           Ajoute ce compte sur la page de l’iPhone dans iRemoTech (même nom que sur Instagram), puis relance la lecture. <a href={run.url} target="_blank" rel="noreferrer" style={{ color: GOLD, fontWeight: 600 }}>Ouvrir l’iPhone sur iRemoTech ↗</a>
         </div>}
-        {!r.ig ? <div style={{ fontSize: 12.5, color: DIM }}>Pas encore lu : le scan quotidien du serveur le lit pour chaque compte.</div> : <>
+        {!r.ig ? <div style={{ fontSize: 12.5, color: DIM }}>Pas encore lu : le scan quotidien du serveur le lit pour chaque compte.{proState(r) === true && <span style={{ display: 'block', marginTop: 6 }}><Pill color={MUTED}>Compte professionnel</Pill></span>}</div> : <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <Pill color={r.ig.level === 'warn' ? BAD : r.ig.level === 'ok' ? OK : MUTED}>{r.ig.level === 'warn' ? '⚠ Non recommandé par Instagram' : r.ig.level === 'ok' ? '✓ Sain' : 'Rien de lisible'}</Pill>
-            {r.ig.pro != null && <Pill color={MUTED} title={r.ig.pro ? undefined : 'Le Reel d’essai (Trial) demande un compte professionnel'}>{r.ig.pro ? 'Compte professionnel' : 'Compte non professionnel'}</Pill>}
+            {proState(r) != null && <Pill color={MUTED} title={proState(r) ? undefined : 'Le Reel d’essai (Trial) demande un compte professionnel'}>{proState(r) ? 'Compte professionnel' : 'Compte non professionnel'}</Pill>}
             <span style={{ fontSize: 12, color: DIM }}>{`lu ${ago(new Date(r.ig.at).toISOString())}`}</span>
           </div>
           {r.ig.level === 'warn' && <div style={{ marginTop: 6, fontSize: 12.5, color: '#FCA5A5', lineHeight: 1.5 }}>{r.ig.issues.join(' · ')}</div>}

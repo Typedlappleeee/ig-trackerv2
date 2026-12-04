@@ -6,7 +6,8 @@ import { snapshot, sendAction, deviceIp, deviceStopped, lastSnapError, type IrtA
 import { ocrWords, findBlueButton, findBlueDots, findWhiteDisks, meanLuma, pixelRgb, findAssistiveTouch, type OcrWord } from './ocr'
 import { isInstagramText, withJoined } from './ocrMatch'
 import { parseProfileCounts, saveScreenStats, parseCount } from './irtAccounts'
-import { askBrain, hasVisionBrain, visionBrainName } from './visionBrain'
+import { askBrain, hasVisionBrain, visionBrainName, type BrainOpts } from './visionBrain'
+import { proStage, PRO_GOAL, PRO_FORBID } from './irtPro'
 import { findGalleryThumb, findMatchingCell } from './screenMatch'
 
 // Barre d'onglets d'Instagram : l'ancienne barre pleine largeur (Accueil 0,1 · Reels 0,3 · … · Profil 0,9 W, à 0,962 H)
@@ -4573,7 +4574,7 @@ async function rescue(key: string, deviceId: string, goal: string, check: () => 
   return ok
 }
 
-export async function brainNavigate(key: string, deviceId: string, goal: string, hooks?: VisionHooks, maxSteps = 4, o: { allowPhotos?: boolean } = {}): Promise<'done' | 'stop' | 'none'> {
+export async function brainNavigate(key: string, deviceId: string, goal: string, hooks?: VisionHooks, maxSteps = 4, o: BrainOpts = {}): Promise<'done' | 'stop' | 'none'> {
   if (!hasVisionBrain()) return 'none'
   const history: string[] = []
   for (let k = 0; k < maxSteps; k++) {
@@ -5023,6 +5024,83 @@ export async function logoutToSignupByVision(key: string, deviceId: string, hook
   }
   hooks?.log?.('❌ déconnexion non aboutie')
   return false
+}
+
+// ── Passage en compte PROFESSIONNEL (créateur) — règles pures : irtPro.ts ───────────────────────────────────────────
+/** Passe le compte OUVERT dans Instagram en compte professionnel de type Creator. 'already' = il l'était déjà (rien n'est
+ *  touché), 'done' = bascule faite et vue à l'écran (page « Set up your professional account » ou « Professional
+ *  dashboard »), 'fail' = pas abouti. Chaque écran est lu avant chaque tap (`proStage`) ; un écran inconnu est confié à
+ *  l'IA, qui ne tape jamais « Switch to personal account », « Business », ni rien de payant. BÊTA : le parcours entre
+ *  « Account type and tools » et la page finale n'a pas encore été rejoué sur un vrai iPhone. */
+export async function switchToProByVision(key: string, deviceId: string, hooks?: VisionHooks): Promise<'done' | 'already' | 'fail'> {
+  const s0 = await readScreenWords(key, deviceId)
+  if (!s0) { hooks?.log?.('❌ écran illisible'); return 'fail' }
+  const { W, H } = s0
+  const tap = (x: number, y: number) => sendAction(key, deviceId, { type: 'tap', x: Math.round(x), y: Math.round(y) })
+  hooks?.log?.('💼 Passage en compte professionnel…')
+  await dismissPopups(key, deviceId, hooks)
+  let out: 'done' | 'already' | 'fail' = 'fail'
+  let committed = false, catPicked = false, typePicked = false, scrolls = 0, menus = 0, brains = 0, unknown = 0, last = '', repeats = 0, inFlow = false
+  for (let step = 0; step < 40; step++) {
+    if (hooks?.shouldStop?.()) break
+    const scr = await readScreenWords(key, deviceId)
+    if (!scr) { await sleep(900); continue }
+    const st = proStage(scr.words, scr.W, scr.H, { catPicked, typePicked })
+    // même étape encore et encore (tap sans effet) : on n'insiste pas à l'aveugle
+    const sig = st ? `${st.kind}:${st.kind === 'tap' ? st.id : ''}` : 'unknown'
+    repeats = sig === last && st?.kind !== 'scroll' ? repeats + 1 : 0; last = sig
+    if (repeats >= 7) { hooks?.log?.(`❌ écran qui ne change plus (${sig}) → arrêt`); break }   // 7 : l'introduction a plusieurs « Continue » de suite
+    if (st) inFlow = true
+    if (st?.kind === 'already') {
+      // après le tap qui change le compte, « déjà professionnel » = la bascule a pris
+      out = committed ? 'done' : 'already'
+      hooks?.log?.(committed ? '   ✓ compte professionnel confirmé à l’écran' : `   ✓ compte déjà professionnel (${st.why}) → rien à changer`)
+      break
+    }
+    if (st?.kind === 'setup_page') {
+      out = committed ? 'done' : 'already'
+      hooks?.log?.(committed ? '   ✓ page « Set up your professional account » : le compte est professionnel' : '   ✓ compte déjà professionnel (page « Set up your professional account ») → rien à changer')
+      await tap(st.tap.x, st.tap.y); await sleep(1800)
+      break
+    }
+    if (st?.kind === 'profile') {
+      if (menus++ >= 3) { hooks?.log?.('❌ menu des réglages (☰) impossible à ouvrir'); break }
+      // revenu au profil après le parcours sans rien lire de « professionnel » : on le vérifie dans les réglages
+      if (committed) hooks?.log?.('   retour au profil → vérification dans les réglages')
+      await tap(0.917 * W, 0.069 * H); await sleep(3000); continue
+    }
+    if (st?.kind === 'scroll') {
+      if (scrolls++ >= 14) { hooks?.log?.('❌ ligne « Account type and tools » introuvable dans les réglages'); break }
+      // défilement COURT et lent : la ligne est au milieu des réglages, un grand coup la ferait passer sans être lue
+      await sendAction(key, deviceId, { type: 'swipe', x1: Math.round(W / 2), y1: Math.round(0.74 * H), x2: Math.round(W / 2), y2: Math.round(0.36 * H), duration_ms: 600 })
+      await sleep(1300); continue
+    }
+    if (st?.kind === 'tap') {
+      // « Switch to professional account » encore proposé APRÈS le parcours : le compte est resté personnel
+      if (committed && st.id === 'switch') { hooks?.log?.('❌ le compte est toujours personnel après le parcours'); break }
+      hooks?.log?.(`   ${st.what} → tap`)
+      await tap(st.tap.x, st.tap.y)
+      if (st.id === 'category') catPicked = true
+      if (st.id === 'type') typePicked = true
+      if (st.commit) { committed = true; await sleep(3500) }
+      await sleep(2200); continue
+    }
+    // écran inconnu AVANT d'avoir vu le moindre écran du parcours (fil, Reels…) : onglet Profil ; ensuite seulement l'IA
+    // (jamais un tap « à la place de l'onglet » sur une page du parcours : il tomberait sur un bouton du bas)
+    if (!inFlow && unknown++ < PROFILE_XS.length) { await tap(PROFILE_XS[(unknown - 1) % PROFILE_XS.length] * W, TAB.y * H); await sleep(2500); continue }
+    if (brains++ >= 4 || !hasVisionBrain()) { hooks?.log?.('❌ écran non reconnu pendant le passage en compte professionnel'); break }
+    hooks?.log?.(`🧠 ${visionBrainName()} prend le relais sur un écran non reconnu`)
+    const r = await brainNavigate(key, deviceId, PRO_GOAL, hooks, 3, { allowSettings: true, forbid: PRO_FORBID })
+    if (r === 'stop' || r === 'none') { hooks?.log?.('   🧠 l’IA préfère s’arrêter'); break }
+  }
+  // retour à l'onglet Profil : flèche ‹ tant qu'on est dans les réglages ou une page du parcours (4 fois au plus)
+  for (let k = 0; k < 4; k++) {
+    const scr = await readScreenWords(key, deviceId)
+    if (!scr || isProfileScreen(scr.words, scr.H)) break
+    await tap(0.07 * W, 0.065 * H); await sleep(1500)
+  }
+  hooks?.log?.(out === 'done' ? '✅ compte passé en professionnel (Creator)' : out === 'already' ? '✅ compte déjà professionnel' : '⚠ passage en compte professionnel non abouti')
+  return out
 }
 
 /** Ouvre une cible de posting : « @username » (compte d'un iPhone non jailbreaké) ou nom de container Crane. */

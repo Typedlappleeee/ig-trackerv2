@@ -16,7 +16,7 @@ import type { OrgState } from '@/lib/data'
 import { useIremotech, listDevices, fetchUsage, uploadMedia, lastUploadError, isDeviceOn, deviceLabel, type IrtDevice, type IrtUsage } from '@/lib/iremotech'
 import { POLISH_CSS } from '@/lib/polish'
 import { PHONE_DOWN } from '@/lib/irtServerSession'
-import { phoneState, onAccountsSeen, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG } from '@/lib/iremotechVision'
+import { phoneState, onAccountsSeen, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, switchToProByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG } from '@/lib/iremotechVision'
 import { addCreatedAccount, loadCreatedAccounts, removeCreatedAccount, clearCreatedAccounts, type CreatedAccount } from '@/lib/irtCreatedAccounts'
 import { addWarmupSession } from '@/lib/irtWarmupHistory'
 import { loadContStates, setContState, containersToFill, type ContStateMap } from '@/lib/irtContState'
@@ -32,6 +32,8 @@ import { enqueueServerRun, serversOnline, saveRoutine } from '@/lib/irtServer'
 import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fmtZoned, sameClockAsParis, browserTz } from '@/lib/irtRoutine'
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { noteSeenRead } from '@/lib/irtSeenStore'
+import { proOf, type ProMarks } from '@/lib/irtPro'
+import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
 import { autoLink, domainFor, hasDomain, type CtaDomain } from '@/lib/irtLinks'
@@ -237,6 +239,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Setup compte : photo de profil générée + bio selon le marché du compte
   const [setupPfp, setSetupPfp] = useState(true)
   const [setupBio, setSetupBio] = useState(true)
+  const [setupPro, setSetupPro] = useState(false)   // setup : passer le compte en compte professionnel (Creator)
   const [capLocation, setCapLocation] = useState(() => { try { return localStorage.getItem('sf-irt-cap-location') !== '0' } catch { return true } })
   // marché de chaque compte (`${dev}::${cible}`) ; absent = marché par défaut (capMarket)
   // Réglages PARTAGÉS dans l'espace (groupes, marché par iPhone / compte, liens CTA, pool de textes CTA) : lib/irtTeam
@@ -311,6 +314,14 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // le LIRE — cache du navigateur tout de suite, puis la ligne partagée ; fusion « la lecture la plus récente gagne »
   const [igStatusShared, setIgStatusShared] = useState<Record<string, IgStatusRaw>>(() => cachedIgStatus(teamScope))
   const [statusReady, setStatusReady] = useState(false)
+  // comptes passés en professionnel par ScaleFlow (Setup) : affichés « PRO » sans attendre le prochain statut Instagram
+  const [proMarks, setProMarks] = useState<ProMarks>(() => cachedProMarks(teamScope))
+  useEffect(() => {
+    let alive = true
+    const pull = () => void pullProMarks(teamScope).then(m => { if (alive && m) setProMarks(m) }, () => undefined)
+    pull(); const t = setInterval(pull, 5 * 60_000)
+    return () => { alive = false; clearInterval(t) }
+  }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let alive = true
     const pull = () => void pullIgStatus(teamScope).then(st => { if (!alive) return; setStatusReady(true); if (st) setIgStatusShared(cur => mergeStatus(cur, st)) }, () => { if (alive) setStatusReady(true) })
@@ -1388,7 +1399,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const { sel, selConts } = targetsOf(only)
     const failed: Record<string, Set<string>> = {}
     const fail = (dev: string, c: string) => { (failed[dev] ??= new Set()).add(c) }
-    if (!setupPfp && !setupBio) { setLogs(['⚠ Coche au moins « Photo de profil » ou « Bio ».']); return }
+    if (!setupPfp && !setupBio && !setupPro) { setLogs(['⚠ Coche au moins « Photo de profil », « Bio » ou « Compte professionnel ».']); return }
     const byPhone = [...sel].map(dev => ({ dev, name: (() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })(), targets: [...(selConts[dev] ?? [])] })).filter(p => p.targets.length)
     const total = byPhone.reduce((n, p) => n + p.targets.length, 0)
     if (!total) { setLogs(['⚠ Choisis au moins un compte (étape 1).']); return }
@@ -1408,7 +1419,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     // ☁ Sur le serveur : bios déjà générées, la photo de profil est dessinée par le serveur
     if (serverMode) {
       const plan: ServerPlan = {
-        kind: 'setup', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel, setupPfp },
+        kind: 'setup', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel, setupPfp, setupPro },
         phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map(c => ({ container: c, vids: [], caption: '', bio: setupBio ? (bios[marketOf(p.dev, c)].shift() ?? null) : null })) })),
       }
       await sendToServer(plan, push)
@@ -1446,14 +1457,21 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             if (r.bio === false && r2.bio) r.bio = true
           }
         }
-        const good = (r.pfp ?? true) && (r.bio ?? true)
+        // compte professionnel (Creator) : après la photo et la bio (même enchaînement que sur le serveur)
+        let pro: boolean | null = null
+        if (setupPro && !R.isCancelled()) {
+          const sp = await switchToProByVision(key, p.dev, hooks)
+          pro = sp !== 'fail'
+          if (pro && c.startsWith('@')) void saveProMark(teamScope, c).then(setProMarks)
+        }
+        const good = (r.pfp ?? true) && (r.bio ?? true) && (pro ?? true)
         if (good) ok++
-        push(`${tag} ${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}`)
+        push(`${tag} ${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}${setupPro ? ` · pro ${pro == null ? '—' : pro ? '✓' : '✗'}` : ''}`)
         if (!good) fail(p.dev, c)
         // setup raté : Instagram fermé → le compte suivant repart d'un écran propre (comme le posting)
         if (!good && !R.isCancelled()) { push(`${tag} 🧹 setup raté → Instagram fermé (reprise propre)`); await forceCloseForegroundApp(key, p.dev, hooks) }
         R.tick(good)
-        L.rec(p.dev, p.name, c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}`)
+        L.rec(p.dev, p.name, c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${setupPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`)
       }
     }
     // Annuler = arrêt IMMÉDIAT : plus aucune action envoyée aux iPhones de ce lancement (sinon chaque iPhone finissait son
@@ -1805,7 +1823,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         // « Cocher d'un clic » : les comptes d'un segment du suivi (sans Reel aujourd'hui, sans Story CTA, inactifs, winners),
         // parmi les iPhones affichés — même calcul que Résultats › Comptes (lib/irtCrm.ts)
         const quickRows = opts?.manage ? [] : buildRows(
-          filled.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), isNew: t === '1d' || t === '3d', fresh: t === '1d', ig: statusView(igStatus[c.slice(1).toLowerCase()]) } })),
+          filled.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), isNew: t === '1d' || t === '3d', fresh: t === '1d', ...(() => { const u = c.slice(1).toLowerCase(), ig = statusView(igStatus[u]); return { ig, pro: proOf(ig, proMarks[u]) } })() } })),
           { stats: igstats, sfReels: new Map([...res24].map(([k, a]) => [k, a.by.reel.ok + a.by.carousel.ok] as [string, number])),
             ctaDone: new Set([...[...res24].filter(([, a]) => a.by.story.ok > 0).map(([k]) => k), ...Object.entries(team.lastStory).filter(([, at]) => at >= startOfToday()).map(([k]) => { const i = k.indexOf('::'); return i < 0 ? k : `${k.slice(0, i)}::${k.slice(i + 2).toLowerCase()}` })]),
             sfLast: new Map([...res90].map(([k, a]) => [k, Math.max(a.by.reel.lastOk ?? 0, a.by.carousel.lastOk ?? 0)] as [string, number]).filter(e => e[1] > 0)) })
@@ -2035,7 +2053,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Comptes suivis par les managers (iPhones normaux seulement) : la même liste pour Résultats et pour l'accueil
   const followedAccounts = () => devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => {
     const cf = connOf(d.public_id, c), t = ageOf(d.public_id, c)
-    return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c), ig: statusView(igStatus[c.slice(1).toLowerCase()]) }
+    return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c), ...(() => { const u = c.slice(1).toLowerCase(), ig = statusView(igStatus[u]); return { ig, pro: proOf(ig, proMarks[u]) } })() }
   }))
   // « Avant de lancer » : ce qui ferait rater ou gêner le lancement, vu AVANT de cliquer (comptes tout neufs, déjà
   // publiés aujourd'hui, sans lien CTA, iPhone hors ligne, pas assez de médias). `bad` = le lancement en sera amputé.
@@ -2334,6 +2352,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: INK, cursor: 'pointer' }}><input type="checkbox" checked={setupPfp} disabled={running} onChange={e => setSetupPfp(e.target.checked)} />🎨 Photo de profil unique</label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: INK, cursor: 'pointer' }}><input type="checkbox" checked={setupBio} disabled={running} onChange={e => setSetupBio(e.target.checked)} />✏️ Bio selon le marché</label>
+            <label title="Passe chaque compte coché en compte professionnel (type Creator, catégorie « Digital creator ») : nécessaire pour le Reel d’essai (Trial). Un compte déjà professionnel n’est pas touché. Bêta : commence par un ou deux comptes." style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: INK, cursor: 'pointer' }}><input type="checkbox" checked={setupPro} disabled={running} onChange={e => setSetupPro(e.target.checked)} />💼 Compte professionnel <span style={{ fontSize: 10.5, fontWeight: 700, color: GOLD, padding: '1px 6px', borderRadius: 99, border: '1px solid rgba(233,196,106,0.4)' }}>bêta</span></label>
           </div>
           {setupBio && (<>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
@@ -2373,7 +2392,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             {aiBadge} {setupBio && !aiOn ? 'Il faut une clé Groq (Réglages › Intégrations) pour générer les bios.' : 'Chaque compte reçoit une bio dans la langue de son marché. Ces marchés servent aussi aux descriptions du Posting.'}
           </div>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à mettre en place` : 'Choisis des comptes à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={onServer ? `Envoyer ${totalJobs} compte(s) au serveur` : `Mettre en place ${totalJobs} compte(s)`} disabled={!totalJobs || running || (!setupPfp && !setupBio)} running={running} onClick={() => void runSetup()} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à mettre en place` : 'Choisis des comptes à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={onServer ? `Envoyer ${totalJobs} compte(s) au serveur` : `Mettre en place ${totalJobs} compte(s)`} disabled={!totalJobs || running || (!setupPfp && !setupBio && !setupPro)} running={running} onClick={() => void runSetup()} />
         {serverRuns}
         {LogPanel()}
       </>)}

@@ -9,7 +9,7 @@ import { tierOf, type Tier } from './irtReels'
 import { hasNote, type CrmNote, type CrmNotes } from './irtCrmNotes'
 import type { IgStatus } from './irtIgStatus'
 
-export interface CrmAccount { name: string; device: string; phone: string; market?: Market | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; ctaLink?: string | null; ctaManual?: string | null; ig?: IgStatus | null }   // ctaLink = lien CTA du compte (sans https://)
+export interface CrmAccount { name: string; device: string; phone: string; market?: Market | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; ctaLink?: string | null; ctaManual?: string | null; ig?: IgStatus | null; /** professionnel ou non, toutes sources (statut Instagram, ou bascule faite par ScaleFlow depuis) ; absent = d'après `ig` */ pro?: boolean | null }   // ctaLink = lien CTA du compte (sans https://)
 export interface CrmInputs {
   stats: Record<string, IgStat>
   sfReels?: Map<string, number>      // Reels / carrousels publiés par ScaleFlow aujourd'hui (clé « iPhone::@compte » en minuscules)
@@ -95,6 +95,8 @@ export function buildRows(accounts: CrmAccount[], inp: CrmInputs): CrmRow[] {
 }
 
 // ── Segments : un clic = un filtre, avec son compteur ───────────────────────────────────────────────────────────────
+/** Compte professionnel ou non ; null = on ne sait pas (statut jamais lu). Pure. */
+export const proState = (r: { pro?: boolean | null; ig?: IgStatus | null }): boolean | null => r.pro !== undefined ? r.pro : r.ig?.pro ?? null
 export type SegKey = 'all' | 'problem' | 'watch' | 'idle' | 'noreel' | 'nocta' | 'winner' | 'new' | 'pro' | 'notpro' | 'noted'
 /** `menu` = filtre proposé dans un menu déroulant (type de compte), pas dans la rangée des cases « à traiter ». */
 export const SEGMENTS: { k: SegKey; icon: string; label: string; hint: string; color: string; menu?: boolean }[] = [
@@ -123,8 +125,8 @@ export function inSegment(r: CrmRow, k: SegKey): boolean {
     case 'nocta': return has(r, 'nocta')
     case 'winner': return !!r.tier || r.note?.tag === 'winner'
     case 'new': return !!r.isNew
-    case 'pro': return r.ig?.pro === true
-    case 'notpro': return r.ig?.pro === false
+    case 'pro': return proState(r) === true
+    case 'notpro': return proState(r) === false
     case 'noted': return !!r.note
   }
 }
@@ -179,7 +181,7 @@ export function toCsv(rows: CrmRow[], marketLabel: (m: Market | null) => string 
   const head = ['Compte', 'iPhone', 'Marché', 'État', 'Abonnés', 'Reels du jour', 'Vues 24 h', 'Meilleur Reel 72 h', 'Story CTA', 'Dernier post', 'Étiquette', 'Note', 'À faire', 'Statut Instagram', 'Professionnel']
   const lines = rows.map(r => [
     r.name, r.phone, marketLabel(r.market ?? null), HEALTH_SHORT[r.health], r.followers, r.reels, r.views24, r.best?.views ?? '',
-    CTA_SHORT[r.cta], r.last ? new Date(r.last).toISOString().slice(0, 16).replace('T', ' ') : '', r.note?.tag ?? '', r.note?.note ?? '', r.todo.map(t => t.label).join(', '), igStatusText(r.ig), r.ig?.pro === true ? 'oui' : r.ig?.pro === false ? 'non' : '',
+    CTA_SHORT[r.cta], r.last ? new Date(r.last).toISOString().slice(0, 16).replace('T', ' ') : '', r.note?.tag ?? '', r.note?.note ?? '', r.todo.map(t => t.label).join(', '), igStatusText(r.ig), proState(r) === true ? 'oui' : proState(r) === false ? 'non' : '',
   ].map(cell).join(';'))
   return [head.join(';'), ...lines].join('\n')
 }

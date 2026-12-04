@@ -15,7 +15,7 @@ import { phoneFileNames, withExt } from './irtFileNames'
 import { isSpoofCopy } from './bankSpaces'
 import {
   recalibrateTouch, disableAutoCorrect, forceCloseForegroundApp, airplaneReset, warmupEditsByVision, openTargetByVision,
-  warmupByVision, postReelByVision, postStoryByVision, postCarouselByVision, setupProfileByVision, touchBroken, phoneState,
+  warmupByVision, postReelByVision, postStoryByVision, postCarouselByVision, setupProfileByVision, switchToProByVision, touchBroken, phoneState,
   claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG, type LocTarget,
 } from './iremotechVision'
 import { generatePfp } from './pfpGenerator'
@@ -47,6 +47,7 @@ export interface ServerOpts {
   statusStop?: string         // scan quotidien : plus aucun statut lancé à partir de cette heure (« 07:00 », heure de Paris ; « » = pas d'arrêt)
   trial?: boolean             // Reel : Reel d'essai (« Trial ») — interrupteur vérifié, sinon rien n'est publié
   setupPfp?: boolean          // setup : photo de profil générée
+  setupPro?: boolean          // setup : passer le compte en compte professionnel (Creator)
   warmup?: ServerWarmup       // warm-up : durée et rythme
 }
 /** Raison affichée dans Résultats quand un iPhone est sauté. */
@@ -73,6 +74,8 @@ export interface ServerHooks {
   substitute?: (v: ServerVid, kind: ServerKind, avoid: string[]) => Promise<ServerVid | null>
   /** scan quotidien : nouvelle liste des comptes de l'iPhone, et stats Instagram lues (enregistrées par le serveur) */
   accounts?: (dev: string, list: string[]) => void
+  /** setup : compte passé en professionnel (ou déjà professionnel) → marqué « PRO » pour l'équipe */
+  pro?: (container: string) => void
   /** scan quotidien : comptes relus par iRemoTech (lecture fiable) → notés « vus » pour la règle des 48 h (irtSeen.ts) */
   seen?: (dev: string, list: string[], read: string[]) => void
   stats?: (batch: Record<string, IgStat>) => void
@@ -287,7 +290,7 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
 
 // ── Setup de profil : photo générée + bio (déjà écrite dans le plan) ─────────────────────────────────────────────
 async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, log: (m: string) => void, vh: Vh, rec: Rec): Promise<void> {
-  const pfp = !!opts.setupPfp
+  const pfp = !!opts.setupPfp, wantPro = !!opts.setupPro
   for (const [ji, job] of p.jobs.entries()) {
     if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
     const c = job.container
@@ -313,11 +316,18 @@ async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Serv
           if (r.bio === false && r2.bio) r.bio = true
         }
       }
-      const good = (r.pfp ?? true) && (r.bio ?? true)
-      log(`${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}`)
+      // compte professionnel (Creator) : après la photo et la bio, jamais retenté seul (écran laissé propre par le pilote)
+      let pro: boolean | null = null
+      if (wantPro && !h.shouldStop()) {
+        const sp = await switchToProByVision(key, p.dev, vh)
+        pro = sp !== 'fail'
+        if (pro && c.startsWith('@')) h.pro?.(c)
+      }
+      const good = (r.pfp ?? true) && (r.bio ?? true) && (pro ?? true)
+      log(`${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}${wantPro ? ` · pro ${pro == null ? '—' : pro ? '✓' : '✗'}` : ''}`)
       if (!good && !h.shouldStop()) { log('🧹 setup raté → Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh) }
       h.tick(good)
-      rec(c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}`, ji)
+      rec(c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${wantPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`, ji)
     } catch (e) {
       log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)} → compte suivant`)
       try { await forceCloseForegroundApp(key, p.dev, vh) } catch { /* noop */ }

@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04b',
+    date: '2026-12-04',
+    title: { fr: 'Passer un compte en professionnel', en: 'Switch an account to professional' },
+    items: {
+      fr: [
+        'Setup compte : nouvelle case « Compte professionnel » (bêta). ScaleFlow passe chaque compte coché en compte professionnel de type Creator, sur ce PC ou sur le serveur. Un compte déjà professionnel n’est pas touché.',
+        'Le compte est marqué « PRO » dans le Suivi des comptes dès que la bascule est faite, sans attendre la prochaine lecture du statut Instagram.',
+        'Bêta : le parcours n’a pas encore été rejoué sur un vrai iPhone. Commence par un ou deux comptes et regarde le journal.',
+      ],
+      en: [
+        'Account setup: new “Professional account” box (beta). ScaleFlow switches every ticked account to a professional Creator account, on this PC or on the server. An account that is already professional is left untouched.',
+        'The account is marked “PRO” in Account tracking as soon as the switch is done, without waiting for the next Instagram status read.',
+        'Beta: the flow has not been replayed on a real iPhone yet. Start with one or two accounts and watch the log.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04a',
     date: '2026-12-04',
     title: { fr: 'Story CTA, comptes disparus et comptes professionnels', en: 'Story CTAs, vanished accounts and professional accounts' },

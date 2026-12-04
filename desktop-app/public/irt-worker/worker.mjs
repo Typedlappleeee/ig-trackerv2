@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '13'
+const VERSION = '14'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -314,6 +314,19 @@ async function runSession(run) {
       return { seen: a.data?.accounts ?? null, list: Array.isArray(b.data?.containers) ? b.data.containers.filter(x => typeof x === 'string') : [] }
     })
     await page.exposeFunction('wseenPut', (_id, dev, entries) => { seenPatch(dev, entries) })
+    // setup : compte passé en professionnel par ScaleFlow → ligne __sf_pro__ ({ compte : heure }, la plus récente gagne)
+    await page.exposeFunction('wpro', (_id, username) => {
+      const u = String(username || '').replace(/^@/, '').toLowerCase()
+      if (!/^[a-z0-9._]{1,30}$/.test(u)) return
+      teamChain = teamChain.then(async () => {
+        const scope_id = run.org_id ?? run.user_id
+        const { data, error } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', scope_id).eq('device_id', '__sf_pro__').maybeSingle()
+        if (error) return
+        const cur = data?.accounts && typeof data.accounts === 'object' && !Array.isArray(data.accounts) ? data.accounts : {}
+        const next = Object.fromEntries(Object.entries({ ...cur, [u]: Date.now() }).filter(([, v]) => Number(v) > 0).sort((a, b) => Number(a[1]) - Number(b[1])).slice(-1500))
+        await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!run.org_id, device_id: '__sf_pro__', accounts: next, updated_at: now() }, { onConflict: 'scope_id,device_id' })
+      }).catch(() => undefined)
+    })
     await page.exposeFunction('wstats', (_id, batch) => { statsPatch(batch) })
     await page.exposeFunction('wstatus', (_id, batch) => { statusPatch(batch) })
     await page.goto(`${ORIGIN}/irt-worker.html?v=${Date.now()}`, { waitUntil: 'load' })

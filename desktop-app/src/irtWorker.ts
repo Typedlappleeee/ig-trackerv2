@@ -29,6 +29,8 @@ type Bridge = {
   /** comptes plus détectés depuis 48 h (programme serveur VERSION 13+) : état partagé + liste de l'iPhone, puis rangement */
   wseenGet?: (runId: string, dev: string) => Promise<{ seen: unknown; list: string[] } | null>
   wseenPut?: (runId: string, dev: string, entries: unknown) => Promise<void>
+  /** setup : compte passé en professionnel → ligne partagée __sf_pro__ (programme serveur VERSION 14+) */
+  wpro?: (runId: string, username: string) => Promise<void>
 }
 const w = window as unknown as Bridge & { irtRunPhone: unknown; irtReady: boolean; irtVersion: string; irtKinds: ServerKind[] }
 
@@ -86,6 +88,7 @@ w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: Ser
       teamPosted: (dev, c, bases) => { void w.wteam?.(runId, { posted: { key: `${dev}::${c}`, bases } }) },
       accounts: (dev, list) => { void w.waccounts?.(runId, dev, list) },
       seen: (dev, list, read) => noteSeen(dev, read, true, list),
+      pro: c => { void w.wpro?.(runId, c) },
       stats: batch => { void w.wstats?.(runId, batch as unknown as Record<string, unknown>) },
       status: batch => { void w.wstatus?.(runId, batch as unknown as Record<string, unknown>) },
       // photo générée / aux métadonnées uniques : envoyée en base64 au relais iRemoTech du programme serveur

@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const calls: string[] = []
-const state = { phone: 'ok' as 'ok' | 'offline' | 'locked', open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true as boolean | null, bio: true as boolean | null }, warm: true }
+const state = { phone: 'ok' as 'ok' | 'offline' | 'locked', open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true as boolean | null, bio: true as boolean | null }, warm: true, pro: 'done' as 'done' | 'already' | 'fail' }
 vi.stubGlobal('localStorage', { getItem: () => '1', setItem: () => undefined, removeItem: () => undefined })
 const scan = { status: 'completed', accounts: ['a', 'new1'] as string[], recent: false, statsFor: [] as string[],
   // statut Instagram : jobs déjà dans l'historique d'iRemoTech, et réponse de la lecture de chaque compte
@@ -30,6 +30,7 @@ vi.mock('./iremotechVision', () => ({
   postStoryByVision: async (_k: string, _d: string, o: { link?: string }) => { calls.push(`story ${o.link}`); return state.post },
   postCarouselByVision: async (_k: string, _d: string, o: { count: number; music?: boolean }) => { calls.push(`carousel ${o.count} ${o.music}`); return state.post },
   setupProfileByVision: async (_k: string, _d: string, o: { pfp?: boolean; bio?: string }) => { calls.push(`setup ${o.pfp} ${o.bio ?? ''}`); return { ...state.setup } },
+  switchToProByVision: async () => { calls.push('pro'); return state.pro },
   claudeCleanup: async () => false, resetPublishFlag: () => undefined, publishTapped: () => state.publishTapped, targetNotInList: () => state.notInList,
 }))
 const { runServerPhone, planTitle, statusGate } = await import('./irtServerSession')
@@ -47,7 +48,7 @@ function hooks() {
     uploadBytes: async () => { out.bytes++; return true },
   } }
 }
-beforeEach(() => { calls.length = 0; Object.assign(state, { phone: 'ok', open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true, bio: true }, warm: true }) })
+beforeEach(() => { calls.length = 0; Object.assign(state, { phone: 'ok', open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true, bio: true }, warm: true, pro: 'done' }) })
 vi.stubGlobal('fetch', vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(4) })))
 
 describe('sessions serveur', () => {
@@ -104,6 +105,31 @@ describe('sessions serveur', () => {
     expect(out.bytes).toBe(1)
     expect(calls).toContain('setup true ma bio')
     expect(out.ticks).toEqual([false]); expect(out.recs).toEqual(['@a:false'])
+  })
+  it('setup « compte professionnel » : compte passé (ou déjà pro) marqué pour l’équipe ; bascule ratée = setup raté, rien de marqué', async () => {
+    vi.useFakeTimers()
+    const marked: string[] = []
+    const go = async () => {
+      const { out, h } = hooks()
+      const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@a', vids: [], caption: '', bio: null }] }, { ...base, setupPfp: false, setupPro: true }, { ...h, pro: (c: string) => { marked.push(c) } }, 'setup')
+      await vi.runAllTimersAsync(); await p
+      return out
+    }
+    let out = await go()
+    expect(calls).toContain('pro'); expect(marked).toEqual(['@a']); expect(out.ticks).toEqual([true])
+    state.pro = 'already'; out = await go()
+    expect(marked).toEqual(['@a', '@a']); expect(out.ticks).toEqual([true])
+    state.pro = 'fail'; out = await go()
+    expect(marked.length).toBe(2); expect(out.ticks).toEqual([false]); expect(out.recs).toEqual(['@a:false'])
+    vi.useRealTimers()
+  })
+  it('setup sans la case « compte professionnel » : le type du compte n’est jamais touché', async () => {
+    vi.useFakeTimers()
+    const { h } = hooks()
+    const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@a', vids: [], caption: '', bio: 'ma bio' }] }, { ...base, setupPfp: true }, h, 'setup')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(calls).not.toContain('pro')
   })
   it('warm-up : un scroll par compte', async () => {
     vi.useFakeTimers()
