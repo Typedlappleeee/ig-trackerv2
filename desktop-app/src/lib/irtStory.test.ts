@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
 vi.mock('./iremotech', () => ({ snapshot: vi.fn(), sendAction: vi.fn(), deviceIp: vi.fn() }))
-import { storyGalleryPick, addLinkScreen, linkStickerPoint, okAboveSettingsLink, iosToggleOn, findStickerBox, stickerInCorner, stickerDrag, stickerDomain, bareLink, createSheetShown, trialRow, toggleLit, lockScreenShown } from './iremotechVision'
+import { storyGalleryPick, addLinkScreen, linkStickerPoint, okAboveSettingsLink, iosToggleOn, findStickerBox, stickerInCorner, stickerDrag, stickerDomain, bareLink, createSheetShown, trialRow, toggleLit, lockScreenShown, uploadFailedShown, STORY_HOLD_MS } from './iremotechVision'
 
 // Relevés réels (iPhone 406×720, 21/11/2026, TEST QUENTIN NOJB)
 const W = 406, H = 720
@@ -323,5 +323,23 @@ describe('journal du 30/11/2026 (Story CTA sur 10 iPhones)', () => {
     // accueil : l'icône Calendrier montre un jour et un chiffre, jamais le mois ; les noms d'apps ne comptent pas
     expect(lockScreenShown([t('MON', 80), t('30', 95), t('Calendar', 130), t('Instagram', 130), t('Maps', 240)], H)).toBe(false)
     expect(lockScreenShown([t('Mon', 400), t('Nov', 400)], H)).toBe(false)         // pas en haut de l'écran
+  })
+})
+
+describe('Story — envoi après le bouton Share (la dernière Story CTA de la liste restait en plan)', () => {
+  const l = (y: number, ...t: string[]) => t.map((text, i) => ({ text, cx: 40 + i * 60, cy: y }))
+  it('Instagram est gardé ouvert plus longtemps pour une vidéo que pour une photo', () => {
+    expect(STORY_HOLD_MS.photo).toBeGreaterThanOrEqual(12_000)
+    expect(STORY_HOLD_MS.video).toBeGreaterThan(STORY_HOLD_MS.photo)
+    expect(STORY_HOLD_MS.unknown).toBeGreaterThan(STORY_HOLD_MS.photo)
+  })
+  it('bandeau d’échec en haut du fil reconnu (mots lus séparément, sur la même ligne)', () => {
+    expect(uploadFailedShown([...l(96, 'Your', 'story'), ...l(150, 'Couldn’t', 'upload.', 'Try', 'again.')], H)).toBe(true)
+    expect(uploadFailedShown(l(150, 'Upload', 'failed'), H)).toBe(true)
+  })
+  it('fil ordinaire, bandeau « Posting… », mots sur deux lignes ou légende plus bas : pas un échec', () => {
+    expect(uploadFailedShown([...l(96, 'Your', 'story'), ...l(150, 'Posting…')], H)).toBe(false)
+    expect(uploadFailedShown([...l(120, 'Couldn’t'), ...l(200, 'upload')], H)).toBe(false)
+    expect(uploadFailedShown(l(560, 'I', 'couldn’t', 'post', 'yesterday'), H)).toBe(false)
   })
 })

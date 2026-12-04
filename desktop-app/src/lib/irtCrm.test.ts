@@ -62,7 +62,7 @@ describe('suivi des comptes : ce qu’il y a à faire', () => {
 
 describe('segments', () => {
   it('compteurs', () => {
-    expect(segmentCounts(rows)).toEqual({ all: 10, problem: 3, watch: 0, idle: 1, noreel: 1, nocta: 1, winner: 1, new: 1, noted: 1 })
+    expect(segmentCounts(rows)).toEqual({ all: 10, problem: 3, watch: 0, idle: 1, noreel: 1, nocta: 1, winner: 1, new: 1, pro: 0, notpro: 0, noted: 1 })
   })
   it('un winner marqué à la main par un manager entre dans « Winners »', () => {
     const r = buildRows([acc('@good')], { stats, now, notes: { good: { tag: 'winner', at: now } } })[0]
@@ -108,11 +108,17 @@ describe('statut Instagram (lu par le scan quotidien)', () => {
     expect(r('nocta').todo.some(t => t.k === 'flag')).toBe(false)
     expect(r('gone').todo.map(t => t.k)).toEqual(['banned'])
   })
-  it('export : colonne « Statut Instagram »', () => {
+  it('export : colonnes « Statut Instagram » et « Professionnel » (vide tant que le statut n’a pas été lu)', () => {
     const csv = toCsv([r('good'), r('winner'), r('nocta')]).split('\n')
-    expect(csv[0].endsWith(';Statut Instagram')).toBe(true)
-    expect(csv[1].endsWith(';Non recommandé : Contenu non recommandable')).toBe(true)
-    expect(csv[2].endsWith(';Sain')).toBe(true); expect(csv[3].endsWith(';Pas encore lu')).toBe(true)
+    expect(csv[0].endsWith(';Statut Instagram;Professionnel')).toBe(true)
+    expect(csv[1].endsWith(';Non recommandé : Contenu non recommandable;non')).toBe(true)
+    expect(csv[2].endsWith(';Sain;oui')).toBe(true); expect(csv[3].endsWith(';Pas encore lu;')).toBe(true)
+  })
+  it('filtres « Professionnels » / « Non professionnels » : jamais un compte dont le statut n’a pas été lu', () => {
+    expect(rs.filter(x => inSegment(x, 'pro')).map(x => x.user)).toEqual(['winner'])
+    expect(rs.filter(x => inSegment(x, 'notpro')).map(x => x.user).sort()).toEqual(['gone', 'good'])
+    expect(inSegment(r('nocta'), 'pro') || inSegment(r('nocta'), 'notpro')).toBe(false)
+    expect(segmentCounts(rs).pro).toBe(1); expect(segmentCounts(rs).notpro).toBe(2)
   })
 })
 

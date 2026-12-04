@@ -4047,7 +4047,7 @@ export function stickerDrag(box: { x1: number; cx: number; cy: number }, W: numb
 }
 
 // Suite commune de la Story, une fois le média choisi : éditeur → stickers → lien → partage.
-async function finishStoryFromEditor(key: string, deviceId: string, W: number, H: number, A: typeof STORY_ANCHORS, opts: { caption?: string; link?: string }, hooks?: VisionHooks): Promise<boolean> {
+async function finishStoryFromEditor(key: string, deviceId: string, W: number, H: number, A: typeof STORY_ANCHORS, opts: { caption?: string; link?: string; media?: 'photo' | 'video' }, hooks?: VisionHooks): Promise<boolean> {
   const tapFrac = (fx: number, fy: number) => sendAction(key, deviceId, { type: 'tap', x: Math.round(fx * W), y: Math.round(fy * H) })
   await sleep(3500) // laisse le média se charger (le « Done » apparaît ensuite)
   await dismissIgInfoSheet(key, deviceId, hooks) // « Introducing story-to-story sharing » (iPhone normal)
@@ -4263,6 +4263,7 @@ async function finishStoryFromEditor(key: string, deviceId: string, W: number, H
   await sleep(2200)
   // 14. Bouton « Share » de la feuille (bas, bleu, pleine largeur).
   if (!await tapButton(key, deviceId, [/^share$|partager/i], A.shareSheet, W, H, hooks, [0.80, 1], 'Share (feuille)')) return false
+  const sharedAt = Date.now()
   hooks?.log?.('📤 Story partagée.')
   await sleep(3500)
   // Feuille « Also share to » après le partage (Highlights / Facebook / Suggested + boutons bleus « Share » et « Send ») →
@@ -4278,8 +4279,48 @@ async function finishStoryFromEditor(key: string, deviceId: string, W: number, H
     await sleep(2200)
   }
   await dismissPopups(key, deviceId, hooks) // autre popup éventuel
+  // la Story s'envoie APRÈS le bouton Share : on reste dans Instagram le temps qu'elle parte (voir `holdForStoryUpload`)
+  if (!await holdForStoryUpload(key, deviceId, opts.media, sharedAt, hooks)) return false
   await sendAction(key, deviceId, { type: 'press', name: 'home' })   // Story partagée : Instagram pas fermé (enchaînement possible)
   await sleep(1200)
+  return true
+}
+
+// ── La DERNIÈRE Story CTA de la liste qui « saute » (signalé par le propriétaire le 04/12/2026) ──────────────────────
+// Le bouton Share ne fait que LANCER l'envoi : la Story part ensuite en tâche de fond. Avant, on quittait Instagram
+// ~8 s après Share. Pour tous les comptes sauf le dernier d'un iPhone, le compte suivant rouvrait Instagram (qui
+// reprend alors un envoi resté en attente) ; pour le DERNIER, plus rien ne rouvrait l'app : un envoi pas fini (vidéo,
+// réseau lent juste après le mode avion) restait en plan, la Story n'était jamais en ligne et le journal disait
+// « publié ». Désormais on reste dans Instagram un temps minimum après Share, puis tant que le bandeau « Posting… »
+// est affiché ; un message d'échec d'Instagram = pas publié (« à vérifier », jamais relancé : Share a été touché).
+/** Temps minimum passé DANS Instagram après le bouton Share d'une Story (ms, compté depuis le tap). */
+export const STORY_HOLD_MS = { photo: 15_000, video: 35_000, unknown: 22_000 } as const
+const UPLOAD_FAILED = /(couldn.?t|could not|unable to|failed to)\s+(upload|post|share)|upload(ing)? failed|(post|story) failed|n.a pas pu [êe]tre (publi|envoy|partag)|[ée]chec de (l.envoi|la publication|l.importation)/i
+/** L'écran dit-il que l'envoi a ÉCHOUÉ (bandeau du haut du fil : « Couldn't upload. Try again. ») ? Lu par LIGNE, dans
+ *  le haut de l'écran seulement (une légende du fil qui contiendrait ces mots est plus bas). Pure. */
+export function uploadFailedShown(words: { text: string; cx: number; cy: number }[], H: number): boolean {
+  const rows: { y: number; ws: { text: string; cx: number }[] }[] = []
+  for (const o of words) {
+    if (o.cy > H * 0.4) continue
+    const r = rows.find(x => Math.abs(x.y - o.cy) < 10)
+    if (r) r.ws.push(o); else rows.push({ y: o.cy, ws: [o] })
+  }
+  return rows.some(r => UPLOAD_FAILED.test(r.ws.sort((a, b) => a.cx - b.cx).map(w => w.text).join(' ')))
+}
+async function holdForStoryUpload(key: string, deviceId: string, media: 'photo' | 'video' | undefined, sharedAt: number, hooks?: VisionHooks): Promise<boolean> {
+  const need = STORY_HOLD_MS[media ?? 'unknown']
+  if (sharedAt + need > Date.now()) hooks?.log?.(`   ⏳ Instagram gardé ouvert ${Math.round(need / 1000)} s après le partage : la Story finit de s’envoyer avant de quitter`)
+  while (Date.now() < sharedAt + need && !hooks?.shouldStop?.()) await sleep(1000)
+  // bandeau « Posting… » encore à l'écran : on attend qu'il parte (~60 s de plus au maximum)
+  for (let k = 0; k < 12; k++) {
+    if (hooks?.shouldStop?.()) break
+    const scr = await readScreenWords(key, deviceId)
+    if (!scr) break
+    if (uploadFailedShown(scr.words, scr.H)) { hooks?.log?.('❌ Instagram affiche que la Story n’a pas pu être envoyée → pas en ligne, à vérifier sur le compte (jamais relancée seule : le partage a été touché)'); return false }
+    if (!scr.words.some(o => /^(posting|publication|envoi|uploading)[.…]*$/i.test(o.text) && o.cy < scr.H * 0.5)) break
+    if (k === 0) hooks?.log?.('   ⏳ envoi en cours (« Posting… »)…')
+    await sleep(5000)
+  }
   return true
 }
 

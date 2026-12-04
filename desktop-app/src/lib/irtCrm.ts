@@ -95,8 +95,9 @@ export function buildRows(accounts: CrmAccount[], inp: CrmInputs): CrmRow[] {
 }
 
 // ── Segments : un clic = un filtre, avec son compteur ───────────────────────────────────────────────────────────────
-export type SegKey = 'all' | 'problem' | 'watch' | 'idle' | 'noreel' | 'nocta' | 'winner' | 'new' | 'noted'
-export const SEGMENTS: { k: SegKey; icon: string; label: string; hint: string; color: string }[] = [
+export type SegKey = 'all' | 'problem' | 'watch' | 'idle' | 'noreel' | 'nocta' | 'winner' | 'new' | 'pro' | 'notpro' | 'noted'
+/** `menu` = filtre proposé dans un menu déroulant (type de compte), pas dans la rangée des cases « à traiter ». */
+export const SEGMENTS: { k: SegKey; icon: string; label: string; hint: string; color: string; menu?: boolean }[] = [
   { k: 'all', icon: '👥', label: 'Tous les comptes', hint: 'tout le parc', color: '#EDEDEF' },
   { k: 'problem', icon: '🔴', label: 'Problèmes', hint: 'introuvable, privé, signalé par Instagram, échec du jour', color: '#F87171' },
   { k: 'watch', icon: '🟠', label: 'À surveiller', hint: 'portée en chute ou très faible', color: '#FB923C' },
@@ -105,6 +106,9 @@ export const SEGMENTS: { k: SegKey; icon: string; label: string; hint: string; c
   { k: 'nocta', icon: '🔗', label: 'Sans Story CTA', hint: 'pas de Story avec le lien', color: '#C4B5FD' },
   { k: 'winner', icon: '🏆', label: 'Winners', hint: 'Reel à 10 000 vues et plus (72 h)', color: '#E9C46A' },
   { k: 'new', icon: '🆕', label: 'Nouveaux', hint: 'moins de 3 jours', color: '#4ADE80' },
+  // compte professionnel ou non : lu dans le statut Instagram du scan quotidien (jamais deviné : sans statut lu, ni l'un ni l'autre)
+  { k: 'pro', icon: '💼', label: 'Professionnels', hint: 'peuvent publier des Reels d’essai (Trial)', color: '#93C5FD', menu: true },
+  { k: 'notpro', icon: '👤', label: 'Non professionnels', hint: 'à passer en compte professionnel', color: '#A1A1AA', menu: true },
   { k: 'noted', icon: '📌', label: 'Avec une note', hint: 'étiquette ou note d’un manager', color: '#8B8B94' },
 ]
 const has = (r: CrmRow, k: TodoKey) => r.todo.some(t => t.k === k)
@@ -119,6 +123,8 @@ export function inSegment(r: CrmRow, k: SegKey): boolean {
     case 'nocta': return has(r, 'nocta')
     case 'winner': return !!r.tier || r.note?.tag === 'winner'
     case 'new': return !!r.isNew
+    case 'pro': return r.ig?.pro === true
+    case 'notpro': return r.ig?.pro === false
     case 'noted': return !!r.note
   }
 }
@@ -170,10 +176,10 @@ export function igStatusText(ig: IgStatus | null | undefined): string {
 /** Tableau pour un tableur (séparateur « ; », guillemets doublés) : une ligne par compte. Pure. */
 export function toCsv(rows: CrmRow[], marketLabel: (m: Market | null) => string = m => m ?? ''): string {
   const cell = (v: string | number | null | undefined) => { const t = v == null ? '' : String(v); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }
-  const head = ['Compte', 'iPhone', 'Marché', 'État', 'Abonnés', 'Reels du jour', 'Vues 24 h', 'Meilleur Reel 72 h', 'Story CTA', 'Dernier post', 'Étiquette', 'Note', 'À faire', 'Statut Instagram']
+  const head = ['Compte', 'iPhone', 'Marché', 'État', 'Abonnés', 'Reels du jour', 'Vues 24 h', 'Meilleur Reel 72 h', 'Story CTA', 'Dernier post', 'Étiquette', 'Note', 'À faire', 'Statut Instagram', 'Professionnel']
   const lines = rows.map(r => [
     r.name, r.phone, marketLabel(r.market ?? null), HEALTH_SHORT[r.health], r.followers, r.reels, r.views24, r.best?.views ?? '',
-    CTA_SHORT[r.cta], r.last ? new Date(r.last).toISOString().slice(0, 16).replace('T', ' ') : '', r.note?.tag ?? '', r.note?.note ?? '', r.todo.map(t => t.label).join(', '), igStatusText(r.ig),
+    CTA_SHORT[r.cta], r.last ? new Date(r.last).toISOString().slice(0, 16).replace('T', ' ') : '', r.note?.tag ?? '', r.note?.note ?? '', r.todo.map(t => t.label).join(', '), igStatusText(r.ig), r.ig?.pro === true ? 'oui' : r.ig?.pro === false ? 'non' : '',
   ].map(cell).join(';'))
   return [head.join(';'), ...lines].join('\n')
 }

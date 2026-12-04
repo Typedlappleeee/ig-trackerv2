@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04a',
+    date: '2026-12-04',
+    title: { fr: 'Story CTA, comptes disparus et comptes professionnels', en: 'Story CTAs, vanished accounts and professional accounts' },
+    items: {
+      fr: [
+        'Story CTA : après le partage, Instagram reste ouvert le temps que la Story finisse de s’envoyer (plus longtemps pour une vidéo). La dernière Story d’un iPhone pouvait rester en attente sans jamais partir.',
+        'Un compte qui n’est plus détecté sur son iPhone pendant 48 h est retiré tout seul de la liste des comptes, que l’automatisation tourne sur un PC ou sur le serveur. Un iPhone hors ligne ne perd aucun compte.',
+        'Suivi des comptes : badge « PRO » ou « PAS PRO » sur chaque compte dont le statut a été lu, filtres « Professionnels » et « Non professionnels », colonne dans l’export, et cases à cocher d’un clic sur les écrans de lancement.',
+      ],
+      en: [
+        'Story CTA: after sharing, Instagram stays open while the Story finishes uploading (longer for a video). The last Story of an iPhone could stay pending and never go out.',
+        'An account that has not been detected on its iPhone for 48 h is removed from the account list on its own, whether the automation runs on a PC or on the server. An offline iPhone never loses an account.',
+        'Account tracking: “PRO” or “NOT PRO” badge on every account whose status has been read, “Professional” and “Non-professional” filters, a column in the export, and one-click ticking on the launch screens.',
+      ],
+    },
+  },
+  {
     id: '2026-12-03e',
     date: '2026-12-03',
     title: { fr: 'Le détail de chaque post programmé', en: 'The detail of every scheduled post' },

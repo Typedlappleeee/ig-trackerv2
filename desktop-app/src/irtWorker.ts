@@ -9,6 +9,8 @@ import { runServerPhone, planTitle, locToServer, type ServerPhone, type ServerOp
 import { nextRun, buildRoutinePlan, type RoutineDef, type BankRowLite } from './lib/irtRoutine'
 import { generateMarketCaptions, pickCity } from './lib/captionMarkets'
 import { generateMarketCtas } from './lib/ctaMarkets'
+import { onAccountsSeen, sameUsername } from './lib/iremotechVision'
+import { parseSeen, applyRead, devEntries, worthSaving } from './lib/irtSeen'
 
 type Bridge = {
   wlog: (runId: string, line: string) => Promise<void>
@@ -24,6 +26,9 @@ type Bridge = {
   waccounts?: (runId: string, dev: string, list: string[]) => Promise<void>
   wstats?: (runId: string, batch: Record<string, unknown>) => Promise<void>
   wstatus?: (runId: string, batch: Record<string, unknown>) => Promise<void>
+  /** comptes plus détectés depuis 48 h (programme serveur VERSION 13+) : état partagé + liste de l'iPhone, puis rangement */
+  wseenGet?: (runId: string, dev: string) => Promise<{ seen: unknown; list: string[] } | null>
+  wseenPut?: (runId: string, dev: string, entries: unknown) => Promise<void>
 }
 const w = window as unknown as Bridge & { irtRunPhone: unknown; irtReady: boolean; irtVersion: string; irtKinds: ServerKind[] }
 
@@ -34,8 +39,36 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(s)
 }
 
+// ── Compte plus détecté sur son iPhone depuis 48 h → retiré de la liste (règles : lib/irtSeen.ts) ──────────────────
+// Chaque liste des comptes lue pendant la session (ouverte à l'écran pour changer de compte, ou relue par iRemoTech
+// pendant le scan quotidien) est notée dans la ligne partagée ; un compte qui manque encore 48 h après la 1re lecture
+// où il manquait est retiré de la liste de l'iPhone. Avant, les sessions serveur lisaient bien « introuvable sur cet
+// iPhone » sans jamais le reporter : le compte restait dans ScaleFlow. Une page = une session (`activeRun`).
+let activeRun = ''
+const phoneNames = new Map<string, string>()
+const seenChain = new Map<string, Promise<void>>()
+function noteSeen(dev: string, read: string[], full: boolean, list?: string[]): void {
+  if (typeof w.wseenGet !== 'function' || typeof w.wseenPut !== 'function' || !activeRun || !read.length) return
+  const runId = activeRun, at = Date.now()
+  seenChain.set(dev, (seenChain.get(dev) ?? Promise.resolve()).then(async () => {
+    const r = await w.wseenGet!(runId, dev)
+    if (!r) return
+    const cur = list ?? r.list ?? []
+    const before = parseSeen(r.seen)
+    const out = applyRead(before, dev, cur, read, at, full, sameUsername)
+    if (out.gone.length && typeof w.waccounts === 'function') {
+      void w.wlog(runId, `[${phoneNames.get(dev) ?? dev}] 🧹 ${out.gone.join(', ')} : plus détecté sur cet iPhone depuis 48 h → retiré de la liste des comptes`)
+      await w.waccounts(runId, dev, out.list)
+    }
+    if (out.gone.length || worthSaving(before, out.state, dev, at)) await w.wseenPut!(runId, dev, devEntries(out.state, dev))
+  }).catch(() => undefined))
+}
+// liste ouverte à l'écran pour une bascule de compte : fiable (les absents comptent) à partir de 2 identifiants lus
+onAccountsSeen((dev, seen) => noteSeen(dev, seen, seen.length >= 2))
+
 const stopFlags = new Map<string, boolean>()
 w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: ServerOpts, kind: ServerKind = 'reel') => {
+  activeRun = runId; phoneNames.set(phone.dev, phone.name || phone.dev)
   // l'arrêt est relu toutes les 5 s (shouldStop doit rester synchrone pour le moteur)
   const timer = setInterval(() => { void w.wstop(runId).then(v => { if (v) stopFlags.set(runId, true) }, () => undefined) }, 5000)
   try {
@@ -52,6 +85,7 @@ w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: Ser
       teamStory: (dev, c) => { void w.wteam?.(runId, { story: `${dev}::${c}` }) },
       teamPosted: (dev, c, bases) => { void w.wteam?.(runId, { posted: { key: `${dev}::${c}`, bases } }) },
       accounts: (dev, list) => { void w.waccounts?.(runId, dev, list) },
+      seen: (dev, list, read) => noteSeen(dev, read, true, list),
       stats: batch => { void w.wstats?.(runId, batch as unknown as Record<string, unknown>) },
       status: batch => { void w.wstatus?.(runId, batch as unknown as Record<string, unknown>) },
       // photo générée / aux métadonnées uniques : envoyée en base64 au relais iRemoTech du programme serveur

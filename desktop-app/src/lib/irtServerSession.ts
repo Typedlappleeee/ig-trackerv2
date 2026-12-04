@@ -73,6 +73,8 @@ export interface ServerHooks {
   substitute?: (v: ServerVid, kind: ServerKind, avoid: string[]) => Promise<ServerVid | null>
   /** scan quotidien : nouvelle liste des comptes de l'iPhone, et stats Instagram lues (enregistrées par le serveur) */
   accounts?: (dev: string, list: string[]) => void
+  /** scan quotidien : comptes relus par iRemoTech (lecture fiable) → notés « vus » pour la règle des 48 h (irtSeen.ts) */
+  seen?: (dev: string, list: string[], read: string[]) => void
   stats?: (batch: Record<string, IgStat>) => void
   /** scan quotidien : statuts Instagram lus (rangés pour l'équipe par le serveur) */
   status?: (batch: Record<string, IgStatusRaw>) => void
@@ -386,6 +388,7 @@ async function scanPhoneBody(key: string, p: ServerPhone, opts: ServerOpts, h: S
       h.accounts?.(p.dev, next)
     } else log(`   ✓ ${accs.length} compte(s) lu(s), rien de nouveau`)
   } else if (accs) log('⚠ aucun compte lu par iRemoTech → liste gardée telle quelle')
+  if (accs?.length) h.seen?.(p.dev, list, accs)
   const users = [...new Set(list.filter(c => c.startsWith('@')).map(c => c.slice(1).toLowerCase()).filter(Boolean))]
   out.users = users; out.offline = offline
   if (users.length && !h.shouldStop()) {

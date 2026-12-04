@@ -138,6 +138,14 @@ describe('scan quotidien (comptes + stats)', () => {
     expect(scan.statsFor).toEqual(['a', 'new1']); expect(got.stats).toEqual(['a', 'new1'])
     expect(out.ticks).toEqual([true])
   })
+  it('comptes relus par iRemoTech notés « vus » (règle des 48 h) ; rien de noté si la lecture a raté', async () => {
+    const seen: { dev: string; list: string[]; read: string[] }[] = []
+    const go = async () => { const { h } = hooks(); await runServerPhone('k', { dev: 'd1', name: 'STEVIE1', jobs: [{ container: 'comptes + stats', vids: [], caption: '' }], known: ['@a', '@gone'] }, base, { ...h, seen: (dev: string, list: string[], read: string[]) => { seen.push({ dev, list, read }) } }, 'scan') }
+    await go()
+    expect(seen).toEqual([{ dev: 'd1', list: ['@a', '@new1'], read: ['a', 'new1'] }])
+    scan.status = 'failed'; await go()
+    expect(seen.length).toBe(1)
+  })
   it('rien de nouveau : liste non réécrite, stats lues quand même', async () => {
     scan.accounts = ['a', 'b']
     const { out, got } = await run(['@a', '@b'])

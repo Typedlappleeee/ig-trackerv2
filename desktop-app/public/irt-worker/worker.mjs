@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '12'
+const VERSION = '13'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -229,6 +229,25 @@ async function runSession(run) {
       await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!run.org_id, device_id: '__sf_igstatus__', accounts: kept, updated_at: now() }, { onConflict: 'scope_id,device_id' })
     }).catch(() => undefined)
   }
+  // comptes vus / manquants sur leur iPhone (ligne __sf_seen__) : seules les entrées de CET iPhone sont remplacées
+  const seenPatch = (dev, entries) => {
+    const d = String(dev || '')
+    if (!d || d.startsWith('__sf_') || !entries || typeof entries !== 'object') return
+    teamChain = teamChain.then(async () => {
+      const scope_id = run.org_id ?? run.user_id
+      const { data, error } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', scope_id).eq('device_id', '__sf_seen__').maybeSingle()
+      if (error) return
+      const cur = data?.accounts && typeof data.accounts === 'object' && !Array.isArray(data.accounts) ? data.accounts : {}
+      const nums = (m, keep) => Object.fromEntries(Object.entries(m && typeof m === 'object' && !Array.isArray(m) ? m : {}).filter(([k, v]) => keep(k) && Number(v) > 0).map(([k, v]) => [k, Number(v)]))
+      const mine = k => k.startsWith(`${d}::`), others = k => !mine(k)
+      const next = {
+        seen: { ...nums(cur.seen, others), ...nums(entries.seen, mine) },
+        miss: { ...nums(cur.miss, others), ...nums(entries.miss, mine) },
+        read: { ...nums(cur.read, k => k !== d), ...nums(entries.read, k => k === d) },
+      }
+      await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!run.org_id, device_id: '__sf_seen__', accounts: next, updated_at: now() }, { onConflict: 'scope_id,device_id' })
+    }).catch(() => undefined)
+  }
   const flush = async () => {
     if (!buf.length) return
     const rows = buf.splice(0, buf.length).map(line => ({ run_id: run.id, line, at: now() }))
@@ -284,6 +303,17 @@ async function runSession(run) {
       if (!clean.length) return   // jamais une liste vidée par une lecture ratée
       await db.from('iremotech_device_meta').upsert({ scope_id: run.org_id ?? run.user_id, is_org: !!run.org_id, device_id: String(dev), containers: clean, updated_at: now() }, { onConflict: 'scope_id,device_id' })
     })
+    // comptes plus détectés depuis 48 h (ligne __sf_seen__) : la page calcule (règles de ScaleFlow), le serveur lit et range
+    await page.exposeFunction('wseenGet', async (_id, dev) => {
+      const scope_id = run.org_id ?? run.user_id
+      const [a, b] = await Promise.all([
+        db.from('iremotech_device_meta').select('accounts').eq('scope_id', scope_id).eq('device_id', '__sf_seen__').maybeSingle(),
+        db.from('iremotech_device_meta').select('containers').eq('scope_id', scope_id).eq('device_id', String(dev)).maybeSingle(),
+      ])
+      if (a.error || b.error) return null
+      return { seen: a.data?.accounts ?? null, list: Array.isArray(b.data?.containers) ? b.data.containers.filter(x => typeof x === 'string') : [] }
+    })
+    await page.exposeFunction('wseenPut', (_id, dev, entries) => { seenPatch(dev, entries) })
     await page.exposeFunction('wstats', (_id, batch) => { statsPatch(batch) })
     await page.exposeFunction('wstatus', (_id, batch) => { statusPatch(batch) })
     await page.goto(`${ORIGIN}/irt-worker.html?v=${Date.now()}`, { waitUntil: 'load' })

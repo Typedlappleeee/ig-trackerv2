@@ -31,6 +31,7 @@ import IrtServerRuns from '@/components/IrtServerRuns'
 import { enqueueServerRun, serversOnline, saveRoutine } from '@/lib/irtServer'
 import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fmtZoned, sameClockAsParis, browserTz } from '@/lib/irtRoutine'
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
+import { noteSeenRead } from '@/lib/irtSeenStore'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
 import { autoLink, domainFor, hasDomain, type CtaDomain } from '@/lib/irtLinks'
@@ -759,12 +760,23 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // lue au passage → comptes mis à jour partout sans scan (retrait d'un compte confirmé par 2 lectures identiques)
   const contsRef2 = useRef(conts); contsRef2.current = conts
   const seenPending = useRef<Record<string, string[] | null>>({})
+  const seenScope = useRef(teamScope); seenScope.current = teamScope
   useEffect(() => onAccountsSeen((dev, seen) => {
-    const cur = (contsRef2.current[dev] ?? []).filter(c => c.startsWith('@'))
+    const all = contsRef2.current[dev] ?? []
+    const cur = all.filter(c => c.startsWith('@'))
     if (teamRef.current.jb.includes(dev) || phoneKind(contsRef2.current[dev]) === 'jb') return
     const r = acceptSeenRead(cur, seen, seenPending.current[dev] ?? null)
     seenPending.current[dev] = r.pending
     if (r.apply) saveLiveRead(dev, r.apply)   // → évènement « sf-irt-live » : Comptes IG, Posting, Story… mis à jour
+    // compte plus détecté sur cet iPhone depuis 48 h (lectures du PC et du serveur notées au même endroit) → retiré
+    void noteSeenRead(seenScope.current, dev, all, seen, seen.length >= 2, sameUsername).then(out => {
+      if (!out?.gone.length) return
+      const next = (contsRef2.current[dev] ?? []).filter(c => !out.gone.includes(c))
+      if (!next.some(c => c.startsWith('@'))) return
+      saveDevContainers(dev, next); setConts(c => ({ ...c, [dev]: next }))
+      setSelConts(sc => sc[dev] ? { ...sc, [dev]: new Set([...sc[dev]].filter(c => next.includes(c))) } : sc)
+      setLogs(l => [...l.slice(-1500), `🧹 ${out.gone.join(', ')} : plus détecté sur son iPhone depuis 48 h → retiré de la liste des comptes`])
+    })
   }), [])
   useEffect(() => {
     const bump = () => setLiveTick(n => n + 1)
@@ -1793,7 +1805,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         // « Cocher d'un clic » : les comptes d'un segment du suivi (sans Reel aujourd'hui, sans Story CTA, inactifs, winners),
         // parmi les iPhones affichés — même calcul que Résultats › Comptes (lib/irtCrm.ts)
         const quickRows = opts?.manage ? [] : buildRows(
-          filled.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), isNew: t === '1d' || t === '3d', fresh: t === '1d' } })),
+          filled.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => { const t = ageOf(d.public_id, c); return { name: c, device: d.public_id, phone: deviceLabel(d), isNew: t === '1d' || t === '3d', fresh: t === '1d', ig: statusView(igStatus[c.slice(1).toLowerCase()]) } })),
           { stats: igstats, sfReels: new Map([...res24].map(([k, a]) => [k, a.by.reel.ok + a.by.carousel.ok] as [string, number])),
             ctaDone: new Set([...[...res24].filter(([, a]) => a.by.story.ok > 0).map(([k]) => k), ...Object.entries(team.lastStory).filter(([, at]) => at >= startOfToday()).map(([k]) => { const i = k.indexOf('::'); return i < 0 ? k : `${k.slice(0, i)}::${k.slice(i + 2).toLowerCase()}` })]),
             sfLast: new Map([...res90].map(([k, a]) => [k, Math.max(a.by.reel.lastOk ?? 0, a.by.carousel.lastOk ?? 0)] as [string, number]).filter(e => e[1] > 0)) })
@@ -1860,7 +1872,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                 <option value="all" style={OPT}>{`Tous les iPhones en ligne affichés (${onlineIds.length})`}</option>
                 <option value="allNoNew" style={OPT}>{`Tous, sauf les NEW de moins de 24 h (${onlineIds.reduce((n, id) => n + notNew(id).length, 0)} comptes)`}</option>
                 {quickRows.length > 0 && <optgroup label="Selon le suivi des comptes" style={OPT}>
-                  {(['noreel', 'nocta', 'idle', 'winner'] as SegKey[]).map(k => { const sg = SEGMENTS.find(x => x.k === k)!, n = quickRows.filter(r => inSegment(r, k)).length
+                  {(['noreel', 'nocta', 'idle', 'winner', 'pro', 'notpro'] as SegKey[]).map(k => { const sg = SEGMENTS.find(x => x.k === k)!, n = quickRows.filter(r => inSegment(r, k)).length
                     return <option key={k} value={`seg:${k}`} disabled={!n} style={OPT}>{sg.icon} {sg.label} ({n})</option> })}
                 </optgroup>}
                 {ageAccs.length > 0 && <optgroup label="Selon l’âge du compte" style={OPT}>

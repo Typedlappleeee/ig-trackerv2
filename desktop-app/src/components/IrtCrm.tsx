@@ -134,7 +134,9 @@ export function useCrmRows({ scope, accounts, igstats, entries }: Pick<CrmProps,
 
 export default function IrtCrm(p: CrmProps) {
   const { rows, setNotes } = useCrmRows(p)
-  const [segK, setSegK] = useState<SegKey>(() => lsGet('sf-irt-crm-seg', 'all') as SegKey)
+  const [segK, setSegK] = useState<SegKey>(() => { const k = lsGet('sf-irt-crm-seg', 'all') as SegKey; return SEGMENTS.some(x => x.k === k && !x.menu) ? k : 'all' })
+  // type de compte (professionnel ou non, lu dans le statut Instagram) : un menu déroulant, qui se combine aux cases du haut
+  const [proK, setProK] = useState<'all' | 'pro' | 'notpro'>(() => { const k = lsGet('sf-irt-crm-pro', 'all'); return k === 'pro' || k === 'notpro' ? k : 'all' })
   const [groupBy, setGroupBy] = useState(() => lsGet('sf-irt-crm-group', 'phone') as 'none' | 'phone' | 'market')
   const [sort, setSort] = useState<{ k: SortKey; d: 1 | -1 }>({ k: 'priority', d: -1 })
   const [closed, setClosed] = useState<Set<string>>(new Set())
@@ -143,7 +145,7 @@ export default function IrtCrm(p: CrmProps) {
   const irtShown = useIrtVisible()   // iRemoTech en arrière-plan : la fiche ne reste pas par-dessus une autre page
   const narrow = useNarrow()         // téléphone : une carte par compte au lieu du tableau de 12 colonnes
   const counts = useMemo(() => segmentCounts(rows), [rows])
-  const visible = useMemo(() => sortRows(rows.filter(r => inSegment(r, segK)), sort.k, sort.d), [rows, segK, sort])
+  const visible = useMemo(() => sortRows(rows.filter(r => inSegment(r, segK) && (proK === 'all' || inSegment(r, proK))), sort.k, sort.d), [rows, segK, proK, sort])
   const groups = useMemo(() => groupRows(visible, groupBy, mLabel), [visible, groupBy])
   const open = openKey ? rows.find(r => r.key === openKey) ?? null : null
   const picked = visible.filter(r => checked.has(r.key))
@@ -201,6 +203,7 @@ export default function IrtCrm(p: CrmProps) {
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span data-no-tr style={{ color: INK, fontWeight: 600 }}>{r.name}</span>
                 {r.isNew && <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, ...(r.fresh ? { color: '#04220F', background: '#4ADE80' } : { color: '#93C5FD', background: 'transparent', boxShadow: 'inset 0 0 0 1px rgba(96,165,250,0.7)' }) }} title={r.fresh ? 'Ajouté il y a moins de 24 h' : 'Ajouté il y a moins de 3 jours'}>{r.fresh ? '● NEW < 1 j' : 'NEW < 3 j'}</span>}
+                {proBadge(r)}
                 {tag && <span title={r.note?.note || tag.label} style={{ fontSize: 11 }}>{tag.icon}</span>}
                 {!tag && r.note?.note && <span title={r.note.note} style={{ fontSize: 11 }}>📝</span>}
               </span>
@@ -266,6 +269,7 @@ export default function IrtCrm(p: CrmProps) {
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             <span data-no-tr style={{ color: INK, fontWeight: 650, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
             {r.isNew && <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, ...(r.fresh ? { color: '#04220F', background: '#4ADE80' } : { color: '#93C5FD', background: 'transparent', boxShadow: 'inset 0 0 0 1px rgba(96,165,250,0.7)' }) }}>{r.fresh ? '● NEW < 1 j' : 'NEW < 3 j'}</span>}
+            {proBadge(r)}
             {tag ? <span style={{ fontSize: 12, flexShrink: 0 }}>{tag.icon}</span> : r.note?.note ? <span style={{ fontSize: 12, flexShrink: 0 }}>📝</span> : null}
             {meta.length > 0 && <span data-no-tr={groupBy !== 'phone' ? true : undefined} style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 11.5, color: DIM }}>{meta.join(' · ')}</span>}
           </span>
@@ -294,7 +298,7 @@ export default function IrtCrm(p: CrmProps) {
     <div>
       {/* Segments : ce qu'il y a à traiter, en un clic */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(112px, 1fr))', gap: 8, marginBottom: 14 }}>
-        {SEGMENTS.map(s => {
+        {SEGMENTS.filter(s => !s.menu).map(s => {
           const on = segK === s.k, n = counts[s.k]
           return (
             <div key={s.k} role="button" className="pol-card" title={s.hint} onClick={() => setSegment(s.k)}
@@ -318,6 +322,12 @@ export default function IrtCrm(p: CrmProps) {
           <button onClick={() => setGroup('none')} style={seg(groupBy === 'none')}>Aucun</button>
         </div>
         {groupBy !== 'none' && groups.length > 1 && <button style={{ ...BTN, height: 28, fontSize: 12 }} onClick={() => setClosed(closed.size ? new Set() : new Set(groups.map(g => g.key)))}>{closed.size ? 'Tout déplier' : 'Tout replier'}</button>}
+        {(counts.pro > 0 || counts.notpro > 0 || proK !== 'all') && <select value={proK} title="Compte professionnel ou non, d’après le statut Instagram lu par le scan quotidien. Le Reel d’essai (Trial) demande un compte professionnel." onChange={e => { const k = e.target.value as typeof proK; setProK(k); lsSet('sf-irt-crm-pro', k); setChecked(new Set()) }}
+          style={{ ...BTN, height: 28, fontSize: 12, ...(proK !== 'all' ? { color: '#93C5FD', borderColor: 'rgba(96,165,250,0.5)' } : {}) }}>
+          <option value="all">Pro et non pro</option>
+          <option value="pro">{`💼 Professionnels (${counts.pro})`}</option>
+          <option value="notpro">{`👤 Non professionnels (${counts.notpro})`}</option>
+        </select>}
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 10, fontSize: 12, color: DIM }}>{p.reading ? <ReadingNote r={p.reading} /> : p.loading ? null : lastRead ? `Stats lues ${ago(lastRead)}` : 'Stats jamais lues'}</span>
         <button style={BTN} onClick={exportCsv} disabled={!visible.length || p.loading} title="Télécharger les comptes affichés pour un tableur">⬇ Exporter</button>
         {p.onRefresh && <button style={{ ...BTN, opacity: p.busy ? 0.6 : 1, cursor: p.busy ? 'wait' : 'pointer' }} disabled={p.busy} onClick={() => p.onRefresh?.()}>{p.busy ? 'Lecture…' : '↻ Relire les stats'}</button>}
@@ -391,6 +401,13 @@ export default function IrtCrm(p: CrmProps) {
 /** Fiche d'un compte : état, étiquette et note du manager, chiffres, derniers Reels, dernières automatisations. */
 /** Pastille « État » : la portée du compte (stats), sauf si Instagram ne le recommande plus alors que sa portée va bien —
  *  un « OK » vert à côté de « Non recommandé par Instagram » se contredirait. null = rien à montrer. */
+/** Compte professionnel ou non, d'après le statut Instagram lu par le scan quotidien ; rien tant qu'il n'a pas été lu. */
+function proBadge(r: CrmRow): React.ReactNode {
+  if (r.ig?.pro == null) return null
+  const pro = r.ig.pro
+  return <span title={pro ? 'Compte professionnel (lu dans le statut Instagram) : peut publier des Reels d’essai (Trial)' : 'Compte non professionnel (lu dans le statut Instagram) : le Reel d’essai (Trial) demande un compte professionnel'}
+    style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, color: pro ? '#93C5FD' : '#8B8B94', boxShadow: `inset 0 0 0 1px ${pro ? 'rgba(96,165,250,0.55)' : 'rgba(139,139,148,0.45)'}` }}>{pro ? 'PRO' : 'PAS PRO'}</span>
+}
 function statePill(r: CrmRow): React.ReactNode {
   if (r.ig?.level === 'warn' && (r.health === 'ok' || r.health === 'unknown')) return <Pill color={BAD} title={`Non recommandé par Instagram : ${r.ig.issues.join(', ')}`}><Dot color={BAD} />Non recommandé</Pill>
   return r.health === 'unknown' ? null : <Pill color={HCOL[r.health]} title={HEALTH_LABEL[r.health]}><Dot color={HCOL[r.health]} />{HEALTH_SHORT[r.health]}</Pill>
