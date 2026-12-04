@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04e',
+    date: '2026-12-04',
+    title: { fr: 'Passer un compte en pro d’un clic', en: 'Switch an account to pro in one click' },
+    items: {
+      fr: [
+        'Suivi des comptes : clique sur un compte, puis « 💼 Passer en pro ». L’automatisation part tout de suite (sur ce PC, ou sur le serveur si c’est ton réglage) ; ni la photo ni la bio ne changent. Le bouton existe aussi pour les comptes cochés.',
+        '« Reposter en Trial » : nouvelle case « Passer le compte en pro avant, s’il ne l’est pas ». Le compte passe d’abord en professionnel, puis le Reel est reposté en Reel d’essai.',
+        'Si le passage en pro n’aboutit pas, rien n’est publié sur ce compte. Le passage en pro reste en bêta.',
+      ],
+      en: [
+        'Account tracking: click an account, then “💼 Switch to pro”. The automation starts right away (on this PC, or on the server if that is your setting); neither the photo nor the bio changes. The button also exists for ticked accounts.',
+        '“Repost as Trial”: new “Switch the account to pro first, if it isn’t” box. The account is switched to professional first, then the Reel is reposted as a Trial Reel.',
+        'If the switch to pro does not complete, nothing is published on that account. The switch to pro is still in beta.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04d',
     date: '2026-12-04',
     title: { fr: 'Reposter un Reel en Trial, en un bouton', en: 'Repost a Reel as Trial, in one button' },

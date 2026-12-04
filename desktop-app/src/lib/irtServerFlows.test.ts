@@ -123,6 +123,49 @@ describe('sessions serveur', () => {
     expect(marked.length).toBe(2); expect(out.ticks).toEqual([false]); expect(out.recs).toEqual(['@a:false'])
     vi.useRealTimers()
   })
+  it('« passer en pro » seul (ni photo ni bio) : la page « Edit profile » n’est jamais ouverte', async () => {
+    vi.useFakeTimers()
+    const { out, h } = hooks()
+    const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@a', vids: [], caption: '', bio: null }] }, { ...base, setupPfp: false, setupPro: true }, h, 'setup')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(calls.some(c => c.startsWith('setup '))).toBe(false); expect(calls).toContain('pro'); expect(out.ticks).toEqual([true])
+  })
+  it('Reel d’essai avec « passer en pro avant » : le compte passe en pro UNE fois, puis ses Reels partent en Trial', async () => {
+    vi.useFakeTimers()
+    const marked: string[] = []
+    const { out, h } = hooks()
+    const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@x', vids: [vid('1', 'v')], caption: '' }, { container: '@x', vids: [vid('2', 'w')], caption: '' }] },
+      { ...base, trial: true, proFirst: true }, { ...h, pro: (c: string) => { marked.push(c) } }, 'reel')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(calls.filter(c => c === 'pro').length).toBe(1); expect(marked).toEqual(['@x'])
+    expect(calls.filter(c => c === 'reel trial').length).toBe(2); expect(out.ticks).toEqual([true, true])
+    expect(calls.indexOf('pro')).toBeLessThan(calls.indexOf('reel trial'))
+  })
+  it('passage en pro raté : aucun Reel n’est publié sur ce compte (ni en Trial ni en normal), ses posts sont comptés ratés', async () => {
+    vi.useFakeTimers()
+    state.pro = 'fail'
+    const errs: string[] = []
+    const { out, h } = hooks()
+    const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@x', vids: [vid('1', 'v')], caption: '' }, { container: '@x', vids: [vid('2', 'w')], caption: '' }, { container: '@y', vids: [vid('3', 'z')], caption: '' }] },
+      { ...base, trial: true, proFirst: true }, { ...h, rec: (_d: string, _p: string, n: string, ok: boolean, e?: string) => { if (!ok) errs.push(`${n}:${e}`) } }, 'reel')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(calls.some(c => c.startsWith('reel'))).toBe(false)
+    expect(out.ticks).toEqual([false, false, false])
+    expect(errs.filter(e => e.startsWith('@x:compte non professionnel')).length).toBe(2)
+  })
+  it('Reel d’essai SANS « passer en pro avant », ou Reel normal : le type du compte n’est jamais touché', async () => {
+    vi.useFakeTimers()
+    for (const o of [{ ...base, trial: true }, { ...base, proFirst: true }]) {
+      const { h } = hooks()
+      const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@x', vids: [vid('1', 'v')], caption: '' }] }, o, h, 'reel')
+      await vi.runAllTimersAsync(); await p
+    }
+    vi.useRealTimers()
+    expect(calls).not.toContain('pro')
+  })
   it('setup sans la case « compte professionnel » : le type du compte n’est jamais touché', async () => {
     vi.useFakeTimers()
     const { h } = hooks()

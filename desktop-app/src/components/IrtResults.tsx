@@ -55,7 +55,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   statusRun?: StatusRun
   entries90?: IrtResultEntry[]   // résultats des 90 derniers jours (déjà chargés par la page) : suivi des comptes
   byName?: string | null        // qui écrit les notes du suivi
-  onLaunch?: (kind: 'reel' | 'story' | 'warmup', accs: { device: string; name: string }[]) => void
+  onLaunch?: (kind: 'reel' | 'story' | 'warmup' | 'pro', accs: { device: string; name: string }[]) => void
   loading?: boolean             // iPhones pas encore chargés : « Chargement… » au lieu de « Aucun compte détecté »
   scope: { userId: string; orgId: string | null }
   hideDevices?: Set<string>     // iPhones jailbreak : jamais affichés dans les résultats ni les stats

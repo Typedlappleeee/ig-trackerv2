@@ -15,7 +15,7 @@ import { supabase } from '@/lib/supabase'
 import type { OrgState } from '@/lib/data'
 import { useIremotech, listDevices, fetchUsage, uploadMedia, lastUploadError, isDeviceOn, deviceLabel, type IrtDevice, type IrtUsage } from '@/lib/iremotech'
 import { POLISH_CSS } from '@/lib/polish'
-import { PHONE_DOWN } from '@/lib/irtServerSession'
+import { PHONE_DOWN, NO_PRO } from '@/lib/irtServerSession'
 import { phoneState, onAccountsSeen, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, switchToProByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG } from '@/lib/iremotechVision'
 import { addCreatedAccount, loadCreatedAccounts, removeCreatedAccount, clearCreatedAccounts, type CreatedAccount } from '@/lib/irtCreatedAccounts'
 import { addWarmupSession } from '@/lib/irtWarmupHistory'
@@ -1022,9 +1022,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // ── Posting (Reel) / Story — flow unifié ────────────────────────────────────
   /** `over` = lancement DIRECT depuis un Reel (« Reposter en Trial ») : dossier, option Trial, posts par compte et lieu
    *  d'exécution imposés pour ce lancement seulement, sans toucher aux réglages du Posting ; jamais une routine. */
-  async function run(kind: 'reel' | 'story' | 'carousel', only?: Record<string, string[]>, over?: { folder: string; trial: boolean; perAcct: number; where: 'pc' | 'server' }) {
+  async function run(kind: 'reel' | 'story' | 'carousel', only?: Record<string, string[]>, over?: { folder: string; trial: boolean; perAcct: number; where: 'pc' | 'server'; proFirst?: boolean }) {
     if (!irt.key || running) return
     const trialOn = over ? over.trial : reelTrial
+    const proFirst = kind === 'reel' && trialOn && !!over?.proFirst   // Reel d'essai : passer d'abord le compte en pro s'il ne l'est pas
     const onSrv = over ? over.where === 'server' : serverMode
     const { sel, selConts } = targetsOf(only)
     const totalJobs = [...sel].reduce((n, d) => n + (selConts[d]?.size ?? 0), 0)
@@ -1203,7 +1204,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (onSrv) {
       const plan: ServerPlan = {
         kind,
-        opts: { airplaneOn, gapMin, gapScroll, parallel, carMusic, storyUnique, trash: kind === 'story' ? false : reelOnce, trial: kind === 'reel' && trialOn },
+        opts: { airplaneOn, gapMin, gapScroll, parallel, carMusic, storyUnique, trash: kind === 'story' ? false : reelOnce, trial: kind === 'reel' && trialOn, ...(proFirst ? { proFirst: true } : {}) },
         phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.jobs.map(j => ({
           container: j.container, caption: j.caption, location: locToServer(j.location), ...(kind === 'story' ? { link: j.link } : {}),
           vids: j.vids.map(v => ({ id: v.id, title: v.title, filename: mediaFilename(v, kind), storage_path: v.storage_path, file_url: v.file_url })),
@@ -1236,9 +1237,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       let cleaned = false // Instagram vient d'être fermé après un post raté (pas besoin de le refermer)
       const unreachable = new Set<string>() // comptes non atteints : leurs autres posts sont sautés (pas 5 essais inutiles)
       const notFound = new Set<string>()    // comptes ABSENTS de la liste de l'iPhone (déconnectés / bannis) : « introuvable », pas un échec
+      const proChecked = new Set<string>(), noPro = new Set<string>()   // Reel d'essai : comptes vérifiés / passage en pro raté
       for (const [ji, job] of p.jobs.entries()) {
         if (R.isCancelled()) break
         if (notFound.has(job.container)) { R.skip(); continue }
+        if (noPro.has(job.container)) { fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, NO_PRO); continue }
         if (unreachable.has(job.container)) { push(`${tag} ⏭ « ${job.container} » sauté (compte non atteint plus tôt dans la session)`); fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, 'compte non atteint (sauté)'); continue }
         push(`\n${tag} 📦 ${job.container.startsWith('@') ? 'compte' : 'container'} « ${job.container} » · ${job.vids.map(v => v.title).join(' + ')}`)
         // Même compte que le post d'avant (session) : on est encore dans Instagram → ni mode avion, ni réouverture
@@ -1265,6 +1268,17 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             if (ps !== 'ok') { phoneDown(p.name, PHONE_DOWN[ps]); for (const j of p.jobs.slice(p.jobs.indexOf(job) + 1)) { fail(p.dev, j.container); R.tick(false); L.rec(p.dev, p.name, j.container, false, PHONE_DOWN[ps]) } break }
             continue }
           await sleep(1200)
+          // Reel d'essai : le compte est d'abord passé en professionnel s'il ne l'est pas (une fois par compte, même
+          // enchaînement que sur le serveur). Passage raté → posts de ce compte comptés ratés, rien n'est publié.
+          if (proFirst && job.container.startsWith('@') && !proChecked.has(job.container)) {
+            proChecked.add(job.container)
+            if (await switchToProByVision(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() }) === 'fail') {
+              push(`${tag} ⏭ « ${job.container} » : ${NO_PRO} → Reel d’essai impossible, compte sauté`)
+              await forceCloseForegroundApp(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() }); cleaned = true; noPro.add(job.container); stayedIn = null
+              fail(p.dev, job.container); R.tick(false); L.rec(p.dev, p.name, job.container, false, NO_PRO); continue
+            }
+            void saveProMark(teamScope, job.container).then(setProMarks)
+          }
         }
         stayedIn = null
         const nextSame = p.jobs[ji + 1]?.container === job.container
@@ -1400,13 +1414,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   }
 
   // ── Setup compte : photo de profil générée (unique) + bio selon le marché, compte par compte ──────────────────
-  async function runSetup(only?: Record<string, string[]>) {
+  /** `over` = lancement DIRECT (« 💼 Passer en pro » d'un compte du Suivi) : cases imposées pour ce lancement seulement,
+   *  sans toucher à l'écran Setup ; sur le serveur, la session part tout de suite (jamais « Plus tard »). */
+  async function runSetup(only?: Record<string, string[]>, over?: { pfp: boolean; bio: boolean; pro: boolean }) {
     const key = irt.key
     if (!key || running) return
+    const doPfp = over ? over.pfp : setupPfp, doBio = over ? over.bio : setupBio, doPro = over ? over.pro : setupPro
     const { sel, selConts } = targetsOf(only)
     const failed: Record<string, Set<string>> = {}
     const fail = (dev: string, c: string) => { (failed[dev] ??= new Set()).add(c) }
-    if (!setupPfp && !setupBio && !setupPro) { setLogs(['⚠ Coche au moins « Photo de profil », « Bio » ou « Compte professionnel ».']); return }
+    if (!doPfp && !doBio && !doPro) { setLogs(['⚠ Coche au moins « Photo de profil », « Bio » ou « Compte professionnel ».']); return }
     const byPhone = [...sel].map(dev => ({ dev, name: (() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })(), targets: [...(selConts[dev] ?? [])] })).filter(p => p.targets.length)
     const total = byPhone.reduce((n, p) => n + p.targets.length, 0)
     if (!total) { setLogs(['⚠ Choisis au moins un compte (étape 1).']); return }
@@ -1415,7 +1432,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const L = startIrtLog(teamScope, 'setup')
     // bios générées d'avance, par marché (une différente par compte)
     const bios: Record<Market, string[]> = { fr: [], us: [], de: [] }
-    if (setupBio) {
+    if (doBio) {
       const need = countByMarket(byPhone.flatMap(p => p.targets.map(c => marketOf(p.dev, c))), capMarket)
       for (const m of MARKETS.map(x => x.k)) {
         if (!need[m]) continue
@@ -1426,10 +1443,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     // ☁ Sur le serveur : bios déjà générées, la photo de profil est dessinée par le serveur
     if (serverMode) {
       const plan: ServerPlan = {
-        kind: 'setup', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel, setupPfp, setupPro },
-        phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map(c => ({ container: c, vids: [], caption: '', bio: setupBio ? (bios[marketOf(p.dev, c)].shift() ?? null) : null })) })),
+        kind: 'setup', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel, setupPfp: doPfp, setupPro: doPro },
+        phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map(c => ({ container: c, vids: [], caption: '', bio: doBio ? (bios[marketOf(p.dev, c)].shift() ?? null) : null })) })),
       }
-      await sendToServer(plan, push)
+      await sendToServer(plan, push, !!over)
       R.finish(); setRunning(false); setRunId(null)
       return
     }
@@ -1446,39 +1463,40 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         if (!reached && !R.isCancelled() && !targetNotInList(p.dev) && await claudeCleanup(key, p.dev, hooks)) reached = await openTargetByVision(key, p.dev, c, hooks)
         if (!reached && targetNotInList(p.dev) && !R.isCancelled()) { push(`${tag} 🔎 compte « ${c} » introuvable sur cet iPhone → ignoré, pas compté comme échec`); await forceCloseForegroundApp(key, p.dev, hooks); R.skip(); continue }
         if (!reached) { push(`${tag} ⏭ ${c} non atteint`); fail(p.dev, c); await forceCloseForegroundApp(key, p.dev, hooks); R.tick(false); L.rec(p.dev, p.name, c, false, 'compte non atteint'); continue }
-        if (setupPfp) {
+        if (doPfp) {
           const { bytes } = await generatePfp()
           push(`${tag} 🎨 photo de profil générée → envoi sur l’iPhone`)
           if (!await uploadBytesToPhone(key, p.dev, bytes, imgName())) { push(`${tag} ❌ envoi de la photo refusé`); fail(p.dev, c); R.tick(false); L.rec(p.dev, p.name, c, false, 'envoi de la photo refusé'); continue }
           await sleep(9000)
         }
         const m = marketOf(p.dev, c)
-        const bio = setupBio ? bios[m].shift() : undefined
-        const r = await setupProfileByVision(key, p.dev, { pfp: setupPfp, bio }, hooks)
+        const bio = doBio ? bios[m].shift() : undefined
+        // ni photo ni bio demandées (passage en pro seul) : la page « Edit profile » n'est pas ouverte
+        const r = doPfp || bio ? await setupProfileByVision(key, p.dev, { pfp: doPfp, bio }, hooks) : { pfp: null, bio: null }
         // partie ratée (photo et/ou bio) : l'IA remet l'écran au propre, on rouvre le compte et on refait SEULEMENT ce qui manque
-        if (((setupPfp && r.pfp === false) || (bio && r.bio === false)) && !R.isCancelled() && await claudeCleanup(key, p.dev, hooks)) {
-          push(`${tag} 🔁 2e essai du setup (${[setupPfp && r.pfp === false ? 'photo' : '', bio && r.bio === false ? 'bio' : ''].filter(Boolean).join(' + ')})`)
+        if (((doPfp && r.pfp === false) || (bio && r.bio === false)) && !R.isCancelled() && await claudeCleanup(key, p.dev, hooks)) {
+          push(`${tag} 🔁 2e essai du setup (${[doPfp && r.pfp === false ? 'photo' : '', bio && r.bio === false ? 'bio' : ''].filter(Boolean).join(' + ')})`)
           if (await openTargetByVision(key, p.dev, c, hooks)) {
-            const r2 = await setupProfileByVision(key, p.dev, { pfp: setupPfp && r.pfp === false, bio: r.bio === false ? bio : undefined }, hooks)
+            const r2 = await setupProfileByVision(key, p.dev, { pfp: doPfp && r.pfp === false, bio: r.bio === false ? bio : undefined }, hooks)
             if (r.pfp === false && r2.pfp) r.pfp = true
             if (r.bio === false && r2.bio) r.bio = true
           }
         }
         // compte professionnel (Creator) : après la photo et la bio (même enchaînement que sur le serveur)
         let pro: boolean | null = null
-        if (setupPro && !R.isCancelled()) {
+        if (doPro && !R.isCancelled()) {
           const sp = await switchToProByVision(key, p.dev, hooks)
           pro = sp !== 'fail'
           if (pro && c.startsWith('@')) void saveProMark(teamScope, c).then(setProMarks)
         }
         const good = (r.pfp ?? true) && (r.bio ?? true) && (pro ?? true)
         if (good) ok++
-        push(`${tag} ${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}${setupPro ? ` · pro ${pro == null ? '—' : pro ? '✓' : '✗'}` : ''}`)
+        push(`${tag} ${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}${doPro ? ` · pro ${pro == null ? '—' : pro ? '✓' : '✗'}` : ''}`)
         if (!good) fail(p.dev, c)
         // setup raté : Instagram fermé → le compte suivant repart d'un écran propre (comme le posting)
         if (!good && !R.isCancelled()) { push(`${tag} 🧹 setup raté → Instagram fermé (reprise propre)`); await forceCloseForegroundApp(key, p.dev, hooks) }
         R.tick(good)
-        L.rec(p.dev, p.name, c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${setupPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`)
+        L.rec(p.dev, p.name, c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${doPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`)
       }
     }
     // Annuler = arrêt IMMÉDIAT : plus aucune action envoyée aux iPhones de ce lancement (sinon chaque iPhone finissait son
@@ -2144,9 +2162,17 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       }
     })()
   }
-  const launchOn = (kind: 'reel' | 'story' | 'warmup', accs: { device: string; name: string }[]) => {
+  const launchOn = (kind: 'reel' | 'story' | 'warmup' | 'pro', accs: { device: string; name: string }[]) => {
     const by: Record<string, Set<string>> = {}
     for (const a of accs) (by[a.device] ??= new Set()).add(a.name)
+    // « 💼 Passer en pro » (fiche d'un compte, comptes cochés du Suivi) : lancé TOUT DE SUITE, sans changer d'écran —
+    // seul le type du compte est touché (ni photo ni bio) ; sur ce PC, ou sur le serveur si c'est le réglage courant
+    if (kind === 'pro') {
+      if (running) { toast('Une automatisation tourne déjà sur ce PC : relance le passage en pro après', 'bad'); return }
+      toast(serverMode ? `💼 Passage en compte professionnel envoyé au serveur pour ${accs.length} compte(s) : le badge PRO s’affiche dès que c’est fait` : `💼 Passage en compte professionnel lancé sur ce PC pour ${accs.length} compte(s) : le badge PRO s’affiche dès que c’est fait`, 'ok')
+      void runSetup(Object.fromEntries(Object.entries(by).map(([d, v]) => [d, [...v]])), { pfp: false, bio: false, pro: true })
+      return
+    }
     setSel(new Set(Object.keys(by))); setSelConts(by)
     if (kind === 'warmup') goTab('warmup'); else { setStorySub(kind === 'story'); goTab('posting') }
     toast(`${accs.length} compte(s) coché(s) : vérifie les réglages puis lance`, 'ok')
@@ -2154,13 +2180,13 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // « Reposter en Trial » (bouton d'un Reel, vue Reels) : les copies sont prêtes dans leur dossier → le posting part TOUT
   // DE SUITE sur les comptes choisis (le compte du Reel par défaut), option Trial imposée pour ce lancement seulement ;
   // les réglages du Posting (description, pause entre deux posts, options) servent tels quels, sans être modifiés.
-  const trialReady = (folder: string, accs: { device: string; name: string }[], per: number, where: 'pc' | 'server') => {
+  const trialReady = (folder: string, accs: { device: string; name: string }[], per: number, where: 'pc' | 'server', proFirst: boolean) => {
     const by: Record<string, Set<string>> = {}, only: Record<string, string[]> = {}
     for (const a of accs) { (by[a.device] ??= new Set()).add(a.name); (only[a.device] ??= []).push(a.name) }
     setTrialReel(null)
     setSel(new Set(Object.keys(by))); setSelConts(by)
     setPostTypeS('reel'); setStorySub(false); goTab('posting')   // le journal du lancement est sur l'écran Posting
-    void run('reel', only, { folder, trial: true, perAcct: per, where })
+    void run('reel', only, { folder, trial: true, perAcct: per, where, proFirst })
   }
   const LogPanel = () => {
     if (!logs.length && !running) return runHistory.length ? (

@@ -22,7 +22,7 @@ export default function IrtTrialRelaunch({ scope, reel, accounts, onClose, onRea
   scope: { orgId: string | null; userId: string }; reel: TrialReel; accounts: TrialAccount[]
   onClose: () => void
   /** copies prêtes → le posting part : dossier de la Banque, comptes, trials par compte, où le lancer */
-  onReady: (folder: string, accs: { device: string; name: string }[], perAccount: number, where: 'pc' | 'server') => void
+  onReady: (folder: string, accs: { device: string; name: string }[], perAccount: number, where: 'pc' | 'server', proFirst: boolean) => void
   canServer: boolean; defaultWhere: 'pc' | 'server'
   /** description des posts, telle que réglée dans le Posting (rappel affiché) */
   captionHint: string
@@ -33,6 +33,7 @@ export default function IrtTrialRelaunch({ scope, reel, accounts, onClose, onRea
   const [who, setWho] = useState<Who>('origin')
   const [per, setPer] = useState(() => { try { return Math.max(1, Math.min(TRIALS_PER_ACCOUNT_MAX, Number(localStorage.getItem('sf-irt-trial-n')) || 3)) } catch { return 3 } })
   const [where, setWhere] = useState<'pc' | 'server'>(canServer ? defaultWhere : 'pc')
+  const [proFirst, setProFirst] = useState(true)   // passer d'abord le compte en professionnel s'il ne l'est pas
   const [busy, setBusy] = useState(false)
   const [lines, setLines] = useState<string[]>([])
   const stop = useRef(false)
@@ -41,7 +42,7 @@ export default function IrtTrialRelaunch({ scope, reel, accounts, onClose, onRea
   const mLabel = reel.market ? MARKETS.find(m => m.k === reel.market)?.label ?? reel.market : null
   const notPro = who === 'origin' && origin[0]?.pro === false     // statut lu : compte personnel → rien ne serait publié
   const unknownPro = who === 'origin' && origin.length > 0 && origin[0].pro == null
-  const blocked = !copies || notPro
+  const blocked = !copies || (notPro && !proFirst)
 
   const run = async () => {
     if (busy || blocked) return
@@ -53,14 +54,15 @@ export default function IrtTrialRelaunch({ scope, reel, accounts, onClose, onRea
       const n = Math.floor(r.ready / per)
       if (!n) { setLines(l => [...l, '⚠ Pas assez de copies prêtes : rien n’est lancé.']); return }
       if (n < targets.length) toast(`${r.ready} copie(s) prête(s) : ${n} compte(s) lancé(s) sur ${targets.length}`, 'bad')
-      onReady(r.folder, targets.slice(0, n).map(a => ({ device: a.device, name: a.name })), per, where)
+      onReady(r.folder, targets.slice(0, n).map(a => ({ device: a.device, name: a.name })), per, where, proFirst)
     } catch (e) {
       setLines(l => [...l, `❌ ${e instanceof Error ? e.message : String(e)}`])
     } finally { setBusy(false) }
   }
 
   const note = who === 'origin' && !origin.length ? <span style={{ color: WARN }}>Ce compte n’est plus dans la liste des comptes de ScaleFlow : choisis d’autres comptes.</span>
-    : notPro ? <span style={{ color: WARN }}>Ce compte n’est pas professionnel : le Reel d’essai n’existe que sur un compte professionnel. Passe-le d’abord en professionnel (Setup compte › « Compte professionnel »).</span>
+    : (notPro || unknownPro) && proFirst ? <span>Ce compte sera d’abord passé en compte professionnel s’il ne l’est pas, puis le Reel sera reposté.</span>
+    : notPro ? <span style={{ color: WARN }}>Ce compte n’est pas professionnel : le Reel d’essai n’existe que sur un compte professionnel. Coche la case ci-dessus pour le passer en professionnel avant.</span>
     : unknownPro ? <span style={{ color: WARN }}>On ne sait pas encore si ce compte est professionnel (statut pas lu). S’il ne l’est pas, ScaleFlow ne publiera rien — jamais un Reel normal à la place.</span>
     : who !== 'origin' && !targets.length ? <span style={{ color: WARN }}>Aucun compte professionnel connu pour l’instant dans ce choix.</span>
     : posts > TRIAL_MAX ? <span style={{ color: WARN }}>{`Plafond de ${TRIAL_MAX} copies par lancement : seuls les ${Math.floor(TRIAL_MAX / per)} premiers comptes seront lancés.`}</span>
@@ -98,7 +100,11 @@ export default function IrtTrialRelaunch({ scope, reel, accounts, onClose, onRea
           </select>
         </label>}
 
-        <div style={{ marginTop: 11, fontSize: 12, lineHeight: 1.55, color: DIM }}>
+        <label style={{ marginTop: 11, display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: INK, cursor: busy ? 'not-allowed' : 'pointer' }}>
+          <input type="checkbox" checked={proFirst} disabled={busy} onChange={e => setProFirst(e.target.checked)} />💼 Passer le compte en pro avant, s’il ne l’est pas
+        </label>
+
+        <div style={{ marginTop: 9, fontSize: 12, lineHeight: 1.55, color: DIM }}>
           {who === 'origin' ? `Le Reel est reposté ${per} fois sur ce compte en Reel d’essai, avec une copie différente à chaque fois.` : `Chaque compte reposte le Reel ${per} fois en Reel d’essai, avec une copie différente à chaque fois.`}
           {' '}<span>Description des posts, comme réglée dans le Posting :</span>{' '}<span data-no-tr>{captionHint}</span>.
         </div>

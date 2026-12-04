@@ -48,6 +48,7 @@ export interface ServerOpts {
   trial?: boolean             // Reel : Reel d'essai (« Trial ») — interrupteur vérifié, sinon rien n'est publié
   setupPfp?: boolean          // setup : photo de profil générée
   setupPro?: boolean          // setup : passer le compte en compte professionnel (Creator)
+  proFirst?: boolean          // Reel d'essai : passer d'abord le compte en professionnel s'il ne l'est pas (une fois par compte)
   warmup?: ServerWarmup       // warm-up : durée et rythme
 }
 /** Raison affichée dans Résultats quand un iPhone est sauté. */
@@ -74,7 +75,7 @@ export interface ServerHooks {
   substitute?: (v: ServerVid, kind: ServerKind, avoid: string[]) => Promise<ServerVid | null>
   /** scan quotidien : nouvelle liste des comptes de l'iPhone, et stats Instagram lues (enregistrées par le serveur) */
   accounts?: (dev: string, list: string[]) => void
-  /** setup : compte passé en professionnel (ou déjà professionnel) → marqué « PRO » pour l'équipe */
+  /** setup / Reel d'essai : compte passé en professionnel (ou déjà professionnel) → marqué « PRO » pour l'équipe */
   pro?: (container: string) => void
   /** scan quotidien : comptes relus par iRemoTech (lecture fiable) → notés « vus » pour la règle des 48 h (irtSeen.ts) */
   seen?: (dev: string, list: string[], read: string[]) => void
@@ -102,6 +103,8 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 const imgName = () => phoneFileNames([{ src: null, video: false }])[0]   // photo de profil : IMG_xxxx.JPG jamais réutilisé
 const baseOf = (v: ServerVid) => (v.title || v.id).split(' · ')[0].trim().toLowerCase()
 const unit = (c: string) => c.startsWith('@') ? 'compte' : 'container'
+/** Raison d'échec d'un Reel d'essai quand le compte n'a pas pu être passé en professionnel. */
+export const NO_PRO = 'compte non professionnel (passage en professionnel non abouti)'
 
 /** Session complète d'UN iPhone (toutes ses tâches). Ne lève pas d'erreur : chaque problème est écrit au journal. */
 export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, kind: ServerKind = 'reel'): Promise<void> {
@@ -149,9 +152,13 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
   let stayedIn: string | null = null
   let cleaned = false
   const unreachable = new Set<string>(), notFound = new Set<string>()
+  // Reel d'essai avec « passer en pro si besoin » : comptes déjà vérifiés / dont le passage en professionnel a raté
+  const proChecked = new Set<string>(), noPro = new Set<string>()
+  const proFirst = kind === 'reel' && !!opts.trial && !!opts.proFirst
   for (const [ji, job] of p.jobs.entries()) {
     if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
     if (notFound.has(job.container)) { h.skip?.(job.container); continue }
+    if (noPro.has(job.container)) { h.tick(false); rec(job.container, false, NO_PRO, ji); continue }
     // Story CTA : jamais un original (seules les copies spoofées sont publiées) — plan ancien ou fait à la main
     if (kind === 'story' && job.vids.some(v => !isSpoofCopy(v.title))) { log(`🛡 « ${job.container} » : « ${job.vids[0]?.title ?? '?'} » est un original, jamais publié en Story CTA → ignoré`); h.skip?.(); continue }
     if (unreachable.has(job.container)) { log(`⏭ « ${job.container} » sauté (compte non atteint plus tôt dans la session)`); h.tick(false); rec(job.container, false, 'compte non atteint (sauté)', ji); continue }
@@ -179,6 +186,17 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
           if (ps !== 'ok') { for (const [i, j] of p.jobs.entries()) if (i > ji) { h.tick(false); rec(j.container, false, PHONE_DOWN[ps], i) } break }
           continue }
         await sleep(1200)
+        // Reel d'essai : le compte est d'abord passé en professionnel s'il ne l'est pas (une fois par compte). Passage
+        // raté → aucun Reel d'essai possible : les posts de ce compte sont comptés ratés, sans rien publier.
+        if (proFirst && job.container.startsWith('@') && !proChecked.has(job.container)) {
+          proChecked.add(job.container)
+          if (await switchToProByVision(key, p.dev, vh) === 'fail') {
+            log(`⏭ « ${job.container} » : ${NO_PRO} → Reel d’essai impossible, compte sauté`)
+            await forceCloseForegroundApp(key, p.dev, vh); cleaned = true; noPro.add(job.container); stayedIn = null
+            h.tick(false); rec(job.container, false, NO_PRO, ji); continue
+          }
+          h.pro?.(job.container)
+        }
       }
       stayedIn = null
       const nextSame = p.jobs[ji + 1]?.container === job.container
@@ -306,7 +324,8 @@ async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Serv
         await sleep(9000)
       }
       const bio = job.bio || undefined
-      const r = await setupProfileByVision(key, p.dev, { pfp, bio }, vh)
+      // ni photo ni bio demandées (passage en pro seul) : la page « Edit profile » n'est pas ouverte
+      const r = pfp || bio ? await setupProfileByVision(key, p.dev, { pfp, bio }, vh) : { pfp: null, bio: null }
       // partie ratée : l'IA remet l'écran au propre, on rouvre le compte et on refait SEULEMENT ce qui manque
       if (((pfp && r.pfp === false) || (bio && r.bio === false)) && !h.shouldStop() && await claudeCleanup(key, p.dev, vh)) {
         log(`🔁 2e essai du setup (${[pfp && r.pfp === false ? 'photo' : '', bio && r.bio === false ? 'bio' : ''].filter(Boolean).join(' + ')})`)
