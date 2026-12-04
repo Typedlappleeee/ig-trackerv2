@@ -9,6 +9,7 @@ import {
   listRoutines, setRoutineEnabled, setRoutineOpt, setRoutineTime, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
+import IrtRoutineInfo from '@/components/IrtRoutineInfo'
 import { describeRhythm, describeSeries, nextRun, ROUTINE_LABEL, fmtZoned, PARIS, parisInputToUtc, utcToParisInput, SCAN_STATUS_STOP } from '@/lib/irtRoutine'
 import { ServerTimeline, ServerFailures } from '@/components/IrtServerDay'
 import IrtServerPlan from '@/components/IrtServerPlan'
@@ -64,6 +65,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
   const [runs, setRuns] = useState<ServerRun[] | null | undefined>(undefined)   // undefined = pas encore chargé (rien n'est affiché : pas de flash)
   const [workers, setWorkers] = useState<WorkerInfo[] | null>(null)
   const [routines, setRoutines] = useState<Routine[]>([])
+  const [openRoutine, setOpenRoutine] = useState<string | null>(null)   // routine dépliée (marché, dossier, comptes, réglages)
   const [scanAt, setScanAt] = useState('04:00')   // heure du scan quotidien : statuts limités à 50 comptes / h → ~3 h, à finir avant les VA
   const [open, setOpen] = useState<string | null>(null)
   const picked = useRef(false)          // l'utilisateur a choisi lui-même la session ouverte → plus d'ouverture auto
@@ -404,13 +406,15 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
           // série (« toutes les 3 h, 4 fois ») dont le dernier passage est fait : terminée, plus rien ne partira
           const ended = !!d.every && nextRun(d, Date.now()) == null && !(r.state.next && Date.parse(r.state.next) > Date.now() - 3 * 3600_000)
           const accounts = d.kind === 'scan' ? (d.opts?.status === false ? 'tous les iPhones (hors jailbreak) : comptes relus, puis stats Instagram' : 'tous les iPhones (hors jailbreak) : comptes relus, stats Instagram, puis statut de chaque compte') : d.phones.map(p => `${p.name} (${p.containers ? `${p.containers.length} compte(s)` : 'tous les comptes'})`).join(' · ')
+          const shown = openRoutine === r.id
           return (
-            <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px', borderTop: `1px solid ${EDGE}`, opacity: on ? 1 : 0.6 }}>
+            <div key={r.id} style={{ borderTop: `1px solid ${EDGE}` }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px', opacity: on ? 1 : 0.6 }}>
               <span role="button" title={on ? 'Mettre en pause' : 'Reprendre'} onClick={() => void act(r.id, () => setRoutineEnabled(r, !on))}
                 style={{ flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: on ? 'flex-end' : 'flex-start', width: 38, height: 22, padding: 2, borderRadius: 99, cursor: 'pointer', background: on ? GOLD : 'rgba(255,255,255,0.12)' }}>
                 <span style={{ width: 18, height: 18, borderRadius: 99, background: '#fff' }} />
               </span>
-              <span style={{ flex: '1 1 320px', minWidth: 0 }}>
+              <span role="button" title={shown ? 'Replier' : 'Voir le marché, le dossier, les comptes et les réglages'} onClick={() => setOpenRoutine(shown ? null : r.id)} style={{ flex: '1 1 320px', minWidth: 0, cursor: 'pointer' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>{`${KIND_ICON[d.kind] ?? '☁'} ${ROUTINE_LABEL[d.kind]}${d.kind === 'reel' ? ` · ${d.perAcct ?? 1} par compte` : ''}`}</span>
                   <span title={d.every ? `Passages (heure de Paris) : ${describeSeries(d.every)}` : undefined} style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, color: GOLD, background: 'rgba(233,196,106,0.12)', border: '1px solid rgba(233,196,106,0.3)' }}>{describeRhythm(d)}</span>
@@ -435,9 +439,12 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
                 {d.kind === 'scan' && <button type="button" style={{ ...btn, color: d.opts?.status === false ? MUTED : GOLD }} disabled={busy === r.id}
                   title="Lire aussi le statut Instagram de chaque compte (sain ou non recommandé). iRemoTech pilote l’iPhone environ 2 minutes par compte : pendant ce temps l’iPhone ne fait rien d’autre."
                   onClick={() => void act(r.id, () => setRoutineOpt(r, { status: d.opts?.status === false }))}>{d.opts?.status === false ? '🩺 Statut : non' : '🩺 Statut : oui'}</button>}
+                <button type="button" style={{ ...btn, color: shown ? GOLD : MUTED }} onClick={() => setOpenRoutine(shown ? null : r.id)}>{shown ? '▴ Replier' : '▾ Détails'}</button>
                 <button type="button" style={btn} disabled={busy === r.id} title="Un passage tout de suite, sans changer le rythme" onClick={() => void act(r.id, async () => { await fireRoutineNow(r); toast('Passage demandé : le serveur le lance dans les 20 secondes', 'ok') })}>▶ Maintenant</button>
                 <button type="button" style={{ ...btn, color: BAD }} disabled={busy === r.id} onClick={() => void confirmDialog({ title: 'Supprimer cette routine ?', text: 'Elle ne se lancera plus. Les sessions déjà faites restent dans la liste.', confirmLabel: 'Supprimer', danger: true }).then(y => { if (y) void act(r.id, () => deleteRoutine(r)) })}>✕</button>
               </span>
+            </div>
+            {shown && <IrtRoutineInfo scope={scope} routine={r} />}
             </div>
           )
         })}

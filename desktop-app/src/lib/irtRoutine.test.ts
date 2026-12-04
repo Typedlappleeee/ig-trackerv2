@@ -1,7 +1,7 @@
 import { vi, describe, it, expect } from 'vitest'
 // irtRoutine lit le marché des comptes dans les réglages d'équipe (irtTeam), qui charge le client Supabase (navigateur)
 vi.mock('./supabase', () => ({ supabase: {} }))
-import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, parisInputToUtc, utcToParisInput, fmtZoned, sameClockAsParis, PARIS, type RoutineDef, type RoutineEnv, type BankRowLite, statusDeadline, rotateByDay, SCAN_STATUS_STOP, makeSeries, seriesTimes, describeSeries, nextParisClock, SERIES_MAX } from './irtRoutine'
+import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, parisInputToUtc, utcToParisInput, fmtZoned, sameClockAsParis, PARIS, type RoutineDef, type RoutineEnv, type BankRowLite, statusDeadline, rotateByDay, SCAN_STATUS_STOP, makeSeries, seriesTimes, describeSeries, nextParisClock, SERIES_MAX, routineFacts, routineAccounts } from './irtRoutine'
 
 const opts = { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }
 const vid = (id: string, title: string, used = 0): BankRowLite => ({ id, title, storage_path: `v/${id}.mp4`, file_url: null, used_count: used })
@@ -238,5 +238,41 @@ describe('série : « à partir de 14 h, un passage toutes les 3 h, N fois »', 
   it('une routine « tous les jours » n’est pas touchée par la série', () => {
     expect(iso(nextRun({ times: ['14:00'], days: [], tz: PARIS }, NOON))).toBe('2026-12-04T13:00:00.000Z')
     expect(iso(nextRun({ times: ['14:00'], days: [], tz: PARIS }, Date.parse('2026-12-04T13:00:00Z')))).toBe('2026-12-05T13:00:00.000Z')
+  })
+})
+
+describe('fiche d’une routine : marché, dossier, comptes, réglages', () => {
+  const base = { routine: true as const, times: ['14:00'], days: [], tz: PARIS, phones: [{ dev: 'd1', name: 'IPHONE1', containers: null }, { dev: 'd2', name: 'IPHONE2', containers: ['@lea', '@mia'] }] }
+  const opts = { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }
+  it('Reels : marché des descriptions, lieu, dossier, posts par compte et options cochées', () => {
+    const f = routineFacts({ ...base, kind: 'reel', folder: 'Modèle 1/Reels', perAcct: 2, captions: { mode: 'ai', market: 'us', location: true }, opts: { ...opts, trial: true, trash: true } })
+    expect(f.market).toBe('us'); expect(f.text).toBe('Description automatique, avec un lieu du marché')
+    expect(f.folder).toBe('Modèle 1/Reels'); expect(f.perAccount).toBe(2); expect(f.link).toBeNull()
+    expect(f.options).toEqual(['Reel d’essai (Trial)', 'vidéo retirée de la Banque une fois publiée', '3 min de scroll entre deux posts du même compte', 'nouvelle IP entre chaque compte', 'iPhones en même temps'])
+  })
+  it('Reels avec une liste de légendes : pas de marché ; un seul post par compte : pas de pause affichée', () => {
+    const f = routineFacts({ ...base, kind: 'reel', folder: 'F', captions: { mode: 'list', list: ['a', 'b', 'c'] }, opts: { ...opts, airplaneOn: false, parallel: false } })
+    expect(f.market).toBeNull(); expect(f.text).toBe('3 légende(s) de la liste, tirées au hasard'); expect(f.perAccount).toBe(1)
+    expect(f.options).toEqual(['un iPhone après l’autre'])
+    expect(routineFacts({ ...base, kind: 'reel', folder: 'F', opts }).text).toBe('Sans description')
+  })
+  it('Story CTA : marché des textes du sticker, liens, une copie par compte', () => {
+    const f = routineFacts({ ...base, kind: 'story', folder: 'Modèle 1/Stories', story: { links: { 'd2::@lea': 'x.com/lea' }, defaultLink: '', texts: { mode: 'ai', market: 'de' }, domain: 'liens.exemple', domains: { de: 'de.exemple' } }, opts: { ...opts, storyUnique: true } })
+    expect(f.market).toBe('de'); expect(f.text).toBe('Texte du sticker automatique'); expect(f.perAccount).toBe(1)
+    expect(f.link).toBe('1 lien(s) écrit(s) à la main · lien automatique (liens.exemple, de.exemple)')
+    expect(f.options).toContain('seules les copies spoofées sont publiées, puis consommées'); expect(f.options).toContain('métadonnées uniques sur les photos')
+  })
+  it('warm-up : durée et rythme, aucun dossier ni marché', () => {
+    const f = routineFacts({ ...base, kind: 'warmup', opts: { ...opts, warmup: { minMs: 300_000, maxMs: 600_000, likeRate: 0.05, commentRate: 0 } } })
+    expect(f.market).toBeNull(); expect(f.folder).toBeNull(); expect(f.perAccount).toBe(0)
+    expect(f.text).toBe('5 à 10 min de scroll par compte'); expect(f.options.slice(0, 2)).toEqual(['5 % de likes', 'sans commentaire'])
+  })
+  it('comptes : ceux gardés dans la routine, ou la liste ACTUELLE de l’iPhone quand la routine dit « tous ses comptes »', () => {
+    const def = { ...base, kind: 'reel' as const, opts }
+    expect(routineAccounts(def, { d1: ['@zoe', '@eva', '@ana'] })).toEqual([
+      { dev: 'd1', name: 'IPHONE1', all: true, accounts: ['@zoe', '@eva', '@ana'] },
+      { dev: 'd2', name: 'IPHONE2', all: false, accounts: ['@lea', '@mia'] },
+    ])
+    expect(routineAccounts(def)[0]).toEqual({ dev: 'd1', name: 'IPHONE1', all: true, accounts: [] })   // liste pas encore lue
   })
 })

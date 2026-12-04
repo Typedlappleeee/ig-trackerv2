@@ -144,6 +144,60 @@ export function describeRhythm(def: Pick<RoutineDef, 'times' | 'days'> & { tz?: 
   const zone = def.tz && def.tz !== PARIS && !sameClockAsParis(Date.now(), def.tz) ? ` (heure de ${def.tz.split('/').pop()?.replace(/_/g, ' ')})` : ''
   return `${days} à ${times || '—'}${zone}`
 }
+// ── Fiche d'une routine (page Serveur) : « pouvoir voir les infos des routines, le marché lancé, le dossier de posting,
+// les comptes » (propriétaire, 04/12/2026). Tout est lu dans la recette gardée à la création. ─────────────────────────
+export interface RoutineFacts {
+  /** marché des textes générés (descriptions des Reels, textes du sticker de la Story) ; null = pas de texte automatique */
+  market: Market | null
+  /** d'où viennent les textes, en clair */
+  text: string
+  /** lien de la Story CTA (routine Story seulement) */
+  link: string | null
+  folder: string | null
+  /** médias à prendre dans le dossier à CHAQUE passage, par compte */
+  perAccount: number
+  /** réglages cochés à la création, en clair */
+  options: string[]
+}
+const minutes = (ms: number) => Math.round(ms / 6000) / 10
+/** Ce qu'une routine fait, en clair. Pure. */
+export function routineFacts(def: RoutineDef): RoutineFacts {
+  const o = def.opts ?? ({} as ServerOpts)
+  const options: string[] = []
+  let market: Market | null = null, text = '', link: string | null = null
+  if (def.kind === 'reel') {
+    const c = def.captions
+    if (c?.mode === 'ai') { market = c.market ?? null; text = c.location ? 'Description automatique, avec un lieu du marché' : 'Description automatique' }
+    else if (c?.list?.length) text = `${c.list.length} légende(s) de la liste, tirées au hasard`
+    else text = 'Sans description'
+    if (o.trial) options.push('Reel d’essai (Trial)')
+    if (o.trash) options.push('vidéo retirée de la Banque une fois publiée')
+    if ((def.perAcct ?? 1) > 1) options.push(o.gapScroll ? `${o.gapMin} min de scroll entre deux posts du même compte` : `${o.gapMin} min de pause entre deux posts du même compte`)
+  } else if (def.kind === 'story') {
+    const st = def.story
+    if (st?.texts.mode === 'ai') { market = st.texts.market ?? null; text = 'Texte du sticker automatique' }
+    else if (st?.texts.list?.length) text = `${st.texts.list.length} texte(s) de sticker de la liste`
+    else text = 'Sticker sans texte (le lien seul)'
+    const manual = Object.keys(st?.links ?? {}).length
+    const domains = [st?.domain, ...Object.values(st?.domains ?? {}), ...Object.values(st?.phoneDomains ?? {})].filter((x): x is string => !!x)
+    link = [manual ? `${manual} lien(s) écrit(s) à la main` : '', domains.length ? `lien automatique (${[...new Set(domains)].join(', ')})` : '', st?.defaultLink ? `lien par défaut ${st.defaultLink}` : ''].filter(Boolean).join(' · ') || 'lien automatique de chaque compte'
+    options.push('nouvelle IP avant chaque compte')
+    if (o.storyUnique) options.push('métadonnées uniques sur les photos')
+    options.push('seules les copies spoofées sont publiées, puis consommées')
+  } else if (def.kind === 'warmup') {
+    const w = o.warmup
+    text = w ? `${minutes(w.minMs)} à ${minutes(w.maxMs)} min de scroll par compte` : 'Scroll par compte'
+    if (w) options.push(`${Math.round(w.likeRate * 100)} % de likes`, w.commentRate > 0 ? `${Math.round(w.commentRate * 100)} % de commentaires` : 'sans commentaire')
+  }
+  if (def.kind !== 'story' && o.airplaneOn) options.push('nouvelle IP entre chaque compte')
+  options.push(o.parallel ? 'iPhones en même temps' : 'un iPhone après l’autre')
+  return { market, text, link, folder: def.folder || null, perAccount: def.kind === 'reel' ? Math.max(1, def.perAcct ?? 1) : def.kind === 'story' ? 1 : 0, options }
+}
+/** Comptes d'une routine, iPhone par iPhone. `all` = tous les comptes de l'iPhone au moment du passage : ceux de la liste
+ *  actuelle (`current`, quand elle est connue). Pure. */
+export function routineAccounts(def: RoutineDef, current: Record<string, string[]> = {}): { dev: string; name: string; all: boolean; accounts: string[] }[] {
+  return def.phones.map(p => ({ dev: p.dev, name: p.name, all: p.containers === null, accounts: p.containers ?? current[p.dev] ?? [] }))
+}
 export const ROUTINE_LABEL: Record<RoutineKind, string> = { reel: 'Reels', story: 'Story CTA', warmup: 'Warm-up', scan: 'Scan des comptes + stats' }
 /** Titre d'une routine. Pure. */
 export function routineTitle(def: RoutineDef): string {

@@ -1195,5 +1195,7 @@
  "never change settings",
  ", never post anything unless the goal says so.",
  "🧪 Trial",
- "Trials"
+ "Trials",
+ "used_count.is.null,used_count.eq.0",
+ "% · copie %"
 ]

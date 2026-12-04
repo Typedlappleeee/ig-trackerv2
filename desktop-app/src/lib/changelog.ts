@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04i',
+    date: '2026-12-04',
+    title: { fr: 'Le détail de chaque routine', en: 'The detail of every routine' },
+    items: {
+      fr: [
+        'Serveur › Routines : clique une routine (ou « Détails ») pour voir son marché, son dossier de la Banque, ses comptes iPhone par iPhone, son rythme ou la liste de ses passages, et ses réglages.',
+        'Le dossier indique combien de médias jamais publiés il reste, et pour combien de passages ça suffit.',
+        'Quand une routine prend « tous les comptes » d’un iPhone, la fiche montre les comptes qu’il a aujourd’hui.',
+      ],
+      en: [
+        'Server › Routines: click a routine (or “Details”) to see its market, its Bank folder, its accounts iPhone by iPhone, its schedule or the list of its runs, and its settings.',
+        'The folder shows how many never-published media are left, and how many runs that covers.',
+        'When a routine takes “all accounts” of an iPhone, the sheet shows the accounts it has today.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04h',
     date: '2026-12-04',
     title: { fr: 'Poster toutes les X heures, N fois', en: 'Post every X hours, N times' },
