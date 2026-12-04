@@ -33,6 +33,7 @@ import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fm
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { noteSeenRead } from '@/lib/irtSeenStore'
 import { proOf, type ProMarks } from '@/lib/irtPro'
+import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
@@ -240,6 +241,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [setupPfp, setSetupPfp] = useState(true)
   const [setupBio, setSetupBio] = useState(true)
   const [setupPro, setSetupPro] = useState(false)   // setup : passer le compte en compte professionnel (Creator)
+  const [trialReel, setTrialReel] = useState<TrialReel | null>(null)   // Reel gagnant à relancer en Reels d'essai (fenêtre ouverte)
   const [capLocation, setCapLocation] = useState(() => { try { return localStorage.getItem('sf-irt-cap-location') !== '0' } catch { return true } })
   // marché de chaque compte (`${dev}::${cible}`) ; absent = marché par défaut (capMarket)
   // Réglages PARTAGÉS dans l'espace (groupes, marché par iPhone / compte, liens CTA, pool de textes CTA) : lib/irtTeam
@@ -2144,6 +2146,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (kind === 'warmup') goTab('warmup'); else { setStorySub(kind === 'story'); goTab('posting') }
     toast(`${accs.length} compte(s) coché(s) : vérifie les réglages puis lance`, 'ok')
   }
+  // Reel gagnant → Reels d'essai : copies prêtes dans leur dossier → Posting Reels ouvert sur ce dossier, Trial coché,
+  // comptes cochés. Rien n'est lancé ici.
+  const trialReady = (folder: string, accs: { device: string; name: string }[], per: number) => {
+    setPostTypeS('reel'); try { localStorage.setItem('sf-irt-post-type', 'reel') } catch { /* noop */ }
+    setSrc('reel', { mode: 'folder', folder })
+    setReelTrial(true); try { localStorage.setItem('sf-irt-reel-trial', '1') } catch { /* noop */ }
+    setSessMax(per); try { localStorage.setItem('sf-irt-sess-max', String(per)) } catch { /* noop */ }
+    setTrialReel(null)
+    launchOn('reel', accs)
+  }
   const LogPanel = () => {
     if (!logs.length && !running) return runHistory.length ? (
       <div style={{ ...card, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -2424,7 +2436,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={!dataReady} reading={statsProg}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={followedAccounts()} entries90={resEntries} byName={myName} onLaunch={launchOn} onLink={setLink} onStatus={irt.key ? readStatusNow : undefined} statusRun={statusRun}
-        onRefreshStats={() => refreshIgStats(true)} />}
+        onRefreshStats={() => refreshIgStats(true)} onTrial={running ? undefined : setTrialReel} />}
+      {trialReel && <IrtTrialRelaunch scope={bankScope} reel={trialReel} accounts={followedAccounts()} onClose={() => setTrialReel(null)} onReady={trialReady} />}
       {curTab === 'igaccounts' && irt.key && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px', padding: '10px 12px', borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
           <Toggle on={autoStatus} onClick={() => { const v = !autoStatus; setAutoStatus(v); try { localStorage.setItem('sf-irt-autoscan', v ? '1' : '0') } catch { /* noop */ } }}

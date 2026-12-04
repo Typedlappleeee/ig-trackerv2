@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04c',
+    date: '2026-12-04',
+    title: { fr: 'Relancer un Reel gagnant en Reels d’essai', en: 'Relaunch a winning Reel as Trial Reels' },
+    items: {
+      fr: [
+        'Suivi des comptes › Reels : bouton « 🧪 Trial » sur chaque Reel à 10 000 vues et plus. ScaleFlow reprend la vidéo, en fait une copie spoofée différente par publication et la range dans la Banque.',
+        'Le Posting s’ouvre ensuite tout prêt : dossier des copies choisi, option « Reel d’essai (Trial) » cochée, comptes professionnels cochés (même marché, tous, ou le compte d’origine). Rien n’est publié tant que tu n’as pas lancé.',
+        'L’option Trial reste en bêta : commence par quelques comptes.',
+      ],
+      en: [
+        'Account tracking › Reels: “🧪 Trial” button on every Reel with 10,000 views or more. ScaleFlow takes the video, makes a different spoofed copy per post and stores it in the Bank.',
+        'Posting then opens ready to go: copies folder selected, “Trial Reel” option ticked, professional accounts ticked (same market, all, or the original account). Nothing is published until you launch.',
+        'The Trial option is still in beta: start with a few accounts.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04b',
     date: '2026-12-04',
     title: { fr: 'Passer un compte en professionnel', en: 'Switch an account to professional' },

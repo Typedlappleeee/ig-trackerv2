@@ -48,7 +48,8 @@ const TABLE_WRAP: CSSProperties = { borderRadius: 14, border: `1px solid ${EDGE}
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
 type Acc = { name: string; device: string; phone: string; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; market?: Market | null }   // fresh = ajouté il y a moins de 24 h ; market = marché du compte (le sien, sinon celui de son iPhone)
 
-export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink, onStatus, statusRun }: {
+export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink, onStatus, statusRun, onTrial }: {
+  onTrial?: (r: { code: string; username: string; device: string; views: number; market: Market | null }) => void   // relancer un Reel gagnant en Reels d'essai
   onLink?: (device: string, name: string, url: string) => void   // lien CTA d'un compte modifié depuis sa fiche
   onStatus?: (accs: { device: string; name: string }[]) => void   // lire le statut Instagram maintenant
   statusRun?: StatusRun
@@ -147,7 +148,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
       </div>
 
       {view === 'reels' && (
-        <IrtReelsBoard loading={loading} reading={reading} igstats={igstats} wins={wins} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} busy={statsBusy} error={statsErr}
+        <IrtReelsBoard onTrial={onTrial} loading={loading} reading={reading} igstats={igstats} wins={wins} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} busy={statsBusy} error={statsErr}
           onRefresh={onRefreshStats ? async () => { setStatsBusy(true); setStatsErr(null); try { await onRefreshStats(); setStatsErr(lastStatsError) } finally { setStatsBusy(false) } } : undefined} />
       )}
       {view === 'crm' && (

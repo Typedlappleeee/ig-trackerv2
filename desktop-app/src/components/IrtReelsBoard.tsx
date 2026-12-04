@@ -1,7 +1,7 @@
 // iRemoTech › Résultats › Reels : les Reels publiés ces dernières 24 / 48 / 72 h (ou 7 / 30 jours) par les comptes, avec leur
 // miniature, classés par vues, les paliers winner (10k / 50k / 100k) en couleur, et un rapport par marché à copier pour
 // les consignes du jour. Données : les stats Instagram déjà lues (aucune requête de plus) — logique dans lib/irtReels.ts.
-import React, { useMemo, useState, type CSSProperties } from 'react'
+import React, { Fragment, useMemo, useState, type CSSProperties } from 'react'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import type { IgStat } from '@/lib/irtStats'
 import type { WinArchive } from '@/lib/irtWinners'
@@ -20,7 +20,9 @@ function lsGet(k: string, d: string): string { try { return localStorage.getItem
 function lsSet(k: string, v: string) { try { localStorage.setItem(k, v) } catch { /* noop */ } }
 const mLabel = (m: Market | null) => m ? MARKETS.find(x => x.k === m)?.label ?? m.toUpperCase() : 'Sans marché'
 
-export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, onRefresh, loading, reading }: {
+export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, onRefresh, loading, reading, onTrial }: {
+  /** relancer un Reel gagnant en Reels d'essai (bouton « 🧪 Trial » sur les Reels à 10 000 vues et plus) */
+  onTrial?: (r: { code: string; username: string; device: string; views: number; market: Market | null }) => void
   wins?: WinArchive                // winners (≥ 10 000 vues) gardés 30 jours, même sortis des 12 derniers Reels du compte
   accounts: ReelAccount[]          // déjà filtrés (iPhone, marché, recherche) par la page Résultats
   igstats: Record<string, IgStat>
@@ -84,7 +86,7 @@ export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, on
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
         {kpi('Reels publiés', rows.length, INK, false, undefined, `${accounts.length} compte(s)`)}
         {kpi('Vues cumulées', shortNum(rows.reduce((n, r) => n + r.views, 0)), INK)}
-        {[...TIERS].reverse().map(t => kpi(`Winners ${t.label}`, count(t.k), t.color, tier === t.k, () => setT(t.k), `≥ ${t.min.toLocaleString('fr-FR')} vues`))}
+        {[...TIERS].reverse().map(t => <Fragment key={t.k}>{kpi(`Winners ${t.label}`, count(t.k), t.color, tier === t.k, () => setT(t.k), `≥ ${t.min.toLocaleString('fr-FR')} vues`)}</Fragment>)}
       </div>
 
       {/* Rapport par marché : chiffres, winners, bonnes et mauvaises nouvelles — à copier pour les consignes du jour */}
@@ -137,6 +139,9 @@ export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, on
                   ? <img src={img} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setDead(d => new Set(d).add(r.code))} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
                   : <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 26, opacity: 0.35 }}>🎬</span>}
                 {t && <span style={{ position: 'absolute', top: 7, left: 7, fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 6, color: '#0A0A0B', background: t.color }}>{t.k === 't100' ? `🏆 ${t.label}` : t.label}</span>}
+                {t && onTrial && <button type="button" title="Relancer ce Reel en Reels d’essai (Trial) : copies spoofées, puis le Posting s’ouvre prêt à lancer"
+                  onClick={e => { e.preventDefault(); e.stopPropagation(); onTrial({ code: r.code, username: r.username, device: r.device, views: r.views, market: r.market }) }}
+                  style={{ position: 'absolute', top: 32, left: 7, height: 24, padding: '0 8px', borderRadius: 7, border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(0,0,0,0.62)', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>🧪 Trial</button>}
                 <span style={{ position: 'absolute', top: 7, right: 7, fontSize: 10.5, fontWeight: 600, padding: '2px 6px', borderRadius: 6, color: '#fff', background: 'rgba(0,0,0,0.55)' }}>{ago(new Date(r.at).toISOString()).replace(/^il y a /, '')}</span>
                 <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '22px 9px 7px', background: 'linear-gradient(180deg, transparent, rgba(0,0,0,0.85))' }}>
                   <span style={{ display: 'block', fontSize: 19, fontWeight: 800, color: t?.color ?? '#fff', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>{shortNum(r.views)}</span>
