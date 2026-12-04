@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04h',
+    date: '2026-12-04',
+    title: { fr: 'Poster toutes les X heures, N fois', en: 'Post every X hours, N times' },
+    items: {
+      fr: [
+        '« Quand et où ? » : nouveau choix « Toutes les X heures (série) ». Tu donnes l’heure du premier passage, l’intervalle et le nombre de fois — par exemple à partir de 14 h, toutes les 3 h, 4 fois : 14 h, 17 h, 20 h, 23 h. La série tourne sur le serveur et s’arrête toute seule après le dernier passage.',
+        'La liste exacte des passages s’affiche avant de créer la série, et la page Serveur dit quand elle est terminée.',
+        '« Reposter en Trial » : la description et le lieu suivent maintenant le marché de chaque compte (celui de son iPhone), et plus le marché choisi dans l’écran Posting.',
+      ],
+      en: [
+        '“When and where?”: new “Every X hours (series)” choice. You give the time of the first run, the interval and the number of times — for example from 2 pm, every 3 hours, 4 times: 2 pm, 5 pm, 8 pm, 11 pm. The series runs on the server and stops on its own after the last run.',
+        'The exact list of runs is shown before you create the series, and the Server page says when it is finished.',
+        '“Repost as Trial”: the caption and the location now follow each account’s market (its iPhone’s), no longer the market chosen on the Posting screen.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04g',
     date: '2026-12-04',
     title: { fr: 'Reposter en Trial : plus de blocage « pas professionnel »', en: 'Repost as Trial: no more “not professional” block' },

@@ -29,7 +29,7 @@ import { buildRows, inSegment, SEGMENTS, type SegKey } from '@/lib/irtCrm'
 import IrtResults from '@/components/IrtResults'
 import IrtServerRuns from '@/components/IrtServerRuns'
 import { enqueueServerRun, serversOnline, saveRoutine } from '@/lib/irtServer'
-import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fmtZoned, sameClockAsParis, browserTz } from '@/lib/irtRoutine'
+import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fmtZoned, sameClockAsParis, browserTz, makeSeries, describeSeries, SERIES_MAX } from '@/lib/irtRoutine'
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { noteSeenRead } from '@/lib/irtSeenStore'
 import { pick } from '@/lib/i18n'
@@ -424,8 +424,24 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [repeatTimes, setRepeatTimes] = useState(() => { try { return localStorage.getItem('sf-irt-repeat-times') ?? '14:00' } catch { return '14:00' } })
   const [repeatDays, setRepeatDays] = useState<number[]>([])
   const repeatClean = cleanTimes(repeatTimes.split(/[,;\s]+/))
-  /** Enregistre la routine (au lieu de lancer). Renvoie false si elle n'a pas pu être créée. */
+  // ⏱ SÉRIE : « à partir de 14 h, un passage toutes les 3 h, 4 fois » (demande du propriétaire, 04/12/2026) — une routine
+  // du serveur qui s'arrête toute seule après le dernier passage
+  const [everyOn, setEveryOn] = useState(false)
+  const [everyTime, setEveryTime] = useState(() => { try { return localStorage.getItem('sf-irt-every-time') ?? '14:00' } catch { return '14:00' } })
+  const [everyHours, setEveryHours] = useState(() => { try { return Math.max(0.5, Math.min(24, Number(localStorage.getItem('sf-irt-every-h')) || 3)) } catch { return 3 } })
+  const [everyCount, setEveryCount] = useState(() => { try { return Math.max(1, Math.min(SERIES_MAX, Number(localStorage.getItem('sf-irt-every-n')) || 4)) } catch { return 4 } })
+  const series = makeSeries(everyTime, everyHours, everyCount, Date.now())
+  /** Enregistre la routine ou la série (au lieu de lancer). Renvoie false si elle n'a pas pu être créée. */
   const saveAsRoutine = async (def: Omit<RoutineDef, 'routine' | 'times' | 'days' | 'tz'>, push: (m: string) => void): Promise<boolean> => {
+    if (everyOn) {
+      const every = makeSeries(everyTime, everyHours, everyCount, Date.now())
+      if (!every) { push('⚠ Série : heure de départ, intervalle ou nombre de fois à revoir.'); return false }
+      const full: RoutineDef = { routine: true, times: [], days: [], tz: PARIS, every, ...def }
+      const r = await saveRoutine({ orgId: currentOrg?.id ?? null, userId: user.id }, full, myName)
+      push(r.ok ? `⏱ Série créée : ${every.count} passage(s), ${describeSeries(every)} (heure de Paris) — suis-la dans l’onglet Serveur.` : `⚠ Série non créée : ${r.error}`)
+      if (r.ok) { try { localStorage.setItem('sf-irt-every-time', everyTime); localStorage.setItem('sf-irt-every-h', String(everyHours)); localStorage.setItem('sf-irt-every-n', String(everyCount)) } catch { /* noop */ } setEveryOn(false); setSrvRefresh(n => n + 1) }
+      return r.ok
+    }
     const full: RoutineDef = { routine: true, times: repeatClean, days: repeatDays, tz: PARIS, ...def }   // heures = heure de Paris pour tous
     const r = await saveRoutine({ orgId: currentOrg?.id ?? null, userId: user.id }, full, myName)
     push(r.ok ? `🔁 Routine créée : ${describeRhythm(full)}. Prochain passage le ${new Date(r.next!).toLocaleString()} — gère-la dans l’onglet Serveur.` : `⚠ Routine non créée : ${r.error}`)
@@ -449,8 +465,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // « Quand et où ? » : UN choix parmi quatre (au lieu d'un interrupteur + des options empilées) ; seul le réglage du
   // choix retenu s'affiche dessous
   const [laterOn, setLaterOn] = useState(false)
-  const launchMode: 'pc' | 'now' | 'later' | 'repeat' = !serverMode ? 'pc' : repeatOn ? 'repeat' : laterOn ? 'later' : 'now'
-  const setLaunchMode = (m: typeof launchMode) => { setServerMode(m !== 'pc'); setRepeatOn(m === 'repeat'); setLaterOn(m === 'later') }
+  const launchMode: 'pc' | 'now' | 'later' | 'repeat' | 'every' = !serverMode ? 'pc' : everyOn ? 'every' : repeatOn ? 'repeat' : laterOn ? 'later' : 'now'
+  const setLaunchMode = (m: typeof launchMode) => { setServerMode(m !== 'pc'); setRepeatOn(m === 'repeat'); setLaterOn(m === 'later'); setEveryOn(m === 'every') }
   const serverToggle = SERVER_MODE_VISIBLE && serverN !== null
     ? <div style={{ marginBottom: 12 }}>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12.5, fontWeight: 600, color: MUTED }}>Quand et où ?
@@ -458,9 +474,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             <option value="pc" style={{ background: FIELD_BG, color: INK }}>💻 Maintenant, sur ce PC</option>
             <option value="now" style={{ background: FIELD_BG, color: INK }}>☁ Maintenant, sur le serveur</option>
             <option value="later" style={{ background: FIELD_BG, color: INK }}>⏰ Plus tard, sur le serveur</option>
+            <option value="every" style={{ background: FIELD_BG, color: INK }}>⏱ Toutes les X heures (série)</option>
             <option value="repeat" style={{ background: FIELD_BG, color: INK }}>🔁 Tous les jours (routine)</option>
           </select>
-          <span style={{ fontWeight: 400, color: DIM }}>{launchMode === 'pc' ? 'ScaleFlow doit rester ouvert' : launchMode === 'now' ? 'tu peux fermer ScaleFlow' : launchMode === 'later' ? 'à la date et l’heure de ton choix' : 'se répète toute seule'}</span>
+          <span style={{ fontWeight: 400, color: DIM }}>{launchMode === 'pc' ? 'ScaleFlow doit rester ouvert' : launchMode === 'now' ? 'tu peux fermer ScaleFlow' : launchMode === 'later' ? 'à la date et l’heure de ton choix' : launchMode === 'every' ? 'un nombre de passages fixé, puis ça s’arrête' : 'se répète toute seule'}</span>
         </label>
         {launchMode !== 'pc' && !serverN && <div style={{ marginTop: 8, fontSize: 12, color: '#FCD34D' }}>Aucun serveur en ligne pour l’instant : la session attendra qu’un serveur démarre.</div>}
         {launchMode === 'later' && (
@@ -470,6 +487,21 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             <span style={{ fontSize: 12, fontWeight: 600, color: GOLD }}>heure de Paris</span>
             <span style={{ fontSize: 12, color: serverAt && !serverAtDate ? '#F87171' : MUTED }}>{serverAtDate ? `Le serveur lancera la session le ${fmtZoned(serverAtDate.getTime())} (heure de Paris).` : serverAt ? 'Cette date est déjà passée : la session partira tout de suite.' : 'Choisis la date et l’heure du lancement.'}</span>
             {serverAtDate && !sameClockAsParis(serverAtDate.getTime(), myTz) && <span style={{ fontSize: 12, color: '#FBBF24' }}>{`Ton ordinateur n’est pas à l’heure de Paris : chez toi, il sera ${fmtZoned(serverAtDate.getTime(), myTz)}.`}</span>}
+          </div>
+        )}
+        {launchMode === 'every' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8, padding: '10px 13px', borderRadius: 10, border: '1px solid rgba(233,196,106,0.35)', background: 'rgba(233,196,106,0.04)' }}>
+            <span style={{ fontSize: 13, fontWeight: 500, color: INK }}>À partir de</span>
+            <input type="time" value={everyTime} onChange={e => setEveryTime(e.target.value)} style={{ ...inp, colorScheme: 'dark', width: 112 }} />
+            <span style={{ fontSize: 12, fontWeight: 600, color: GOLD }}>heure de Paris</span>
+            <span style={{ fontSize: 13, fontWeight: 500, color: INK }}>toutes les</span>
+            <input type="number" min={0.5} max={24} step={0.5} value={everyHours} onChange={e => setEveryHours(Math.max(0.5, Math.min(24, Number(e.target.value) || 1)))} style={{ ...inp, width: 68 }} />
+            <span style={{ fontSize: 13, fontWeight: 500, color: INK }}>h,</span>
+            <input type="number" min={1} max={SERIES_MAX} value={everyCount} onChange={e => setEveryCount(Math.max(1, Math.min(SERIES_MAX, Math.floor(Number(e.target.value)) || 1)))} style={{ ...inp, width: 68 }} />
+            <span style={{ fontSize: 13, fontWeight: 500, color: INK }}>fois</span>
+            <span style={{ flexBasis: '100%', fontSize: 12, lineHeight: 1.5, color: series ? MUTED : '#F87171' }}>
+              {series ? <>{`${series.count} passage(s) : `}<b data-no-tr style={{ color: INK, fontWeight: 600 }}>{describeSeries(series)}</b>{' (heure de Paris). À chaque passage, des vidéos jamais publiées du dossier ; après le dernier, la série s’arrête toute seule.'}</> : 'Choisis l’heure du premier passage, ex. 14:00.'}
+            </span>
           </div>
         )}
         {launchMode === 'repeat' && (
@@ -1026,6 +1058,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (!irt.key || running) return
     const trialOn = over ? over.trial : reelTrial
     const proFirst = kind === 'reel' && trialOn && !!over?.proFirst   // Reel d'essai : passer d'abord le compte en pro s'il ne l'est pas
+    // Marché des descriptions et du lieu : celui choisi dans l'écran Posting pour un lancement normal (un posting = un
+    // marché) ; pour un lancement DIRECT depuis un Reel (« Reposter en Trial »), celui de CHAQUE compte — le sien, sinon
+    // celui de son iPhone (vu le 04/12/2026 : un compte USA allait recevoir une description du marché France)
+    const capOf = (dev: string, c: string): Market => over ? marketOf(dev, c) : capMarket
     const onSrv = over ? over.where === 'server' : serverMode
     const { sel, selConts } = targetsOf(only)
     const totalJobs = [...sel].reduce((n, d) => n + (selConts[d]?.size ?? 0), 0)
@@ -1044,10 +1080,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       const missing = [...sel].flatMap(dev => [...(selConts[dev] ?? [])].filter(c => !(linkOf(dev, c) || storyLink.trim())))
       if (missing.length) { setLogs([`⚠ ${missing.length} container(s) sans lien CTA — mets un lien par container ou un lien par défaut.`]); return }
     }
-    if (!over && serverMode && repeatOn) {
+    if (!over && serverMode && (repeatOn || everyOn)) {
       if (kind === 'carousel') { setLogs(['⚠ « Répéter » ne gère pas encore le carrousel : Reels, Story CTA ou warm-up.']); return }
       if (src.mode !== 'folder') { setLogs(['⚠ « Répéter » a besoin d’un dossier de la Banque comme source (pas le pool à la main) : chaque passage y prend des vidéos jamais publiées.']); return }
-      if (!repeatClean.length) { setLogs(['⚠ « Répéter » : écris au moins une heure, ex. 14:00.']); return }
+      if (!everyOn && !repeatClean.length) { setLogs(['⚠ « Répéter » : écris au moins une heure, ex. 14:00.']); return }
+      if (everyOn && !series) { setLogs(['⚠ Série : choisis l’heure du premier passage, ex. 14:00.']); return }
       if (kind !== 'story' && capMode !== 'ai' && !captions.length) { setLogs(['⚠ « Répéter » : écris au moins une légende, ou passe la description en « Auto par marché ».']); return }
       setLogs([])
       const links: Record<string, string> = {}
@@ -1135,7 +1172,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const aiCaps: Record<Market, string[]> = { fr: [], us: [], de: [] }
     if (kind !== 'story' && capMode === 'ai') {
       // Posting : UN seul marché pour tous les comptes = celui choisi (posting allemand → descriptions allemandes)
-      const need = countByMarket([...sel].flatMap(dev => [...(selConts[dev] ?? [])].flatMap(() => Array.from({ length: perAcct }, () => capMarket))), capMarket)
+      const need = countByMarket([...sel].flatMap(dev => [...(selConts[dev] ?? [])].flatMap(c => Array.from({ length: perAcct }, () => capOf(dev, c)))), capMarket)
       // tous les marchés EN MÊME TEMPS (réserve préparée en fond d'abord, puis Groq)
       const todo = MARKETS.map(x => x.k).filter(m => need[m])
       const res = await Promise.allSettled(todo.map(m => {
@@ -1187,7 +1224,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     }
     const pickCap = (dev: string, c: string): string => {
       if (kind === 'story' && ctaMode === 'ai') return aiCtas.pop() ?? ''
-      if (kind !== 'story' && capMode === 'ai') { const m = capMarket; if (!aiCaps[m].length) aiCaps[m] = shuffle(aiAll[m]); return aiCaps[m].pop() ?? '' }
+      if (kind !== 'story' && capMode === 'ai') { const m = capOf(dev, c); if (!aiCaps[m].length) aiCaps[m] = shuffle(aiAll[m]); return aiCaps[m].pop() ?? '' }
       if (!captions.length) return ''
       if (uniqueUse) { if (!capQueue.length) capQueue = shuffle(captions); return capQueue.pop()! }
       return captions[Math.floor(Math.random() * captions.length)]
@@ -1197,7 +1234,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       dev,
       name: (() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })(),
       // Session = N posts PAR COMPTE (chaque compte coché publie N fois d'affilée, scroll entre deux posts)
-      jobs: [...(selConts[dev] ?? [])].flatMap(container => Array.from({ length: perAcct }, () => container)).map(container => { const vids = pickSet(perPost, `${dev}::${container}`); return { container, vid: vids[0], vids, caption: pickCap(dev, container), location: kind !== 'story' && capMode === 'ai' && capLocation ? pickCity(capMarket) : undefined, link: linkOf(dev, container) || storyLink.trim() } }),
+      jobs: [...(selConts[dev] ?? [])].flatMap(container => Array.from({ length: perAcct }, () => container)).map(container => { const vids = pickSet(perPost, `${dev}::${container}`); return { container, vid: vids[0], vids, caption: pickCap(dev, container), location: kind !== 'story' && capMode === 'ai' && capLocation ? pickCity(capOf(dev, container)) : undefined, link: linkOf(dev, container) || storyLink.trim() } }),
     })).filter(p => p.jobs.length)
 
     // ☁ Sur le serveur : la session part dans la file, un serveur ScaleFlow la fait tourner (ce PC peut être éteint)
@@ -1728,9 +1765,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const total = byPhone.reduce((n, p) => n + p.conts.length, 0)
     const R = startRun('farm', `Warm-up iRemoTech · ${total} compte(s)`, total); setRunId(R.id)
     const L = startIrtLog(teamScope, 'warmup')
-    if (serverMode && repeatOn) {
+    if (serverMode && (repeatOn || everyOn)) {
       R.finish(); setRunning(false); setRunId(null)
-      if (!repeatClean.length) { setLogs(['⚠ « Répéter » : écris au moins une heure, ex. 14:00.']); return }
+      if (!everyOn && !repeatClean.length) { setLogs(['⚠ « Répéter » : écris au moins une heure, ex. 14:00.']); return }
+      if (everyOn && !series) { setLogs(['⚠ Série : choisis l’heure du premier passage, ex. 14:00.']); return }
       const selM: Record<string, Set<string>> = Object.fromEntries(byPhone.map(p => [p.dev, new Set(p.conts)]))
       await saveAsRoutine({ kind: 'warmup', phones: routinePhones(new Set(byPhone.map(p => p.dev)), selM), opts: { airplaneOn, gapMin: 0, gapScroll: false, parallel, warmup: cfg } }, m => setLogs(l => [...l, m]))
       return
@@ -2471,7 +2509,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         onRefreshStats={() => refreshIgStats(true)} onTrial={running ? undefined : setTrialReel} />}
       {trialReel && <IrtTrialRelaunch scope={bankScope} reel={trialReel} accounts={followedAccounts()} onClose={() => setTrialReel(null)} onReady={trialReady}
         canServer={SERVER_MODE_VISIBLE} defaultWhere={serverMode ? 'server' : 'pc'}
-        captionHint={capMode === 'ai' ? pick({ fr: `automatique, marché ${MARKETS.find(x => x.k === capMarket)?.label ?? capMarket}`, en: `automatic, ${MARKETS.find(x => x.k === capMarket)?.label ?? capMarket} market` }) : captions.length ? pick({ fr: `${captions.length} légende(s) de ta liste`, en: `${captions.length} caption(s) from your list` }) : pick({ fr: 'aucune', en: 'none' })} />}
+        captionHint={capMode === 'ai' ? pick({ fr: 'automatique, dans le marché de chaque compte (celui de son iPhone)', en: 'automatic, in each account’s market (its iPhone’s)' }) : captions.length ? pick({ fr: `${captions.length} légende(s) de ta liste`, en: `${captions.length} caption(s) from your list` }) : pick({ fr: 'aucune', en: 'none' })} />}
       {curTab === 'igaccounts' && irt.key && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px', padding: '10px 12px', borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
           <Toggle on={autoStatus} onClick={() => { const v = !autoStatus; setAutoStatus(v); try { localStorage.setItem('sf-irt-autoscan', v ? '1' : '0') } catch { /* noop */ } }}
@@ -2628,7 +2666,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             📱 Scroller pendant la pause <Hint t="Activité naturelle sur le compte avant son post : évite le flag robot." />
           </label>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} ${postType === 'carousel' ? `carrousel${totalJobs > 1 ? 's' : ''} de ${carCount} photos` : `Reel${totalJobs > 1 ? 's' : ''}`} (${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))}) sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={postType === 'carousel' ? (onServer ? `Envoyer ${totalJobs * sessMax} carrousel(s) au serveur` : `Lancer ${totalJobs * sessMax} carrousel(s)`) : onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer ${totalJobs * sessMax} Reel(s) au serveur` : `Lancer ${totalJobs * sessMax} Reel(s)`} disabled={!totalJobs || (postType === 'carousel' ? (photoSrc.mode === 'folder' ? !photoSrc.folder : photoPool.length < carCount) : (reelSrc.mode === 'folder' ? !reelSrc.folder : !reelPool.length)) || running} running={running} onClick={() => run(postType === 'carousel' ? 'carousel' : 'reel')} checks={preflight(postType === 'carousel' ? 'carousel' : 'reel')} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} ${postType === 'carousel' ? `carrousel${totalJobs > 1 ? 's' : ''} de ${carCount} photos` : `Reel${totalJobs > 1 ? 's' : ''}`} (${targetsSummary([...sel].flatMap(d => [...(selConts[d] ?? [])]))}) sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={postType === 'carousel' ? (onServer ? `Envoyer ${totalJobs * sessMax} carrousel(s) au serveur` : `Lancer ${totalJobs * sessMax} carrousel(s)`) : onServer && everyOn ? '⏱ Créer la série' : onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer ${totalJobs * sessMax} Reel(s) au serveur` : `Lancer ${totalJobs * sessMax} Reel(s)`} disabled={!totalJobs || (postType === 'carousel' ? (photoSrc.mode === 'folder' ? !photoSrc.folder : photoPool.length < carCount) : (reelSrc.mode === 'folder' ? !reelSrc.folder : !reelPool.length)) || running} running={running} onClick={() => run(postType === 'carousel' ? 'carousel' : 'reel')} checks={preflight(postType === 'carousel' ? 'carousel' : 'reel')} />
         {LogPanel()}
         {serverRuns}
       </>)}
@@ -2777,7 +2815,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           })()}
           </>}
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} Stor${totalJobs > 1 ? 'ies' : 'y'} sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} storyAirplane /></>} label={onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer ${totalJobs} Story(s) au serveur` : `Lancer ${totalJobs} Story(s)`} disabled={!totalJobs || (storySrc.mode === 'folder' ? !storySrc.folder : !storyPool.length) || running} running={running} onClick={() => run('story')} checks={preflight('story')} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} Stor${totalJobs > 1 ? 'ies' : 'y'} sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} storyAirplane /></>} label={onServer && everyOn ? '⏱ Créer la série' : onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer ${totalJobs} Story(s) au serveur` : `Lancer ${totalJobs} Story(s)`} disabled={!totalJobs || (storySrc.mode === 'folder' ? !storySrc.folder : !storyPool.length) || running} running={running} onClick={() => run('story')} checks={preflight('story')} />
         {serverRuns}
         {LogPanel()}
       </>)}
@@ -2818,7 +2856,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           )}
           <p style={{ margin: '8px 0 0', fontSize: 11, color: DIM }}>Chaque session est aléatoire (durée, temps de visionnage, reels likés) pour rester crédible.</p>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à chauffer sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} accountMode /></>} label={onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer le warm-up au serveur (${totalJobs})` : `Lancer le warm-up (${totalJobs})`} disabled={!totalJobs || running} running={running} onClick={runWarmup} checks={preflight('warmup')} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à chauffer sur ${sel.size} iPhone${sel.size > 1 ? 's' : ''}` : 'Choisis des comptes ou containers à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} accountMode /></>} label={onServer && everyOn ? '⏱ Créer la série' : onServer && repeatOn ? '🔁 Créer la routine' : onServer ? `Envoyer le warm-up au serveur (${totalJobs})` : `Lancer le warm-up (${totalJobs})`} disabled={!totalJobs || running} running={running} onClick={runWarmup} checks={preflight('warmup')} />
         {serverRuns}
         {LogPanel()}
       </>)}

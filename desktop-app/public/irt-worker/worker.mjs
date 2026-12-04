@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '14'
+const VERSION = '15'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -449,6 +449,8 @@ async function fireRoutines() {
       const nx = await page.evaluate(([d, f]) => window.irtRoutineNext(d, f), [r.plan, Date.now()])
       const nextIso = nx ? new Date(nx).toISOString() : null
       const due = st.next || null
+      // série terminée (« toutes les 3 h, 4 fois » : plus de passage à venir, aucun en attente) : rien à faire ni à écrire
+      if (!nx && !due) continue
       // prise atomique : on avance « next » seulement si personne ne l'a déjà fait
       let q = db.from('irt_server_runs').update({ progress: { ...st, next: nextIso, ...(due ? { last: now() } : {}), lastError: null } }).eq('id', r.id).eq('status', 'routine')
       q = due ? q.eq('progress->>next', due) : q.is('progress->>next', null)

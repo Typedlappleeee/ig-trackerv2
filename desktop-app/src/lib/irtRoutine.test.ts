@@ -1,7 +1,7 @@
 import { vi, describe, it, expect } from 'vitest'
 // irtRoutine lit le marché des comptes dans les réglages d'équipe (irtTeam), qui charge le client Supabase (navigateur)
 vi.mock('./supabase', () => ({ supabase: {} }))
-import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, parisInputToUtc, utcToParisInput, fmtZoned, sameClockAsParis, PARIS, type RoutineDef, type RoutineEnv, type BankRowLite, statusDeadline, rotateByDay, SCAN_STATUS_STOP } from './irtRoutine'
+import { nextRun, cleanTimes, describeRhythm, buildRoutinePlan, parisInputToUtc, utcToParisInput, fmtZoned, sameClockAsParis, PARIS, type RoutineDef, type RoutineEnv, type BankRowLite, statusDeadline, rotateByDay, SCAN_STATUS_STOP, makeSeries, seriesTimes, describeSeries, nextParisClock, SERIES_MAX } from './irtRoutine'
 
 const opts = { airplaneOn: true, gapMin: 3, gapScroll: true, parallel: true }
 const vid = (id: string, title: string, used = 0): BankRowLite => ({ id, title, storage_path: `v/${id}.mp4`, file_url: null, used_count: used })
@@ -197,5 +197,46 @@ describe('routine Story : le lien automatique prend le domaine du marché du com
     expect(linkOf(plan, '@amy')).toBe('modele-a.com/amy')
     const old = await buildRoutinePlan({ ...base, story: { ...base.story!, phoneDomains: { d2: 'modele-b.com' } } }, mkEnv({ posted: {}, links: {}, linkDomain: 'defaut.com' }))
     expect(linkOf(old, '@lea')).toBe('modele-b.com/lea')         // programme serveur ancien : gardé dans la recette
+  })
+})
+
+describe('série : « à partir de 14 h, un passage toutes les 3 h, N fois »', () => {
+  const NOON = Date.parse('2026-12-04T11:00:00Z')   // 12 h à Paris (hiver : UTC + 1)
+  const iso = (t: number | null) => t == null ? null : new Date(t).toISOString()
+  it('le premier passage est le prochain « 14:00 » de Paris : aujourd’hui s’il est encore à venir, sinon demain', () => {
+    expect(iso(nextParisClock('14:00', NOON))).toBe('2026-12-04T13:00:00.000Z')
+    expect(iso(nextParisClock('14:00', Date.parse('2026-12-04T13:00:00Z')))).toBe('2026-12-05T13:00:00.000Z')   // 14 h pile : c'est passé
+    expect(iso(nextParisClock('9h30', NOON))).toBe('2026-12-05T08:30:00.000Z')
+    expect(nextParisClock('25:00', NOON)).toBeNull(); expect(nextParisClock('', NOON)).toBeNull()
+  })
+  it('14 h, toutes les 3 h, 4 fois : 14 h, 17 h, 20 h, 23 h — puis plus rien', () => {
+    const e = makeSeries('14:00', 3, 4, NOON)!
+    expect(seriesTimes(e).map(iso)).toEqual(['2026-12-04T13:00:00.000Z', '2026-12-04T16:00:00.000Z', '2026-12-04T19:00:00.000Z', '2026-12-04T22:00:00.000Z'])
+    expect(describeSeries(e)).toBe('04/12 14:00 · 17:00 · 20:00 · 23:00')
+    const def = { times: [], days: [], tz: PARIS, every: e }
+    expect(iso(nextRun(def, NOON))).toBe('2026-12-04T13:00:00.000Z')                       // avant le départ : le 1er passage
+    expect(iso(nextRun(def, e.start))).toBe('2026-12-04T16:00:00.000Z')                    // à 14 h pile : le suivant (strictement après)
+    expect(iso(nextRun(def, e.start + 4 * 3600_000))).toBe('2026-12-04T19:00:00.000Z')     // à 18 h : 20 h
+    expect(nextRun(def, e.start + 9 * 3600_000)).toBeNull()                                // après 23 h : série terminée
+    expect(describeRhythm(def)).toBe('Toutes les 3 h, 4 fois, à partir du 04/12 14:00')
+  })
+  it('une série qui passe minuit redit le jour ; un intervalle qui ne tombe pas juste sur 24 h reste exact', () => {
+    expect(describeSeries(makeSeries('20:00', 3, 4, NOON)!)).toBe('04/12 20:00 · 23:00 · 05/12 02:00 · 05:00')
+    const e = makeSeries('14:00', 5, 6, NOON)!   // 14 h, 19 h, 00 h, 05 h, 10 h, 15 h
+    expect(describeSeries(e)).toBe('04/12 14:00 · 19:00 · 05/12 00:00 · 05:00 · 10:00 · 15:00')
+    expect(iso(nextRun({ times: [], days: [], tz: PARIS, every: e }, e.start + 24 * 3600_000))).toBe('2026-12-05T14:00:00.000Z')   // le 6e : 15 h le lendemain
+  })
+  it('une seule fois = un seul passage ; réglages hors bornes refusés', () => {
+    const one = makeSeries('14:00', 3, 1, NOON)!
+    expect(seriesTimes(one).length).toBe(1); expect(nextRun({ times: [], days: [], tz: PARIS, every: one }, one.start)).toBeNull()
+    expect(makeSeries('14:00', 0, 4, NOON)).toBeNull(); expect(makeSeries('14:00', 30, 4, NOON)).toBeNull()
+    expect(makeSeries('14:00', 3, 0, NOON)).toBeNull(); expect(makeSeries('14:00', 3, SERIES_MAX + 1, NOON)).toBeNull()
+    expect(makeSeries('pas une heure', 3, 4, NOON)).toBeNull()
+    expect(makeSeries('14:00', 1.5, 3, NOON)!.hours).toBe(1.5)
+    expect(describeRhythm({ times: [], days: [], every: makeSeries('14:00', 1.5, 3, NOON)! })).toBe('Toutes les 1 h 30, 3 fois, à partir du 04/12 14:00')
+  })
+  it('une routine « tous les jours » n’est pas touchée par la série', () => {
+    expect(iso(nextRun({ times: ['14:00'], days: [], tz: PARIS }, NOON))).toBe('2026-12-04T13:00:00.000Z')
+    expect(iso(nextRun({ times: ['14:00'], days: [], tz: PARIS }, Date.parse('2026-12-04T13:00:00Z')))).toBe('2026-12-05T13:00:00.000Z')
   })
 })

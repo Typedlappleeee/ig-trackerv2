@@ -9,7 +9,7 @@ import {
   listRoutines, setRoutineEnabled, setRoutineOpt, setRoutineTime, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
   type ServerRun, type ServerLog, type WorkerInfo, type Routine,
 } from '@/lib/irtServer'
-import { describeRhythm, ROUTINE_LABEL, fmtZoned, PARIS, parisInputToUtc, utcToParisInput, SCAN_STATUS_STOP } from '@/lib/irtRoutine'
+import { describeRhythm, describeSeries, nextRun, ROUTINE_LABEL, fmtZoned, PARIS, parisInputToUtc, utcToParisInput, SCAN_STATUS_STOP } from '@/lib/irtRoutine'
 import { ServerTimeline, ServerFailures } from '@/components/IrtServerDay'
 import IrtServerPlan from '@/components/IrtServerPlan'
 import { confirmDialog, toast } from '@/lib/ui'
@@ -396,11 +396,13 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
         )}
         {!routines.some(r => r.def.kind !== 'scan') && (
           <div style={{ padding: '14px', borderTop: `1px solid ${EDGE}`, fontSize: 13, color: MUTED, lineHeight: 1.6 }}>
-            Aucune routine. Crée-la depuis un écran de lancement : « Quand et où ? » puis « Tous les jours (routine) ».
+            Aucune routine. Crée-la depuis un écran de lancement : « Quand et où ? » puis « Tous les jours (routine) » ou « Toutes les X heures (série) ».
           </div>
         )}
         {routines.map(r => {
           const on = r.state.enabled !== false, d = r.def
+          // série (« toutes les 3 h, 4 fois ») dont le dernier passage est fait : terminée, plus rien ne partira
+          const ended = !!d.every && nextRun(d, Date.now()) == null && !(r.state.next && Date.parse(r.state.next) > Date.now() - 3 * 3600_000)
           const accounts = d.kind === 'scan' ? (d.opts?.status === false ? 'tous les iPhones (hors jailbreak) : comptes relus, puis stats Instagram' : 'tous les iPhones (hors jailbreak) : comptes relus, stats Instagram, puis statut de chaque compte') : d.phones.map(p => `${p.name} (${p.containers ? `${p.containers.length} compte(s)` : 'tous les comptes'})`).join(' · ')
           return (
             <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 14px', borderTop: `1px solid ${EDGE}`, opacity: on ? 1 : 0.6 }}>
@@ -411,13 +413,13 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
               <span style={{ flex: '1 1 320px', minWidth: 0 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>{`${KIND_ICON[d.kind] ?? '☁'} ${ROUTINE_LABEL[d.kind]}${d.kind === 'reel' ? ` · ${d.perAcct ?? 1} par compte` : ''}`}</span>
-                  <span style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, color: GOLD, background: 'rgba(233,196,106,0.12)', border: '1px solid rgba(233,196,106,0.3)' }}>{describeRhythm(d)}</span>
+                  <span title={d.every ? `Passages (heure de Paris) : ${describeSeries(d.every)}` : undefined} style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 99, color: GOLD, background: 'rgba(233,196,106,0.12)', border: '1px solid rgba(233,196,106,0.3)' }}>{describeRhythm(d)}</span>
                 </span>
                 <span data-no-tr style={{ display: 'block', marginTop: 3, fontSize: 12, color: MUTED, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{[accounts, d.folder ? `📁 ${d.folder}` : null, r.created_by_name].filter(Boolean).join(' · ')}</span>
                 {r.state.lastError && <span data-no-tr style={{ display: 'block', marginTop: 3, fontSize: 12, color: BAD }}>{`⚠ dernier passage : ${r.state.lastError}`}</span>}
               </span>
               <span style={{ flex: 'none', textAlign: 'right', fontSize: 12, color: MUTED, lineHeight: 1.5 }}>
-                <span style={{ display: 'block', color: on ? INK : MUTED, fontWeight: 600 }}>{on ? (r.state.next ? `Prochain : ${clock(r.state.next)} · ${inTime(r.state.next)}` : 'Prochain : —') : 'En pause'}</span>
+                <span style={{ display: 'block', color: on && !ended ? INK : MUTED, fontWeight: 600 }}>{ended ? 'Série terminée' : on ? (r.state.next ? `Prochain : ${clock(r.state.next)} · ${inTime(r.state.next)}` : 'Prochain : —') : 'En pause'}</span>
                 <span style={{ display: 'block', color: DIM }}>{r.state.last ? `Dernier : ${ago(r.state.last)} · ${r.state.fired ?? 0} passage(s)` : 'Jamais lancée'}</span>
               </span>
               <span style={{ flex: 'none', display: 'flex', gap: 6 }}>
