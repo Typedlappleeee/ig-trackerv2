@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import { IS_WEB } from './platform'
 import type { ChangelogEntry } from './changelog'
+import { hasRunningRun } from './runStore'
 
 export const APP_BUILD = {
   id: typeof __BUILD_ID__ !== 'undefined' ? __BUILD_ID__ : 'dev',
@@ -60,7 +61,10 @@ function start() {
   window.addEventListener('vite:preloadError', (e) => {
     let already = false
     try { already = sessionStorage.getItem(RELOAD_KEY) === APP_BUILD.id } catch { /* */ }
-    if (!already) {
+    // JAMAIS de rechargement tout seul pendant qu'une automatisation tourne dans cet onglet (posting, Story, setup…) :
+    // il l'arrêterait net, parfois au milieu d'un post. La page demandée affiche alors « mise à jour » (ErrorBoundary)
+    // et le bandeau propose de recharger quand c'est fini.
+    if (!already && !hasRunningRun()) {
       e.preventDefault()
       try { sessionStorage.setItem(RELOAD_KEY, APP_BUILD.id) } catch { /* */ }
       window.location.reload()

@@ -5057,6 +5057,11 @@ export const EN: Dict = {
     "Une automatisation tourne déjà sur ce PC : relance le passage en pro après": "An automation is already running on this PC: relaunch the switch to pro afterwards",
     "sur le serveur": "on the server",
     "sur ce PC": "on this PC",
+    "ScaleFlow a été mis à jour": "ScaleFlow has been updated",
+    "Cette page s’ouvrira après un rechargement. Une automatisation tourne dans cet onglet : attends qu’elle soit finie avant de recharger, sinon elle s’arrête.": "This page will open after a reload. An automation is running in this tab: wait until it has finished before reloading, otherwise it stops.",
+    "Cette page s’ouvrira après un rechargement.": "This page will open after a reload.",
+    "↻ Recharger quand même (arrête l’automatisation)": "↻ Reload anyway (stops the automation)",
+    "↻ Recharger ScaleFlow": "↻ Reload ScaleFlow",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

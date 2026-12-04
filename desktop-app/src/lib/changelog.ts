@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04f',
+    date: '2026-12-04',
+    title: { fr: 'Une mise à jour ne coupe plus une automatisation', en: 'An update no longer cuts an automation' },
+    items: {
+      fr: [
+        'Quand ScaleFlow est mis à jour pendant qu’un onglet est ouvert, l’onglet ne se recharge plus tout seul si une automatisation y tourne : elle continue jusqu’au bout.',
+        'La page demandée affiche « ScaleFlow a été mis à jour » avec un bouton pour recharger quand tu veux, au lieu d’une erreur.',
+      ],
+      en: [
+        'When ScaleFlow is updated while a tab is open, the tab no longer reloads on its own if an automation is running in it: it carries on to the end.',
+        'The requested page shows “ScaleFlow has been updated” with a button to reload whenever you want, instead of an error.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04e',
     date: '2026-12-04',
     title: { fr: 'Passer un compte en pro d’un clic', en: 'Switch an account to pro in one click' },

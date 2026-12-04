@@ -307,7 +307,9 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
         </div>
       )}
       {irtShown && !irtSeen && <PageLoader />}
-      <Suspense fallback={<PageLoader />}>{content}</Suspense>
+      {/* garde : une page qui ne se charge pas (mise à jour pendant que l'onglet était ouvert) ou qui plante ne fait pas
+          tomber le reste de l'appli — menu, iRemoTech resté monté et son automatisation en cours */}
+      <Suspense fallback={<PageLoader />}><ErrorBoundary key={page} name="Page">{content}</ErrorBoundary></Suspense>
       {spot && (page === 'sfHome' || page === 'hub' || page === 'explore') && <LaunchSpotlight onClose={() => setSpot(false)} onNavigate={p => setPage(p)} />}
       <RunWidget theme={theme} />
       <Toaster />

@@ -53,6 +53,8 @@ export function startRun(kind: RunKind, label: string, total: number): RunHandle
   }
 }
 
+/** Une automatisation tourne-t-elle dans CET onglet ? (un rechargement de la page l'arrêterait net) */
+export function hasRunningRun(): boolean { for (const r of runs.values()) if (r.status === 'running') return true; return false }
 export function cancelRun(id: string) { const s = runs.get(id); if (s) { s.cancelled = true; s.detail = 'Annulation…'; emit() } }
 export function dismissRun(id: string) { runs.delete(id); emit() }
 
