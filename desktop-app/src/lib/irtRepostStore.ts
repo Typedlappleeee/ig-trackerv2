@@ -1,7 +1,7 @@
 // Winners repostés chaque jour — côté PAGE : état partagé (ligne sentinelle `__sf_reposts__` de `iremotech_device_meta`,
 // colonne `accounts`, aucun SQL) et copies prêtes dans « Winners/<code> ». Règles pures : irtWinnerRepost.ts.
 import { supabase } from './supabase'
-import { REPOST_ROW, parseRepostState, mergeReposts, winnerFolder, type RepostState } from './irtWinnerRepost'
+import { REPOST_ROW, parseRepostState, mergeReposts, winnerFolder, legacyEnabled, type RepostState } from './irtWinnerRepost'
 
 type Scope = { orgId: string | null; userId: string }
 const rowOf = (s: Scope) => s.orgId ? { scope_id: s.orgId, is_org: true } : { scope_id: s.userId, is_org: false }
@@ -13,6 +13,14 @@ export async function pullReposts(s: Scope): Promise<RepostState | null> {
   const { data, error } = await supabase.from('iremotech_device_meta').select('accounts').eq('scope_id', rowOf(s).scope_id).eq('device_id', REPOST_ROW).maybeSingle()
   if (error) return null
   const st = mergeReposts(parseRepostState(data?.accounts), cachedReposts(s))
+  if (legacyEnabled(data?.accounts)) {
+    // écrite par la 1re version (activée d'office) : on écrit « désactivé » une fois, pour que les onglets restés sur
+    // cette version arrêtent aussi (ils lisent `enabled !== false`)
+    const off: RepostState = { ...st, enabled: false, enabledAt: Date.now(), at: Date.now() }
+    keep(s, off)
+    await supabase.from('iremotech_device_meta').upsert({ ...rowOf(s), device_id: REPOST_ROW, accounts: off, updated_at: new Date().toISOString() }, { onConflict: 'scope_id,device_id' })
+    return off
+  }
   keep(s, st)
   return st
 }

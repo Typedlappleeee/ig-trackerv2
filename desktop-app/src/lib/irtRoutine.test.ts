@@ -76,7 +76,7 @@ describe('routines : plan d’un passage', () => {
   it('winner du compte : son 1er post du jour est une copie prête du winner, noté pour la journée ; sans le serveur récent, rien ne change', async () => {
     const rows = [vid('1', 'kenz 1'), vid('2', 'kenz 2'), vid('3', 'kenz 3')]
     const winnerRows = [vid('w0', 'Insta WINNER1', 0), vid('w1', 'Insta WINNER1 · copie 1', 1), vid('w2', 'Insta WINNER1 · copie 2')]
-    const reposts = { enabled: true, enabledAt: 0, at: 0, done: {}, winners: { a: { code: 'WINNER1', views: 9000, ratio: 30, base: 300, found: 1, status: 'active' as const, reposts: [], upd: 1 } } }
+    const reposts = { enabled: true, enabledAt: 1, at: 0, done: {}, winners: { a: { code: 'WINNER1', views: 90000, ratio: 300, base: 300, found: 1, status: 'active' as const, reposts: [], upd: 1 } } }
     const marked: { user: string; dev: string }[] = []
     const plan = await buildRoutinePlan({ ...def, perAcct: 2 }, env(rows, {
       bank: async f => f === 'Winners/WINNER1' ? winnerRows : rows,

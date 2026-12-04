@@ -34,7 +34,7 @@ import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { noteSeenRead } from '@/lib/irtSeenStore'
 import { pick } from '@/lib/i18n'
 import { proOf, type ProMarks } from '@/lib/irtPro'
-import { updateRepostState, dueToday, recordRepost, stopWinner, setRepostEnabled, userOf, COPY_STOCK, WINNERS_ROOT, type RepostState } from '@/lib/irtWinnerRepost'
+import { updateRepostState, dueToday, findWinner, recordRepost, stopWinner, setRepostEnabled, userOf, COPY_STOCK, WINNERS_ROOT, type RepostState } from '@/lib/irtWinnerRepost'
 import { cachedReposts, pullReposts, saveReposts, readyCopies } from '@/lib/irtRepostStore'
 import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { prepareTrialFolder } from '@/lib/irtTrialPrep'
@@ -729,12 +729,12 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Winners : repérés / jugés à chaque relecture des stats (comptes « @… » des iPhones normaux), puis copies préparées en
   // tâche de fond dans « Winners/<code> » (3 d'avance, refaites quand il en reste moins de 2 ; un PC à la fois par winner)
   useEffect(() => {
-    if (!dataReady) return
+    if (!dataReady || !repostState.enabled) return
     const users = Object.entries(conts).filter(([d]) => !teamRef.current.jb.includes(d)).flatMap(([, l]) => l.filter(c => c.startsWith('@')))
     if (!users.length) return
     const { state, changed } = updateRepostState(repostRef.current, igstats, users, Date.now())
     if (changed) { setRepostState(state); void saveReposts(teamScope, state).then(setRepostState) }
-  }, [dataReady, igstats, conts]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [dataReady, igstats, conts, repostState.enabled]) // eslint-disable-line react-hooks/exhaustive-deps
   const prepBusy = useRef(false)
   const activeWinners = Object.entries(repostState.winners).filter(([, w]) => w.status === 'active').map(([u, w]) => `${u}:${w.code}`).join(',')
   useEffect(() => {
@@ -2573,8 +2573,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={followedAccounts()} entries90={resEntries} byName={myName} onLaunch={launchOn} onLink={setLink} onStatus={irt.key ? readStatusNow : undefined} statusRun={statusRun}
         onRefreshStats={() => refreshIgStats(true)} onTrial={running ? undefined : setTrialReel}
-        reposting={Object.fromEntries(Object.values(repostState.winners).map(w => [w.code, { n: w.reposts.filter(e => !e.lost).length, done: w.status === 'done' }]))}
-        repostOf={u => repostState.winners[u]} onStopRepost={u => { editReposts(st => stopWinner(st, u, Date.now())); toast('Reposts du winner arrêtés', 'ok') }} />}
+        reposting={!repostState.enabled ? undefined : Object.fromEntries(Object.values(repostState.winners).map(w => [w.code, { n: w.reposts.filter(e => !e.lost).length, done: w.status === 'done' }]))}
+        repostOf={u => repostState.enabled ? repostState.winners[u] : undefined} onStopRepost={u => { editReposts(st => stopWinner(st, u, Date.now())); toast('Reposts du winner arrêtés', 'ok') }} />}
       {trialReel && <IrtTrialRelaunch scope={bankScope} reel={trialReel} accounts={followedAccounts()} onClose={() => setTrialReel(null)} onReady={trialReady}
         canServer={SERVER_MODE_VISIBLE} defaultWhere={serverMode ? 'server' : 'pc'}
         captionHint={capMode === 'ai' ? pick({ fr: 'automatique, dans le marché de chaque compte (celui de son iPhone)', en: 'automatic, in each account’s market (its iPhone’s)' }) : captions.length ? pick({ fr: `${captions.length} légende(s) de ta liste`, en: `${captions.length} caption(s) from your list` }) : pick({ fr: 'aucune', en: 'none' })} />}
@@ -2655,19 +2655,29 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                 <input type="checkbox" checked={reelTrial} disabled={running} onChange={e => { setReelTrial(e.target.checked); try { localStorage.setItem('sf-irt-reel-trial', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
                 🧪 Reel d’essai (Trial) <Hint t="Bêta. Le Reel est montré d’abord aux non-abonnés. Compte professionnel requis : sans l’interrupteur « Trial », rien n’est publié." />
               </label>
-              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer' }}>
-                <input type="checkbox" checked={repostState.enabled} disabled={running} onChange={e => { const on = e.target.checked; editReposts(st => setRepostEnabled(st, on, Date.now())) }} />
-                🔁 Reposter les winners chaque jour <Hint t={`Un Reel qui fait au moins 3 fois les vues habituelles du compte (et 2 000 vues) devient son « winner » : le premier post du compte de la journée en est une copie spoofée, en premier, sur ce PC comme sur le serveur et dans les routines. Chaque repost est jugé après 24 h ; après 2 reposts de suite sans résultat, le winner est arrêté. Réglage commun à toute l’équipe.`} />
-              </label>
               {reelSrc.mode === 'folder' && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: MUTED }}>Vidéos jamais publiées du dossier <Hint t="Au lancement, seules les vidéos du dossier JAMAIS publiées sont prises (y compris les nouvelles), chacune une seule fois, et jamais deux versions d’une même vidéo sur un compte." /></span>}
             </div>
-            {repostState.enabled && postType === 'reel' && (() => {
-              const now0 = Date.now()
-              const due = [...sel].flatMap(dev => [...(selConts[dev] ?? [])].filter(c => c.startsWith('@')).map(c => ({ c, w: dueToday(repostState, c, now0) }))).filter((x): x is { c: string; w: NonNullable<ReturnType<typeof dueToday>> } => !!x.w)
-              if (!due.length) return null
-              return <div style={{ margin: '-2px 0 10px', padding: '8px 11px', borderRadius: 9, border: '1px solid rgba(233,196,106,0.3)', background: 'rgba(233,196,106,0.05)', fontSize: 12.5, color: INK, lineHeight: 1.5 }}>
-                {`🔁 ${due.length} compte(s) coché(s) reposteront d’abord leur winner aujourd’hui : `}<span data-no-tr>{due.map(x => `${x.c} (${shortNum(x.w.views)} vues, ×${x.w.ratio})`).join(', ')}</span>
-              </div>
+            {postType === 'reel' && (() => {
+              // Winners reposts : case bien visible, DÉSACTIVÉE par défaut (demande du propriétaire, 04/12/2026)
+              const on = repostState.enabled, now0 = Date.now()
+              const picked = [...sel].flatMap(dev => [...(selConts[dev] ?? [])].filter(c => c.startsWith('@')))
+              const due = on
+                ? picked.map(c => ({ c, w: dueToday(repostState, c, now0) })).flatMap(x => x.w ? [{ c: x.c, views: x.w.views }] : [])
+                : picked.map(c => ({ c, w: findWinner(igstats[userOf(c)], now0, new Set(repostState.done[userOf(c)] ?? [])) })).flatMap(x => x.w ? [{ c: x.c, views: x.w.views }] : [])
+              return <label style={{ display: 'flex', gap: 12, alignItems: 'flex-start', margin: '0 0 14px', padding: '12px 14px', borderRadius: 12, cursor: running ? 'not-allowed' : 'pointer', border: on ? `1px solid ${GOLD}` : '1px dashed rgba(233,196,106,0.45)', background: on ? 'rgba(233,196,106,0.09)' : 'rgba(233,196,106,0.03)' }}>
+                <input type="checkbox" checked={on} disabled={running} onChange={e => { const v = e.target.checked; editReposts(st => setRepostEnabled(st, v, Date.now())) }} style={{ width: 18, height: 18, marginTop: 1, accentColor: GOLD, cursor: 'inherit', flex: '0 0 auto' }} />
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <b style={{ fontSize: 14, fontWeight: 700, color: INK }}>🔁 Reposter les winners en premier</b>
+                    <span style={{ padding: '1px 8px', borderRadius: 99, fontSize: 11, fontWeight: 700, color: on ? '#0A0A0B' : MUTED, background: on ? GOLD : 'rgba(255,255,255,0.06)' }}>{on ? 'Activé' : 'Désactivé'}</span>
+                  </span>
+                  <span style={{ display: 'block', marginTop: 4, fontSize: 12.5, lineHeight: 1.5, color: MUTED }}>Un Reel à 50 000 vues ou plus devient le winner du compte : chaque jour, son premier post est une copie de ce Reel, tant qu’il marche. Pas de winner à 50 000 vues → le compte poste normalement. Réglage commun à toute l’équipe, routines comprises.</span>
+                  {due.length > 0 && <span style={{ display: 'block', marginTop: 6, fontSize: 12.5, lineHeight: 1.5, color: on ? GOLD : INK }}>
+                    {on ? `${due.length} compte(s) coché(s) reposteront d’abord leur winner aujourd’hui : ` : `${due.length} compte(s) coché(s) ont un winner : `}<span data-no-tr>{due.map(x => `${x.c} (${shortNum(x.views)} vues)`).join(', ')}</span>
+                  </span>}
+                  {on && !due.length && picked.length > 0 && <span style={{ display: 'block', marginTop: 6, fontSize: 12.5, color: DIM }}>Aucun compte coché n’a de winner à reposter aujourd’hui : posts normaux.</span>}
+                </span>
+              </label>
             })()}
             {reelSrc.mode === 'pick' && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
               <button style={gold} onClick={() => setPicker('reel')}>+ Ajouter des vidéos</button>

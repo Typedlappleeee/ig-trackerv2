@@ -489,7 +489,7 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
           {head('Winner reposté chaque jour')}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: INK, lineHeight: 1.5 }}>
             <a href={reelUrl(repost.code)} target="_blank" rel="noreferrer" style={{ color: GOLD, fontWeight: 650, textDecoration: 'none' }}>{`${shortNum(repost.views)} vues`}</a>
-            <span style={{ color: MUTED }}>{`×${repost.ratio >= 10 ? Math.round(repost.ratio) : Math.round(repost.ratio * 10) / 10} par rapport à ses autres Reels`}</span>
+            {repost.ratio > 0 && <span style={{ color: MUTED }}>{`×${repost.ratio >= 10 ? Math.round(repost.ratio) : Math.round(repost.ratio * 10) / 10} par rapport à ses autres Reels`}</span>}
             {repost.status === 'active'
               ? <Pill color={GOLD}>{repost.reposts.some(e => !e.lost) ? `🔁 ${repost.reposts.filter(e => !e.lost).length} repost(s)` : '🔁 pas encore reposté'}</Pill>
               : <Pill color={MUTED}>{`Arrêté : ${repost.why ?? 'fini'}`}</Pill>}

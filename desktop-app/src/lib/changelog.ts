@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04k',
+    date: '2026-12-04',
+    title: { fr: 'Winners : seulement à 50 000 vues, case à cocher', en: 'Winners: only at 50,000 views, opt-in' },
+    items: {
+      fr: [
+        'Posting Reels : « 🔁 Reposter les winners en premier » est maintenant une carte bien visible, DÉSACTIVÉE par défaut. Rien n’est reposté tant que personne ne l’a cochée.',
+        'Seul un Reel à 50 000 vues ou plus devient le winner d’un compte. Sans winner à 50 000 vues, le compte poste normalement.',
+        'Avec des comptes cochés, la carte dit lesquels ont un winner.',
+      ],
+      en: [
+        'Reels posting: “🔁 Repost winners first” is now a clearly visible card, OFF by default. Nothing is reposted until someone ticks it.',
+        'Only a Reel with 50,000 views or more becomes an account’s winner. Without a winner at 50,000 views, the account posts normally.',
+        'With accounts ticked, the card says which ones have a winner.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04j',
     date: '2026-12-04',
     title: { fr: 'Les winners repostés chaque jour', en: 'Winners reposted every day' },

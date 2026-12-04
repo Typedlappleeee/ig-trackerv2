@@ -3,13 +3,16 @@
 // le compte ; quand ça poste, ça priorise ça ; et tant qu'il fonctionne, ça reposte ».
 //
 // Règles (pures, testées dans irtWinnerRepost.test.ts) :
-//   • winner = un Reel des 7 derniers jours qui fait au moins WIN_RATIO × la médiane des AUTRES Reels du compte (ceux de
-//     plus de 24 h, au moins 4 pour juger) et au moins WIN_MIN_VIEWS vues — relevé le 04/12/2026 sur les 156 comptes de
-//     l'agence : 6 comptes concernés ;
+//   • winner = le Reel le plus vu des 7 derniers jours, s'il a au moins WIN_MIN_VIEWS vues (50 000 : demande du
+//     propriétaire, 04/12/2026 : « si pas de winner à plus de 50k vues, juste poster normalement ») ; aucun autre critère ;
+//   • DÉSACTIVÉ tant que quelqu'un n'a pas coché la case (« pas activée par défaut », même demande) : `enabled` n'est vrai
+//     que si c'est écrit avec une heure de changement (`enabledAt`) — une ligne écrite par la 1re version (activée
+//     d'office, sans heure) reste donc désactivée ;
 //   • tant qu'il est « actif », le PREMIER post du compte de la journée (heure de Paris) est une copie spoofée de ce Reel,
 //     quelle que soit la session (PC, serveur, routine) ;
 //   • chaque repost est retrouvé dans les stats du compte (1er Reel publié après lui) et jugé après 24 h : il « marche »
-//     s'il fait au moins REPOST_OK_RATIO × la médiane d'avant ; deux reposts de suite qui ne marchent pas → winner
+//     s'il fait au moins REPOST_OK_RATIO × les vues habituelles du compte (médiane de ses autres Reels) et au moins
+//     REPOST_OK_MIN vues ; deux reposts de suite qui ne marchent pas → winner
 //     arrêté (« épuisé »), jamais repris ;
 //   • un meilleur winner sur le même compte remplace l'ancien.
 // Rangement pour tout l'espace : ligne sentinelle `__sf_reposts__` de `iremotech_device_meta` (colonne `accounts`,
@@ -18,10 +21,10 @@ import type { IgStat, RecentReel } from './irtStats'
 
 export const REPOST_ROW = '__sf_reposts__'
 export const WINNERS_ROOT = 'Winners'
-export const WIN_RATIO = 3
-export const WIN_MIN_VIEWS = 2000
+export const WIN_MIN_VIEWS = 50_000
 export const WIN_MAX_AGE_MS = 7 * 864e5
 export const REPOST_OK_RATIO = 2
+export const REPOST_OK_MIN = 1000
 export const REPOST_FAILS_TO_STOP = 2
 /** copies prêtes à garder dans le dossier d'un winner (une par jour) ; on en refait quand il en reste moins de 2 */
 export const COPY_STOCK = 3
@@ -47,7 +50,7 @@ export interface WinnerState {
 }
 /** `enabledAt` = moment où le réglage « reposter les winners » a été changé (la modification la plus récente gagne). */
 export interface RepostState { enabled: boolean; enabledAt: number; at: number; winners: Record<string, WinnerState>; done: Record<string, string[]> }
-export const emptyReposts = (): RepostState => ({ enabled: true, enabledAt: 0, at: 0, winners: {}, done: {} })
+export const emptyReposts = (): RepostState => ({ enabled: false, enabledAt: 0, at: 0, winners: {}, done: {} })
 
 export const userOf = (name: string) => name.replace(/^@/, '').trim().toLowerCase()
 export function median(nums: number[]): number {
@@ -60,7 +63,9 @@ export function parisDay(at: number): string {
 }
 
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
-/** Contenu de la ligne partagée → état (entrées abîmées ignorées ; reposts désactivés seulement si c'est écrit). Pure. */
+/** La ligne a-t-elle été écrite par la 1re version (reposts activés d'office, sans heure de changement) ? Pure. */
+export const legacyEnabled = (raw: unknown): boolean => !!raw && typeof raw === 'object' && !Array.isArray(raw) && (raw as Record<string, unknown>).enabled !== false && !(num((raw as Record<string, unknown>).enabledAt) > 0)
+/** Contenu de la ligne partagée → état (entrées abîmées ignorées ; reposts activés seulement si quelqu'un a coché la case). Pure. */
 export function parseRepostState(raw: unknown): RepostState {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
   const winners: Record<string, WinnerState> = {}
@@ -68,6 +73,7 @@ export function parseRepostState(raw: unknown): RepostState {
   for (const [u, v] of Object.entries(ws).slice(0, 2000)) {
     const w = v && typeof v === 'object' ? v as Record<string, unknown> : null
     if (!w || !/^[a-z0-9._]{1,30}$/.test(u) || typeof w.code !== 'string' || !/^[\w-]{5,40}$/.test(w.code)) continue
+    if (num(w.views) < WIN_MIN_VIEWS) continue   // repéré avec l'ancien seuil (1re version : 2 000 vues) → ignoré
     const reposts = (Array.isArray(w.reposts) ? w.reposts : []).slice(-60).flatMap(e => {
       const r = e && typeof e === 'object' ? e as Record<string, unknown> : null
       if (!r || !(num(r.at) > 0) || typeof r.dev !== 'string') return []
@@ -78,13 +84,15 @@ export function parseRepostState(raw: unknown): RepostState {
   const done: Record<string, string[]> = {}
   const ds = o.done && typeof o.done === 'object' && !Array.isArray(o.done) ? o.done as Record<string, unknown> : {}
   for (const [u, v] of Object.entries(ds).slice(0, 2000)) if (Array.isArray(v)) done[u] = v.filter((c): c is string => typeof c === 'string').slice(-30)
-  return { enabled: o.enabled !== false, enabledAt: num(o.enabledAt), at: num(o.at), winners, done }
+  return { enabled: o.enabled === true && num(o.enabledAt) > 0, enabledAt: num(o.enabledAt), at: num(o.at), winners, done }
 }
 
-/** Médiane des Reels « normaux » du compte : ceux de plus de 24 h, hors codes exclus ; null s'il y en a moins de 4. Pure. */
-export function baselineOf(recent: RecentReel[], exclude: Set<string>, now: number): number | null {
-  const v = recent.filter(r => r.code && !exclude.has(r.code) && now - r.at >= 24 * H && r.views >= 0).map(r => r.views)
-  return v.length >= 4 ? median(v) : null
+/** Vues habituelles du compte : médiane de ses Reels de plus de 24 h hors codes exclus (au moins 4), sinon de tous ses
+ *  autres Reels ; 0 s'il n'en a aucun. Pure. */
+export function baselineOf(recent: RecentReel[], exclude: Set<string>, now: number): number {
+  const others = recent.filter(r => r.code && !exclude.has(r.code) && r.views >= 0)
+  const old = others.filter(r => now - r.at >= 24 * H).map(r => r.views)
+  return old.length >= 4 ? median(old) : median(others.map(r => r.views))
 }
 /** Meilleur winner du compte d'après ses stats, en sautant les codes donnés (déjà épuisés, reposts). Pure. */
 export function findWinner(stat: IgStat | undefined, now: number, skip: Set<string> = new Set()): { code: string; views: number; ratio: number; base: number } | null {
@@ -93,10 +101,9 @@ export function findWinner(stat: IgStat | undefined, now: number, skip: Set<stri
   let best: { code: string; views: number; ratio: number; base: number } | null = null
   for (const r of recent) {
     if (!r.code || skip.has(r.code) || now - r.at > WIN_MAX_AGE_MS || r.views < WIN_MIN_VIEWS) continue
+    if (best && r.views <= best.views) continue
     const base = baselineOf(recent, new Set([...skip, r.code]), now)
-    if (base == null) continue
-    const ratio = r.views / Math.max(base, 1)
-    if (ratio >= WIN_RATIO && (!best || ratio > best.ratio)) best = { code: r.code, views: r.views, ratio: Math.round(ratio * 10) / 10, base: Math.round(base) }
+    best = { code: r.code, views: r.views, ratio: base > 0 ? Math.round(r.views / base * 10) / 10 : 0, base: Math.round(base) }   // ratio 0 = inconnu
   }
   return best
 }
@@ -115,7 +122,7 @@ export function matchReposts(w: WinnerState, recent: RecentReel[], now: number):
     const r = e.code ? byCode.get(e.code) : undefined
     if (r) {
       e.views = Math.max(e.views ?? 0, r.views)
-      if (now - r.at >= 24 * H) e.ok = e.views >= REPOST_OK_RATIO * Math.max(w.base, 1)
+      if (now - r.at >= 24 * H) e.ok = e.views >= Math.max(REPOST_OK_RATIO * w.base, REPOST_OK_MIN)
     }
     return e
   })

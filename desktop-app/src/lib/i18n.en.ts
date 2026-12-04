@@ -5117,6 +5117,9 @@ export const EN: Dict = {
     "Un Reel qui fait au moins 3 fois les vues habituelles du compte (et 2 000 vues) devient son « winner » : le premier post du compte de la journée en est une copie spoofée, en premier, sur ce PC comme sur le serveur et dans les routines. Chaque repost est jugé après 24 h ; après 2 reposts de suite sans résultat, le winner est arrêté. Réglage commun à toute l’équipe.": "A Reel that gets at least 3 times the account’s usual views (and 2,000 views) becomes its “winner”: the account’s first post of the day is a spoofed copy of it, first, on this PC as on the server and in routines. Each repost is judged after 24 h; after 2 reposts in a row without results, the winner is stopped. Setting shared by the whole team.",
     "🔁 à reposter chaque jour": "🔁 to repost every day",
     "🔁 pas encore reposté": "🔁 not reposted yet",
+    "🔁 Reposter les winners en premier": "🔁 Repost winners first",
+    "Un Reel à 50 000 vues ou plus devient le winner du compte : chaque jour, son premier post est une copie de ce Reel, tant qu’il marche. Pas de winner à 50 000 vues → le compte poste normalement. Réglage commun à toute l’équipe, routines comprises.": "A Reel with 50,000 views or more becomes the account’s winner: every day, its first post is a copy of that Reel, as long as it works. No winner at 50,000 views → the account posts normally. Setting shared by the whole team, routines included.",
+    "Aucun compte coché n’a de winner à reposter aujourd’hui : posts normaux.": "No ticked account has a winner to repost today: normal posts.",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6795,5 +6798,7 @@ export const EN: Dict = {
     ["{0} ({1} vues)", "{0} ({1} views)"],
     ["🔁 {0} compte(s) coché(s) reposteront d’abord leur winner aujourd’hui :", "🔁 {0} ticked account(s) will repost their winner first today:"],
     ["{0} ({1} vues, ×{2})", "{0} ({1} views, ×{2})"],
+    ["{0} compte(s) coché(s) reposteront d’abord leur winner aujourd’hui :", "{0} ticked account(s) will repost their winner first today:"],
+    ["{0} compte(s) coché(s) ont un winner :", "{0} ticked account(s) have a winner:"],
   ],
 }
