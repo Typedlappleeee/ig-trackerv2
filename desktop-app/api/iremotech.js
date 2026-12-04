@@ -123,6 +123,39 @@ export default async (req, res) => {
     }
     // Stats Instagram (HikerAPI) des comptes iRemoTech : abonnés, Reels publiés ces 24 h et leurs vues, Reels > 5 000 vues
     // en 48 h, Story active (et lien) — 3 requêtes HikerAPI par compte, 8 comptes max par appel (temps Vercel).
+    // Comptes qui ont publié des Reels (demande du propriétaire, 04/12/2026 : retrouver le @ derrière une liste de liens
+    // de veille). L'embed public d'Instagram ne donne rien pour les comptes restreints ; le fournisseur de données de
+    // l'appli (HikerAPI, /v1/media/by/code puis /v1/media/by/url — comme la fiche d'un Reel de la Veille) le donne.
+    // Même garde que « stats » : clé iRemoTech valide, 10 codes par appel. null = Reel introuvable ; absent = pas de
+    // réponse fiable du fournisseur (à relire plus tard).
+    if (op === 'owners') {
+      const hk = process.env.HIKERAPI_KEY
+      if (!hk) return res.status(200).json({ ok: false, error: 'HIKERAPI_KEY absente sur Vercel' })
+      const chk = await fetch(`${BASE}/devices`, { headers: auth, signal: AbortSignal.timeout(15000) })
+      if (!chk.ok) return res.status(200).json({ ok: false, error: 'clé iRemoTech refusée' })
+      const codes = [...new Set((Array.isArray(req.body?.codes) ? req.body.codes : []).map(c => String(c ?? '').trim()).filter(c => /^[A-Za-z0-9_-]{5,40}$/.test(c)))].slice(0, 10)
+      const FAIL = Symbol('fail')
+      const hget = async (path, params) => {
+        for (let a = 0; a < 2; a++) {
+          try {
+            const r = await fetch(`https://api.hikerapi.com${path}?${new URLSearchParams(params)}`, { headers: { 'x-access-key': hk, accept: 'application/json' }, signal: AbortSignal.timeout(15000) })
+            if (r.ok) return await r.json().catch(() => null)
+            if (r.status !== 429 && r.status < 500) return null
+          } catch { /* relance */ }
+          if (a === 0) await new Promise(r => setTimeout(r, 1500))
+        }
+        return FAIL
+      }
+      const owners = {}
+      await Promise.all(codes.map(async code => {
+        let m = await hget('/v1/media/by/code', { code })
+        if (!m || typeof m !== 'object') { const alt = await hget('/v1/media/by/url', { url: `https://www.instagram.com/p/${code}/` }); if (alt !== null || m !== FAIL) m = alt }
+        if (m === FAIL) return
+        const u = m && typeof m === 'object' ? (m.user?.username ?? m.owner?.username) : null
+        owners[code] = typeof u === 'string' && /^[A-Za-z0-9._]{1,30}$/.test(u) ? u.toLowerCase() : null
+      }))
+      return res.status(200).json({ ok: true, owners })
+    }
     if (op === 'stats') {
       const hk = process.env.HIKERAPI_KEY
       if (!hk) return res.status(200).json({ ok: false, error: 'HIKERAPI_KEY absente sur Vercel' })
