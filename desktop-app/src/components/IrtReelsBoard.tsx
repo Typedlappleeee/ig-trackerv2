@@ -20,7 +20,9 @@ function lsGet(k: string, d: string): string { try { return localStorage.getItem
 function lsSet(k: string, v: string) { try { localStorage.setItem(k, v) } catch { /* noop */ } }
 const mLabel = (m: Market | null) => m ? MARKETS.find(x => x.k === m)?.label ?? m.toUpperCase() : 'Sans marché'
 
-export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, onRefresh, loading, reading, onTrial }: {
+export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, onRefresh, loading, reading, onTrial, reposting }: {
+  /** winners repostés chaque jour, par code du Reel (nombre de reposts, arrêté ou non) */
+  reposting?: Record<string, { n: number; done: boolean }>
   /** reposter un Reel en Reels d'essai (bouton « 🧪 Reposter en Trial » sous chaque Reel, doré sur un Reel à palier) */
   onTrial?: (r: { code: string; username: string; device: string; views: number; market: Market | null }) => void
   wins?: WinArchive                // winners (≥ 10 000 vues) gardés 30 jours, même sortis des 12 derniers Reels du compte
@@ -149,6 +151,7 @@ export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, on
               <div style={{ padding: '7px 9px 9px' }}>
                 <div data-no-tr style={{ fontSize: 12.5, fontWeight: 600, color: INK, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>@{r.username}</div>
                 <div style={{ fontSize: 11, color: DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><span data-no-tr>{r.phone}</span>{r.market ? ` · ${mLabel(r.market)}` : ''}</div>
+                {reposting?.[r.code] && <div title={reposting[r.code].done ? 'Ce winner n’est plus reposté (reposts sans résultat, ou arrêté à la main)' : 'Winner du compte : reposté chaque jour en premier, tant qu’il marche'} style={{ marginTop: 5, fontSize: 11.5, fontWeight: 650, color: reposting[r.code].done ? MUTED : GOLD }}>{reposting[r.code].done ? `🔁 reposts arrêtés (${reposting[r.code].n})` : reposting[r.code].n ? `🔁 reposté chaque jour · ${reposting[r.code].n} fait(s)` : '🔁 à reposter chaque jour'}</div>}
                 {onTrial && <button type="button" title="Reposte ce Reel sur ce compte en Reel d’essai (Trial) : tu choisis le nombre de trials, ScaleFlow fait une copie différente pour chacun"
                   onClick={e => { e.preventDefault(); e.stopPropagation(); onTrial({ code: r.code, username: r.username, device: r.device, views: r.views, market: r.market }) }}
                   style={{ marginTop: 7, width: '100%', height: 28, borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 650, whiteSpace: 'nowrap', ...(t ? { color: '#0A0A0B', background: GOLD, border: 'none' } : { color: INK, background: 'rgba(255,255,255,0.05)', border: `1px solid ${EDGE}` }) }}>🧪 Reposter en Trial</button>}

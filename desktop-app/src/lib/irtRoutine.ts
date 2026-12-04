@@ -6,6 +6,7 @@
 // `progress` = { enabled, next, last, lastError, fired }.
 import type { Market } from './captionMarkets'
 import { isSpoofCopy } from './bankSpaces'
+import { dueToday, winnerFolder, userOf, type RepostState } from './irtWinnerRepost'
 import { autoLink, domainFor } from './irtLinks'
 import { parseTeam, accountMarket } from './irtTeam'
 import type { ServerPlan, ServerOpts, ServerJob, ServerVid, ServerLoc } from './irtServerSession'
@@ -225,6 +226,10 @@ export interface RoutineEnv {
   texts: (kind: 'caption' | 'cta', market: Market, prompt: string | undefined, n: number) => Promise<string[]>
   /** lieu au hasard du marché (sérialisé) */
   city: (market: Market) => ServerLoc | null
+  /** winners repostés chaque jour : état partagé et note des reposts prévus — programme serveur VERSION 16+ (sinon absents :
+   *  la routine poste comme avant, sans winner) */
+  reposts?: () => Promise<RepostState | null>
+  markReposts?: (list: { user: string; dev: string; at: number }[]) => Promise<void>
   rnd?: () => number
 }
 const isVideo = (r: BankRowLite) => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(r.storage_path ?? r.file_url ?? '')
@@ -330,18 +335,36 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
   // Reels : seulement des vidéos jamais publiées ; un compte ne reçoit jamais deux versions de la même vidéo d'origine
   const per = Math.max(1, Math.min(10, def.perAcct ?? 1))
   const queue = shuffle(media.filter(r => isVideo(r) && (r.used_count ?? 0) === 0))
-  const need = phones.reduce((n, p) => n + p.targets.length, 0) * per
+  // 🔁 winners : le 1er post du jour d'un compte qui a un winner actif = une copie spoofée prête de ce winner
+  const winFor = new Map<string, BankRowLite>()
+  const reposts = env.reposts ? await env.reposts().catch(() => null) : null
+  if (reposts?.enabled) {
+    const now0 = Date.now(), taken = new Set(busy)
+    for (const p of phones) for (const c of p.targets) {
+      const w = c.startsWith('@') ? dueToday(reposts, c, now0) : null
+      if (!w) continue
+      const copy = (await env.bank(winnerFolder(w.code)).catch(() => [] as BankRowLite[])).find(r => isVideo(r) && isSpoofCopy(r.title) && (r.used_count ?? 0) === 0 && !taken.has(r.id))
+      if (copy) { taken.add(copy.id); winFor.set(`${p.dev}::${c}`, copy) }
+    }
+  }
+  const need = phones.reduce((n, p) => n + p.targets.length, 0) * per - winFor.size
   if (queue.length < need) throw new Error(`il faut ${need} vidéo(s) jamais publiée(s) dans « ${def.folder} », il n’en reste que ${queue.length}`)
   const cap = def.captions ?? { mode: 'list' as const, list: [] }
   const ai = cap.mode === 'ai' && cap.market ? shuffle(await env.texts('caption', cap.market, cap.prompt, need)) : []
   if (cap.mode === 'ai' && ai.length < need) throw new Error(`descriptions : ${ai.length} générée(s) sur ${need}`)
   const capList = cap.list ?? []
   const used: Record<string, Set<string>> = Object.fromEntries(Object.entries(team.posted).map(([k, v]) => [k, new Set(v)]))
+  const winUsed = new Set<string>()
   const out = phones.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.flatMap(c => Array.from({ length: per }, (): ServerJob => {
     const own = used[`${p.dev}::${c}`] ?? (used[`${p.dev}::${c}`] = new Set())
-    let i = queue.length - 1
-    while (i >= 0 && own.has(baseOf(queue[i].title))) i--
-    const v = i >= 0 ? queue.splice(i, 1)[0] : queue.pop()!
+    const wk = `${p.dev}::${c}`, wcopy = !winUsed.has(wk) ? winFor.get(wk) : undefined
+    let v: BankRowLite
+    if (wcopy) { winUsed.add(wk); v = wcopy }
+    else {
+      let i = queue.length - 1
+      while (i >= 0 && own.has(baseOf(queue[i].title))) i--
+      v = i >= 0 ? queue.splice(i, 1)[0] : queue.pop()!
+    }
     own.add(baseOf(v.title))
     return {
       container: c, vids: [toVid(v, 'mp4')],
@@ -349,5 +372,9 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
       location: cap.mode === 'ai' && cap.location && cap.market ? env.city(cap.market) : null,
     }
   })) }))
+  if (winFor.size && env.markReposts) {
+    const at = Date.now()
+    await env.markReposts([...winFor.keys()].map(k => ({ user: userOf(k.split('::')[1]), dev: k.split('::')[0], at }))).catch(() => undefined)
+  }
   return { kind: 'reel', opts: def.opts, phones: out }
 }

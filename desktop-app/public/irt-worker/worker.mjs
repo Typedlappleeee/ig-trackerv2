@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '15'
+const VERSION = '16'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -428,6 +428,25 @@ async function routinePage() {
     // médias déjà dans une session en attente / programmée / en cours de l'espace : jamais donnés deux fois
     const { data } = await db.from('irt_server_runs').select('plan').eq('space', routineRow.space).in('status', ['queued', 'scheduled', 'running'])
     return (data ?? []).flatMap(r => (r.plan?.phones ?? []).flatMap(p => (p.jobs ?? []).flatMap(j => (j.vids ?? []).map(v => v.id))))
+  })
+  // winners repostés chaque jour (ligne __sf_reposts__) : la page moteur lit l'état, puis note les reposts qu'elle a prévus
+  await page.exposeFunction('wrreposts', async () => {
+    const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', '__sf_reposts__').maybeSingle()
+    return data?.accounts ?? null
+  })
+  await page.exposeFunction('wrrepostMark', async list => {
+    if (!Array.isArray(list) || !list.length) return
+    const scope_id = routineRow.org_id ?? routineRow.user_id
+    const { data, error } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', scope_id).eq('device_id', '__sf_reposts__').maybeSingle()
+    if (error || !data?.accounts || typeof data.accounts !== 'object') return
+    const st = { ...data.accounts, winners: { ...(data.accounts.winners || {}) } }
+    for (const e of list.slice(0, 500)) {
+      const u = String(e?.user || '').toLowerCase(), w = st.winners[u]
+      if (!w || !(Number(e.at) > 0) || typeof e.dev !== 'string') continue
+      st.winners[u] = { ...w, reposts: [...(Array.isArray(w.reposts) ? w.reposts : []), { at: Number(e.at), dev: e.dev }].slice(-60), upd: Number(e.at) }
+    }
+    st.at = Date.now()
+    await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!routineRow.org_id, device_id: '__sf_reposts__', accounts: st, updated_at: now() }, { onConflict: 'scope_id,device_id' })
   })
   await page.goto(`${ORIGIN}/irt-worker.html?v=${Date.now()}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.irtReady === true, null, { timeout: 120000 })

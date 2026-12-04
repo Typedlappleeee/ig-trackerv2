@@ -15,7 +15,7 @@ import type { Market } from './captionMarkets'
 export const TRIAL_ROOT = 'Trials'
 export const TRIAL_ORIGINALS = `${TRIAL_ROOT}/Originaux`
 export const TRIAL_MAX = 40
-export const trialFolder = (code: string) => `${TRIAL_ROOT}/${code}`
+export const trialFolder = (code: string, root = TRIAL_ROOT) => `${root}/${code}`
 export const trialTitle = (code: string) => `Insta ${code}`
 
 type Row = { id: string; title: string; folder: string | null; used_count: number | null; deleted_at: string | null }
@@ -28,8 +28,8 @@ export function copyNo(title: string, base: string): number | null {
 /** État de la Banque pour ce Reel : l'original encore là, les copies prêtes (jamais publiées, dans son dossier), et les
  *  numéros des copies à créer pour en avoir `wanted` — jamais un numéro déjà pris, même par une copie publiée ou mise à
  *  la corbeille. Pure. */
-export function trialPlan(rows: Row[], code: string, wanted: number): { originalId: string | null; ready: number; make: number[] } {
-  const base = trialTitle(code), folder = trialFolder(code)
+export function trialPlan(rows: Row[], code: string, wanted: number, root = TRIAL_ROOT): { originalId: string | null; ready: number; make: number[] } {
+  const base = trialTitle(code), folder = trialFolder(code, root)
   const original = rows.find(r => r.title === base && !r.deleted_at) ?? null
   const copies = rows.map(r => ({ r, n: copyNo(r.title, base) })).filter((x): x is { r: Row; n: number } => x.n != null)
   const ready = copies.filter(x => !x.r.deleted_at && (x.r.used_count ?? 0) === 0 && x.r.folder === folder).length
@@ -43,8 +43,8 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
  *  nombre de copies prêtes (peut être inférieur à `wanted` si des copies ont raté : dit au journal). Lève une erreur si
  *  le Reel ne peut pas être récupéré. */
 export async function prepareTrialFolder(scope: { orgId: string | null; userId: string }, code: string, wanted: number, market: Market | null,
-  log: (m: string) => void, stop: () => boolean = () => false): Promise<{ folder: string; ready: number }> {
-  const base = trialTitle(code), folder = trialFolder(code)
+  log: (m: string) => void, stop: () => boolean = () => false, root = TRIAL_ROOT): Promise<{ folder: string; ready: number }> {
+  const base = trialTitle(code), folder = trialFolder(code, root), originals = `${root}/Originaux`
   const read = async (): Promise<Row[]> => {
     let q = supabase.from('content_bank').select('id,title,folder,used_count,deleted_at').ilike('title', `${base.replace(/[\\%_]/g, m => `\\${m}`)}%`).limit(500)
     q = scope.orgId ? q.eq('org_id', scope.orgId) : q.eq('user_id', scope.userId).is('org_id', null)
@@ -52,16 +52,16 @@ export async function prepareTrialFolder(scope: { orgId: string | null; userId: 
     if (error) throw new Error(`Banque illisible : ${error.message}`)
     return (data ?? []) as Row[]
   }
-  let plan = trialPlan(await read(), code, wanted)
+  let plan = trialPlan(await read(), code, wanted, root)
   let originalId = plan.originalId
   if (!originalId) {
     log('⬇ Récupération de la vidéo du Reel sur Instagram…')
     const post = await downloadIgPost(reelUrl(code))
     const video = post.files.find(f => f.ext === 'mp4')
     if (!video) throw new Error('ce Reel n’a pas de vidéo à reprendre')
-    originalId = await saveOutputToBank(scope.userId, scope.orgId, video.bytes, base, 'mp4', TRIAL_ORIGINALS)
+    originalId = await saveOutputToBank(scope.userId, scope.orgId, video.bytes, base, 'mp4', originals)
     if (!originalId) throw new Error('enregistrement de la vidéo dans la Banque refusé')
-    log(`   ✓ vidéo rangée dans la Banque (« ${TRIAL_ORIGINALS} »)`)
+    log(`   ✓ vidéo rangée dans la Banque (« ${originals} »)`)
     plan = { ...plan, originalId }
   } else log('   ✓ vidéo déjà dans la Banque')
   if (!plan.make.length) { log(`   ✓ ${plan.ready} copie(s) déjà prête(s)`); return { folder, ready: plan.ready } }

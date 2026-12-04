@@ -34,7 +34,10 @@ import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { noteSeenRead } from '@/lib/irtSeenStore'
 import { pick } from '@/lib/i18n'
 import { proOf, type ProMarks } from '@/lib/irtPro'
+import { updateRepostState, dueToday, recordRepost, stopWinner, setRepostEnabled, userOf, COPY_STOCK, WINNERS_ROOT, type RepostState } from '@/lib/irtWinnerRepost'
+import { cachedReposts, pullReposts, saveReposts, readyCopies } from '@/lib/irtRepostStore'
 import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
+import { prepareTrialFolder } from '@/lib/irtTrialPrep'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
@@ -319,6 +322,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [statusReady, setStatusReady] = useState(false)
   // comptes passés en professionnel par ScaleFlow (Setup) : affichés « PRO » sans attendre le prochain statut Instagram
   const [proMarks, setProMarks] = useState<ProMarks>(() => cachedProMarks(teamScope))
+  // winners repostés chaque jour, en premier, tant qu'ils marchent (état partagé de l'espace — irtWinnerRepost.ts)
+  const [repostState, setRepostState] = useState<RepostState>(() => cachedReposts(teamScope))
+  const repostRef = useRef(repostState); repostRef.current = repostState
+  useEffect(() => {
+    let alive = true
+    const pull = () => void pullReposts(teamScope).then(st => { if (alive && st) setRepostState(st) }, () => undefined)
+    pull(); const t = setInterval(pull, 5 * 60_000)
+    return () => { alive = false; clearInterval(t) }
+  }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const editReposts = (fn: (st: RepostState) => RepostState) => { const st = fn(repostRef.current); setRepostState(st); void saveReposts(teamScope, st).then(setRepostState) }
   useEffect(() => {
     let alive = true
     const pull = () => void pullProMarks(teamScope).then(m => { if (alive && m) setProMarks(m) }, () => undefined)
@@ -713,6 +726,32 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     return () => { clearInterval(t); window.removeEventListener('focus', tick) }
   }, [irt.key, load])
   const bankScope = { orgId: currentOrg?.id ?? null, userId: user.id }
+  // Winners : repérés / jugés à chaque relecture des stats (comptes « @… » des iPhones normaux), puis copies préparées en
+  // tâche de fond dans « Winners/<code> » (3 d'avance, refaites quand il en reste moins de 2 ; un PC à la fois par winner)
+  useEffect(() => {
+    if (!dataReady) return
+    const users = Object.entries(conts).filter(([d]) => !teamRef.current.jb.includes(d)).flatMap(([, l]) => l.filter(c => c.startsWith('@')))
+    if (!users.length) return
+    const { state, changed } = updateRepostState(repostRef.current, igstats, users, Date.now())
+    if (changed) { setRepostState(state); void saveReposts(teamScope, state).then(setRepostState) }
+  }, [dataReady, igstats, conts]) // eslint-disable-line react-hooks/exhaustive-deps
+  const prepBusy = useRef(false)
+  const activeWinners = Object.entries(repostState.winners).filter(([, w]) => w.status === 'active').map(([u, w]) => `${u}:${w.code}`).join(',')
+  useEffect(() => {
+    if (!dataReady || !repostState.enabled || !activeWinners || prepBusy.current) return
+    prepBusy.current = true
+    void (async () => {
+      try {
+        for (const [u, w] of Object.entries(repostRef.current.winners)) {
+          if (w.status !== 'active' || (w.prepAt && Date.now() - w.prepAt < 20 * 60_000)) continue
+          if ((await readyCopies(bankScope, w.code)).length >= 2) continue
+          editReposts(st => st.winners[u] ? { ...st, winners: { ...st.winners, [u]: { ...st.winners[u], prepAt: Date.now() } } } : st)
+          const dev = Object.entries(contsRef2.current).find(([, l]) => l.some(c => c.toLowerCase() === `@${u}`))?.[0]
+          try { await prepareTrialFolder(bankScope, w.code, COPY_STOCK, dev ? marketOf(dev, `@${u}`) : null, () => undefined, () => false, WINNERS_ROOT) } catch { /* Reel introuvable : réessayé plus tard */ }
+        }
+      } finally { prepBusy.current = false }
+    })()
+  }, [dataReady, repostState.enabled, activeWinners]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if ((curTab === 'posting' && !storySub && (postType === 'carousel' ? photoSrc : reelSrc).mode === 'folder') || ((curTab === 'story' || storySub) && storySrc.mode === 'folder'))
       loadBankSummary(bankScope).then(setBankSum).catch(() => setBankSum(null))
@@ -1132,6 +1171,30 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       if (pool.length < before) setLogs(l => [...l, `🛡 ${before - pool.length} original(aux) laissé(s) de côté : seules les copies spoofées sont publiées, un original n’est jamais publié ni supprimé`])
       if (!pool.length) { setLogs([`⚠ Aucune copie spoofée à publier : ${src.mode === 'folder' ? `le dossier « ${src.folder} »` : 'ta sélection'} ne contient que des originaux. Ouvre la Banque, sélectionne les photos puis « Spoofer en copies ».`]); setRunning(false); return }
     }
+    // 🔁 Winners : le PREMIER post de la journée d'un compte qui a un winner actif = une copie spoofée de ce winner (Reels
+    // seulement, jamais pour un lancement direct « Reposter en Trial ») ; la session garde ses réglages (description, Trial…)
+    const winFor: Record<string, { user: string; code: string; views: number; copy: VidRef }> = {}
+    if (kind === 'reel' && !over && repostRef.current.enabled) {
+      const now0 = Date.now(), taken = new Set<string>()
+      for (const dev of sel) for (const c of selConts[dev] ?? []) {
+        if (!c.startsWith('@')) continue
+        const w = dueToday(repostRef.current, c, now0)
+        if (!w) continue
+        let copies = await readyCopies(bankScope, w.code, taken)
+        if (!copies.length) {
+          push(`🔁 Winner de ${c} : préparation d’une copie…`)
+          try { await prepareTrialFolder(bankScope, w.code, COPY_STOCK, marketOf(dev, c), m => push(`   ${m}`), () => false, WINNERS_ROOT) } catch (e) { push(`   ⚠ ${e instanceof Error ? e.message : String(e)}`) }
+          copies = await readyCopies(bankScope, w.code, taken)
+        }
+        const copy = copies[0]
+        if (!copy) { push(`⚠ Winner de ${c} : aucune copie prête → post normal`); continue }
+        taken.add(copy.id)
+        winFor[`${dev}::${c}`] = { user: userOf(c), code: w.code, views: w.views, copy: { id: copy.id, title: copy.title, storage_path: copy.storage_path, file_url: copy.file_url, used_count: copy.used_count ?? 0 } }
+      }
+      const wins = Object.entries(winFor)
+      if (wins.length) push(`🔁 ${wins.length} winner(s) reposté(s) en premier aujourd’hui : ${wins.map(([k, w]) => `${k.split('::')[1]} (${shortNum(w.views)} vues)`).join(', ')}`)
+    }
+    const winJobs = Object.keys(winFor).length
     if (noRepeat) {
       // pool choisi à la main : compteurs RELUS en base (le pool gardé dans le navigateur avait de vieux compteurs, et des
       // vidéos depuis publiées / mises à la corbeille)
@@ -1158,7 +1221,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       // dossier OU pool choisi à la main : seulement les médias jamais publiés (le texte de l'écran le promet)
       pool = pool.filter(v => (v.used_count ?? 0) === 0)
       pool = pool.filter((v, i, a) => a.findIndex(x => x.id === v.id) === i)
-      const need = totalJobs * perAcct * perPost
+      const need = totalJobs * perAcct * perPost - winJobs   // les posts de winners ne prennent rien dans le dossier
       if (pool.length < need) {
         setLogs([`⚠ Il faut ${need} ${isImg ? 'photo(s)' : 'vidéo(s)'} différente(s) jamais publiée(s), ${src.mode === 'folder' ? `le dossier « ${src.folder} » n’en a que ${pool.length}` : `le pool n’en a que ${pool.length}`} (jamais deux fois le même média). Ajoute des médias ou réduis le nombre de posts.`, `   ${totalPicked} ${isImg ? 'photo(s)' : 'vidéo(s)'} dans ${src.mode === 'folder' ? 'le dossier' : 'le pool'}, dont ${usedPicked} déjà publiée(s) — astuce : « Spoofer en copies » sur les vidéos déjà publiées crée de nouvelles copies jamais publiées.`])
         setRunning(false); return
@@ -1230,13 +1293,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       return captions[Math.floor(Math.random() * captions.length)]
     }
 
+    const winUsed = new Set<string>()   // le winner ne prend que le 1er post du compte
     const byPhone = [...sel].map(dev => ({
       dev,
       name: (() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })(),
       // Session = N posts PAR COMPTE (chaque compte coché publie N fois d'affilée, scroll entre deux posts)
-      jobs: [...(selConts[dev] ?? [])].flatMap(container => Array.from({ length: perAcct }, () => container)).map(container => { const vids = pickSet(perPost, `${dev}::${container}`); return { container, vid: vids[0], vids, caption: pickCap(dev, container), location: kind !== 'story' && capMode === 'ai' && capLocation ? pickCity(capOf(dev, container)) : undefined, link: linkOf(dev, container) || storyLink.trim() } }),
+      jobs: [...(selConts[dev] ?? [])].flatMap(container => Array.from({ length: perAcct }, () => container)).map(container => { const wk = `${dev}::${container}`, wn = winFor[wk] && !winUsed.has(wk) ? winFor[wk] : null; if (wn) winUsed.add(wk); const vids = wn ? [wn.copy] : pickSet(perPost, wk); return { container, vid: vids[0], vids, caption: pickCap(dev, container), location: kind !== 'story' && capMode === 'ai' && capLocation ? pickCity(capOf(dev, container)) : undefined, link: linkOf(dev, container) || storyLink.trim() } }),
     })).filter(p => p.jobs.length)
 
+    // winners repostés aujourd'hui : notés dès le lancement (une fois par jour et par compte, quelle que soit la session)
+    if (winJobs) editReposts(st => Object.entries(winFor).reduce((acc, [k, w]) => recordRepost(acc, w.user, k.split('::')[0], Date.now()), st))
     // ☁ Sur le serveur : la session part dans la file, un serveur ScaleFlow la fait tourner (ce PC peut être éteint)
     if (onSrv) {
       const plan: ServerPlan = {
@@ -2506,7 +2572,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={!dataReady} reading={statsProg}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={followedAccounts()} entries90={resEntries} byName={myName} onLaunch={launchOn} onLink={setLink} onStatus={irt.key ? readStatusNow : undefined} statusRun={statusRun}
-        onRefreshStats={() => refreshIgStats(true)} onTrial={running ? undefined : setTrialReel} />}
+        onRefreshStats={() => refreshIgStats(true)} onTrial={running ? undefined : setTrialReel}
+        reposting={Object.fromEntries(Object.values(repostState.winners).map(w => [w.code, { n: w.reposts.filter(e => !e.lost).length, done: w.status === 'done' }]))}
+        repostOf={u => repostState.winners[u]} onStopRepost={u => { editReposts(st => stopWinner(st, u, Date.now())); toast('Reposts du winner arrêtés', 'ok') }} />}
       {trialReel && <IrtTrialRelaunch scope={bankScope} reel={trialReel} accounts={followedAccounts()} onClose={() => setTrialReel(null)} onReady={trialReady}
         canServer={SERVER_MODE_VISIBLE} defaultWhere={serverMode ? 'server' : 'pc'}
         captionHint={capMode === 'ai' ? pick({ fr: 'automatique, dans le marché de chaque compte (celui de son iPhone)', en: 'automatic, in each account’s market (its iPhone’s)' }) : captions.length ? pick({ fr: `${captions.length} légende(s) de ta liste`, en: `${captions.length} caption(s) from your list` }) : pick({ fr: 'aucune', en: 'none' })} />}
@@ -2587,8 +2655,20 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
                 <input type="checkbox" checked={reelTrial} disabled={running} onChange={e => { setReelTrial(e.target.checked); try { localStorage.setItem('sf-irt-reel-trial', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
                 🧪 Reel d’essai (Trial) <Hint t="Bêta. Le Reel est montré d’abord aux non-abonnés. Compte professionnel requis : sans l’interrupteur « Trial », rien n’est publié." />
               </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer' }}>
+                <input type="checkbox" checked={repostState.enabled} disabled={running} onChange={e => { const on = e.target.checked; editReposts(st => setRepostEnabled(st, on, Date.now())) }} />
+                🔁 Reposter les winners chaque jour <Hint t={`Un Reel qui fait au moins 3 fois les vues habituelles du compte (et 2 000 vues) devient son « winner » : le premier post du compte de la journée en est une copie spoofée, en premier, sur ce PC comme sur le serveur et dans les routines. Chaque repost est jugé après 24 h ; après 2 reposts de suite sans résultat, le winner est arrêté. Réglage commun à toute l’équipe.`} />
+              </label>
               {reelSrc.mode === 'folder' && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: MUTED }}>Vidéos jamais publiées du dossier <Hint t="Au lancement, seules les vidéos du dossier JAMAIS publiées sont prises (y compris les nouvelles), chacune une seule fois, et jamais deux versions d’une même vidéo sur un compte." /></span>}
             </div>
+            {repostState.enabled && postType === 'reel' && (() => {
+              const now0 = Date.now()
+              const due = [...sel].flatMap(dev => [...(selConts[dev] ?? [])].filter(c => c.startsWith('@')).map(c => ({ c, w: dueToday(repostState, c, now0) }))).filter((x): x is { c: string; w: NonNullable<ReturnType<typeof dueToday>> } => !!x.w)
+              if (!due.length) return null
+              return <div style={{ margin: '-2px 0 10px', padding: '8px 11px', borderRadius: 9, border: '1px solid rgba(233,196,106,0.3)', background: 'rgba(233,196,106,0.05)', fontSize: 12.5, color: INK, lineHeight: 1.5 }}>
+                {`🔁 ${due.length} compte(s) coché(s) reposteront d’abord leur winner aujourd’hui : `}<span data-no-tr>{due.map(x => `${x.c} (${shortNum(x.w.views)} vues, ×${x.w.ratio})`).join(', ')}</span>
+              </div>
+            })()}
             {reelSrc.mode === 'pick' && <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
               <button style={gold} onClick={() => setPicker('reel')}>+ Ajouter des vidéos</button>
               <span style={{ fontSize: 12, color: MUTED }}>{reelPool.length} vidéo(s) dans le pool</span>

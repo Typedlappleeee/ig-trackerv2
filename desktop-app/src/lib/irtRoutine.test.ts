@@ -73,6 +73,27 @@ describe('routines : plan d’un passage', () => {
     expect(jobs[0].vids[0].title.startsWith('kenz 2')).toBe(false)           // @a a déjà posté « kenz 2 »
     expect(jobs.every(j => j.caption.startsWith('texte'))).toBe(true)
   })
+  it('winner du compte : son 1er post du jour est une copie prête du winner, noté pour la journée ; sans le serveur récent, rien ne change', async () => {
+    const rows = [vid('1', 'kenz 1'), vid('2', 'kenz 2'), vid('3', 'kenz 3')]
+    const winnerRows = [vid('w0', 'Insta WINNER1', 0), vid('w1', 'Insta WINNER1 · copie 1', 1), vid('w2', 'Insta WINNER1 · copie 2')]
+    const reposts = { enabled: true, enabledAt: 0, at: 0, done: {}, winners: { a: { code: 'WINNER1', views: 9000, ratio: 30, base: 300, found: 1, status: 'active' as const, reposts: [], upd: 1 } } }
+    const marked: { user: string; dev: string }[] = []
+    const plan = await buildRoutinePlan({ ...def, perAcct: 2 }, env(rows, {
+      bank: async f => f === 'Winners/WINNER1' ? winnerRows : rows,
+      reposts: async () => reposts, markReposts: async l => { marked.push(...l) },
+    }))
+    const jobs = plan.phones[0].jobs
+    expect(jobs.map(j => `${j.container}:${j.vids[0].id}`)[0]).toBe('@a:w2')     // jamais l'original, jamais une copie déjà publiée
+    expect(jobs.filter(j => j.vids[0].id.startsWith('w')).length).toBe(1)          // un seul post de winner par compte
+    expect(jobs.length).toBe(4)                                                     // 2 comptes × 2 posts, dont 3 pris dans le dossier
+    expect(marked.map(m => `${m.user}@${m.dev}`)).toEqual(['a@d1'])
+    // déjà reposté aujourd'hui → rien
+    const again = await buildRoutinePlan({ ...def, perAcct: 2 }, env([...rows, vid('4', 'kenz 4')], { bank: async f => f === 'Winners/WINNER1' ? winnerRows : [...rows, vid('4', 'kenz 4')], reposts: async () => ({ ...reposts, winners: { a: { ...reposts.winners.a, reposts: [{ at: Date.now(), dev: 'd1' }] } } }), markReposts: async () => undefined }))
+    expect(again.phones[0].jobs.some(j => j.vids[0].id.startsWith('w'))).toBe(false)
+    // programme serveur trop ancien (pas de `reposts`) : routine comme avant
+    const old = await buildRoutinePlan(def, env(rows))
+    expect(old.phones[0].jobs.some(j => j.vids[0].id.startsWith('w'))).toBe(false)
+  })
   it('pas assez de vidéos → erreur claire, rien n’est lancé', async () => {
     await expect(buildRoutinePlan({ ...def, perAcct: 3 }, env([vid('1', 'a'), vid('2', 'b')]))).rejects.toThrow(/il faut 6 vidéo\(s\).*il n’en reste que 2/)
   })

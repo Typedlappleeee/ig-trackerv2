@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-04j',
+    date: '2026-12-04',
+    title: { fr: 'Les winners repostés chaque jour', en: 'Winners reposted every day' },
+    items: {
+      fr: [
+        'Posting Reels : case « 🔁 Reposter les winners chaque jour ». Un Reel qui fait au moins 3 fois les vues habituelles du compte (et 2 000 vues minimum) devient son winner : le premier post du jour de ce compte est une copie spoofée de ce Reel, avant les autres vidéos.',
+        'Ça marche sur ce PC, sur le serveur et dans les routines. Chaque repost est jugé 24 h plus tard ; après 2 reposts de suite sans résultat, le winner est arrêté tout seul.',
+        'Suivi des comptes : la fiche du compte montre son winner, ses reposts (✓ / ✗) et un bouton « Arrêter les reposts » ; la vue Reels marque les Reels repostés.',
+      ],
+      en: [
+        'Reels posting: “🔁 Repost winners every day” option. A Reel that gets at least 3 times the account’s usual views (and at least 2,000 views) becomes its winner: the account’s first post of the day is a spoofed copy of that Reel, before the other videos.',
+        'It works on this PC, on the server and in routines. Each repost is judged 24 h later; after 2 reposts in a row without results, the winner stops by itself.',
+        'Account tracking: the account sheet shows its winner, its reposts (✓ / ✗) and a “Stop the reposts” button; the Reels view marks reposted Reels.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04i',
     date: '2026-12-04',
     title: { fr: 'Le détail de chaque routine', en: 'The detail of every routine' },

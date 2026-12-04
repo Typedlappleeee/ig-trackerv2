@@ -12,6 +12,7 @@ import { ago } from '@/lib/irtAccounts'
 import { HEALTH_LABEL, type IgStat } from '@/lib/irtStats'
 import { tierOf, reelUrl } from '@/lib/irtReels'
 import { CRM_TAGS, cachedNotes, pullNotes, saveNote, type CrmNotes, type CrmTag } from '@/lib/irtCrmNotes'
+import type { WinnerState } from '@/lib/irtWinnerRepost'
 import { buildRows, proState, SEGMENTS, inSegment, segmentCounts, sortRows, groupRows, toCsv, HEALTH_SHORT, CTA_SHORT, type CrmAccount, type CrmRow, type SegKey, type SortKey, type CrmGroup } from '@/lib/irtCrm'
 import { toast, useNarrow } from '@/lib/ui'
 
@@ -103,6 +104,9 @@ export interface CrmProps {
   onLink?: (device: string, name: string, url: string) => void   // lien CTA du compte modifié depuis sa fiche
   onStatus?: (accs: { device: string; name: string }[]) => void   // lire le statut Instagram maintenant (iRemoTech)
   statusRun?: StatusRun                                           // lectures en cours / finies, clé « iPhone::@compte »
+  /** winner du compte reposté chaque jour (irtWinnerRepost.ts) et arrêt à la main */
+  repostOf?: (user: string) => WinnerState | undefined
+  onStopRepost?: (user: string) => void
 }
 /** Lecture du statut demandée à la main, par compte (clé « iPhone::@compte ») : en attente, en cours, finie (message). */
 export type StatusRun = Record<string, { s: 'wait' | 'run' | 'ok' | 'err'; msg?: string; url?: string }>   // url = page de l'iPhone sur iRemoTech (compte à y ajouter)
@@ -394,6 +398,7 @@ export default function IrtCrm(p: CrmProps) {
       {/* Fiche rendue dans <body> (portail) : dans l'application, un bloc parent animé décale tout élément « fixed », et la
           fiche s'ouvrait tout en haut de la page au lieu de rester à l'écran (bug vu par le propriétaire le 30/11/2026) */}
       {open && irtShown && createPortal(<Sheet r={open} entries={p.entries ?? []} onClose={() => setOpenKey(null)} canLaunch={!!p.onLaunch} onLaunch={k => { setOpenKey(null); launch(k, [open]) }} run={p.statusRun?.[open.key]} onStatus={p.onStatus ? () => p.onStatus!([{ device: open.device, name: open.name }]) : undefined} onLink={p.onLink ? url => p.onLink!(open.device, open.name, url) : undefined}
+        repost={p.repostOf?.(open.user)} onStopRepost={p.onStopRepost ? () => p.onStopRepost!(open.user) : undefined}
         onNote={patch => void saveNote(p.scope, open.user, patch, p.byName ?? null).then(setNotes, () => toast('Note non enregistrée', 'bad'))} />, document.body)}
     </div>
   )
@@ -413,7 +418,7 @@ function statePill(r: CrmRow): React.ReactNode {
   if (r.ig?.level === 'warn' && (r.health === 'ok' || r.health === 'unknown')) return <Pill color={BAD} title={`Non recommandé par Instagram : ${r.ig.issues.join(', ')}`}><Dot color={BAD} />Non recommandé</Pill>
   return r.health === 'unknown' ? null : <Pill color={HCOL[r.health]} title={HEALTH_LABEL[r.health]}><Dot color={HCOL[r.health]} />{HEALTH_SHORT[r.health]}</Pill>
 }
-function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, onStatus }: { run?: StatusRun[string]; onStatus?: () => void; r: CrmRow; entries: IrtResultEntry[]; onClose: () => void; onNote: (p: { tag?: CrmTag | null; note?: string }) => void; onLaunch: (k: 'reel' | 'story' | 'warmup' | 'pro') => void; canLaunch: boolean; onLink?: (url: string) => void }) {
+function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, onStatus, repost, onStopRepost }: { repost?: WinnerState; onStopRepost?: () => void; run?: StatusRun[string]; onStatus?: () => void; r: CrmRow; entries: IrtResultEntry[]; onClose: () => void; onNote: (p: { tag?: CrmTag | null; note?: string }) => void; onLaunch: (k: 'reel' | 'story' | 'warmup' | 'pro') => void; canLaunch: boolean; onLink?: (url: string) => void }) {
   const [note, setNote] = useState(r.note?.note ?? '')
   // champ = lien écrit À LA MAIN ; vide, le compte utilise son lien automatique (domaine/nomducompte), montré en gris
   const manual = r.ctaManual ?? (r.ctaManual === undefined ? r.ctaLink ?? '' : ''), auto = !manual && r.ctaLink ? r.ctaLink : ''
@@ -480,6 +485,21 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
           {box('Meilleur 72 h', r.best ? shortNum(r.best.views) : '—', undefined, r.tier?.color ?? INK)}
         </div>
 
+        {repost && <>
+          {head('Winner reposté chaque jour')}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: INK, lineHeight: 1.5 }}>
+            <a href={reelUrl(repost.code)} target="_blank" rel="noreferrer" style={{ color: GOLD, fontWeight: 650, textDecoration: 'none' }}>{`${shortNum(repost.views)} vues`}</a>
+            <span style={{ color: MUTED }}>{`×${repost.ratio >= 10 ? Math.round(repost.ratio) : Math.round(repost.ratio * 10) / 10} par rapport à ses autres Reels`}</span>
+            {repost.status === 'active'
+              ? <Pill color={GOLD}>{repost.reposts.some(e => !e.lost) ? `🔁 ${repost.reposts.filter(e => !e.lost).length} repost(s)` : '🔁 pas encore reposté'}</Pill>
+              : <Pill color={MUTED}>{`Arrêté : ${repost.why ?? 'fini'}`}</Pill>}
+            {repost.status === 'active' && onStopRepost && <button style={{ ...BTN, height: 28, fontSize: 12 }} onClick={onStopRepost}>Arrêter les reposts</button>}
+          </div>
+          {repost.reposts.some(e => e.code) && <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap', fontSize: 12, color: MUTED }}>
+            {repost.reposts.filter(e => e.code).slice(-8).map(e => <a key={e.at} href={reelUrl(e.code!)} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>
+              <Pill color={e.ok === false ? '#F87171' : e.ok ? '#4ADE80' : MUTED}>{`${shortNum(e.views ?? 0)}${e.ok === false ? ' ✗' : e.ok ? ' ✓' : ''}`}</Pill></a>)}
+          </div>}
+        </>}
         {head('Statut Instagram')}
         {onStatus && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
           <button style={{ ...BTN, height: 30, opacity: run?.s === 'wait' || run?.s === 'run' ? 0.6 : 1 }} disabled={run?.s === 'wait' || run?.s === 'run'} onClick={onStatus}

@@ -11,6 +11,7 @@ import { generateMarketCaptions, pickCity } from './lib/captionMarkets'
 import { generateMarketCtas } from './lib/ctaMarkets'
 import { onAccountsSeen, sameUsername } from './lib/iremotechVision'
 import { parseSeen, applyRead, devEntries, worthSaving } from './lib/irtSeen'
+import { parseRepostState } from './lib/irtWinnerRepost'
 
 type Bridge = {
   wlog: (runId: string, line: string) => Promise<void>
@@ -111,6 +112,9 @@ type RoutineBridge = {
   wrteam?: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string; linkDomains?: Partial<Record<'fr' | 'us' | 'de', string>>; linkPhones?: Record<string, string>; raw?: unknown }>
   wrdevices?: () => Promise<{ dev: string; name: string }[]>
   wrbusy?: () => Promise<string[]>
+  /** winners repostés chaque jour (programme serveur VERSION 16+) */
+  wrreposts?: () => Promise<unknown>
+  wrrepostMark?: (list: { user: string; dev: string; at: number }[]) => Promise<void>
 }
 const rb = window as unknown as RoutineBridge & { irtRoutineNext: unknown; irtBuildRoutine: unknown }
 rb.irtRoutineNext = (def: RoutineDef, from: number) => nextRun(def, from)
@@ -118,6 +122,7 @@ rb.irtBuildRoutine = async (def: RoutineDef) => {
   const plan = await buildRoutinePlan(def, {
     bank: f => rb.wrbank!(f), containers: d => rb.wrconts!(d), team: () => rb.wrteam!(), busy: () => rb.wrbusy!(),
     ...(typeof rb.wrdevices === 'function' ? { devices: () => rb.wrdevices!() } : {}),
+    ...(typeof rb.wrreposts === 'function' && typeof rb.wrrepostMark === 'function' ? { reposts: async () => parseRepostState(await rb.wrreposts!()), markReposts: (l: { user: string; dev: string; at: number }[]) => rb.wrrepostMark!(l) } : {}),
     city: m => locToServer(pickCity(m)),
     // textes générés avec le prompt gardé dans la routine (posé dans le navigateur du serveur le temps de la génération)
     texts: async (kind, market, prompt, n) => {
