@@ -6848,5 +6848,6 @@ export const EN: Dict = {
     ["{0} 🔁 « {1} » n’est plus sur cet iPhone → posté sur « {2} » à la place (compte de l’iPhone qui n’avait rien de prévu)", "{0} 🔁 “{1}” is no longer on this iPhone → posted on “{2}” instead (an account of the iPhone with nothing planned)"],
     ["{0} (« {1} » n’a rien de prévu, mais le lien de la Story a été écrit à la main pour « {2} » : pas repris)", "{0} (“{1}” has nothing planned, but the Story link was written by hand for “{2}”: not reused)"],
     ["Passages ({0})", "Runs ({0})"],
+    ["✓ {0} série(s) terminée(s)", "✓ {0} finished series"],
   ],
 }

@@ -54,6 +54,9 @@ type Filter = 'all' | 'live' | 'scheduled' | 'done' | 'bad'
 const FILTERS: { k: Filter; l: string }[] = [{ k: 'all', l: 'Toutes' }, { k: 'live', l: 'En cours' }, { k: 'scheduled', l: 'Programmées' }, { k: 'done', l: 'Terminées' }, { k: 'bad', l: 'Interrompues' }]
 const inFilter = (r: ServerRun, f: Filter) => f === 'all' ? true : f === 'live' ? r.status === 'running' || r.status === 'queued' : f === 'scheduled' ? r.status === 'scheduled' : f === 'done' ? r.status === 'done' : r.status === 'failed' || r.status === 'cancelled'
 
+/** Série (« toutes les 3 h, 5 fois ») dont le dernier passage est parti : plus rien ne se lancera. */
+const seriesEnded = (r: Routine): boolean => !!r.def.every && nextRun(r.def, Date.now()) == null && !(r.state.next && Date.parse(r.state.next) > Date.now() - 3 * 3600_000)
+
 export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = false, byName = null, onOpenServer, onNewRoutine }: {
   scope: { orgId: string | null; userId: string }; refreshKey: number; limit?: number
   full?: boolean                    // page « Serveur » complète
@@ -65,6 +68,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
   const [workers, setWorkers] = useState<WorkerInfo[] | null>(null)
   const [routines, setRoutines] = useState<Routine[]>([])
   const [openRoutine, setOpenRoutine] = useState<string | null>(null)   // routine dépliée (marché, dossier, comptes, réglages)
+  const [showEnded, setShowEnded] = useState(false)   // séries terminées : masquées (demande du propriétaire, 05/12/2026 : « quand c'est fini ça doit disparaître »)
   const [scanAt, setScanAt] = useState('04:00')   // heure du scan quotidien : statuts limités à 50 comptes / h → ~3 h, à finir avant les VA
   const [open, setOpen] = useState<string | null>(null)
   const picked = useRef(false)          // l'utilisateur a choisi lui-même la session ouverte → plus d'ouverture auto
@@ -401,10 +405,10 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
             Aucune routine. Crée-la depuis un écran de lancement : « Quand et où ? » puis « Tous les jours (routine) » ou « Toutes les X heures (série) ».
           </div>
         )}
-        {routines.map(r => {
+        {routines.filter(r => showEnded || !seriesEnded(r)).map(r => {
           const on = r.state.enabled !== false, d = r.def
           // série (« toutes les 3 h, 4 fois ») dont le dernier passage est fait : terminée, plus rien ne partira
-          const ended = !!d.every && nextRun(d, Date.now()) == null && !(r.state.next && Date.parse(r.state.next) > Date.now() - 3 * 3600_000)
+          const ended = seriesEnded(r)
           const accounts = d.kind === 'scan' ? (d.opts?.status === false ? 'tous les iPhones (hors jailbreak) : comptes relus, puis stats Instagram' : 'tous les iPhones (hors jailbreak) : comptes relus, stats Instagram, puis statut de chaque compte') : d.phones.map(p => `${p.name} (${p.containers ? `${p.containers.length} compte(s)` : 'tous les comptes'})`).join(' · ')
           const shown = openRoutine === r.id
           return (
@@ -448,6 +452,12 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
             </div>
           )
         })}
+        {routines.some(seriesEnded) && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', borderTop: `1px solid ${EDGE}`, fontSize: 12, color: DIM }}>
+            <span>{`✓ ${routines.filter(seriesEnded).length} série(s) terminée(s)`}</span>
+            <button type="button" style={{ ...btn, padding: '3px 10px', fontSize: 12 }} onClick={() => setShowEnded(v => !v)}>{showEnded ? 'Masquer' : 'Afficher'}</button>
+          </div>
+        )}
       </div>
       {list}
       <div style={{ marginTop: 10, fontSize: 12, color: DIM }}>Clique une session pour voir son détail · <span style={{ color: GOLD }}>partagé avec toute l’agence</span></div>

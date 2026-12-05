@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-05h',
+    date: '2026-12-05',
+    title: { fr: 'Routines : les séries terminées disparaissent', en: 'Routines: finished series disappear' },
+    items: {
+      fr: [
+        'Une série (« toutes les 3 h, 5 fois ») dont le dernier passage est parti ne reste plus dans la liste des routines. Une ligne discrète « ✓ N série(s) terminée(s) · Afficher » permet de la revoir (détails, passages, journal).',
+      ],
+      en: [
+        'A series (“every 3 h, 5 times”) whose last run has started no longer stays in the routines list. A discreet “✓ N finished series · Show” line lets you see it again (details, runs, log).',
+      ],
+    },
+  },
+  {
     id: '2026-12-05g',
     date: '2026-12-05',
     title: { fr: 'iRemoTech : Instagram plus installé sur un iPhone', en: 'iRemoTech: Instagram no longer installed on an iPhone' },
