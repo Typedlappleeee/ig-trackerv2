@@ -1382,7 +1382,12 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           if (ji > 0 && job.container.startsWith('@') && !cleaned) { push(`${tag} 🚪 fin du compte précédent → Instagram fermé`); await forceCloseForegroundApp(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() }) }
           cleaned = false
           // Story CTA : nouvelle IP avant CHAQUE compte, toujours (demande du propriétaire, non désactivable)
-          if (airplaneOn || kind === 'story') await airplaneReset(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() })
+          if ((airplaneOn || kind === 'story') && !await airplaneReset(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() })) {
+            // iPhone resté en mode avion : plus aucun post possible → arrêté avec une raison claire (même règle que le serveur)
+            phoneDown(p.name, PHONE_DOWN.airplane)
+            for (const j of p.jobs.slice(ji)) { fail(p.dev, j.container); R.tick(false); L.rec(p.dev, p.name, j.container, false, PHONE_DOWN.airplane) }
+            break
+          }
           // « @nom » = compte d'un iPhone non jailbreaké (bascule de compte) ; sinon container Crane (+ échauffement Edits)
           if (!job.container.startsWith('@')) await warmupEditsByVision(key, p.dev, job.container, { log: hooks, shouldStop: () => R.isCancelled() })
           let ok = await openTargetByVision(key, p.dev, job.container, { log: hooks, shouldStop: () => R.isCancelled() })

@@ -52,7 +52,7 @@ export interface ServerOpts {
   warmup?: ServerWarmup       // warm-up : durée et rythme
 }
 /** Raison affichée dans Résultats quand un iPhone est sauté. */
-export const PHONE_DOWN = { offline: 'iPhone injoignable (hors ligne chez iRemoTech)', locked: 'iPhone verrouillé (à déverrouiller à la main)' } as const
+export const PHONE_DOWN = { offline: 'iPhone injoignable (hors ligne chez iRemoTech)', locked: 'iPhone verrouillé (à déverrouiller à la main)', airplane: 'iPhone resté en mode avion (réseau coupé, à couper à la main)', igupdate: 'Instagram en mise à jour sur l’iPhone (« Waiting… » : à débloquer dans l’App Store)' } as const
 export interface ServerPlan { kind: ServerKind; phones: ServerPhone[]; opts: ServerOpts }
 export const KIND_LABEL: Record<ServerKind, string> = { reel: 'Reels', carousel: 'Carrousels', story: 'Story CTA', setup: 'Setup', warmup: 'Warm-up', scan: 'Scan des comptes + stats' }
 
@@ -172,7 +172,11 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
         }
         cleaned = false
         // Story CTA : nouvelle IP avant CHAQUE compte, toujours
-        if (opts.airplaneOn || kind === 'story') await airplaneReset(key, p.dev, vh)
+        if ((opts.airplaneOn || kind === 'story') && !await airplaneReset(key, p.dev, vh)) {
+          // iPhone resté en mode avion : plus aucun post possible → arrêté avec une raison claire
+          for (const [i, j] of p.jobs.entries()) if (i >= ji) { h.tick(false); rec(j.container, false, PHONE_DOWN.airplane, i) }
+          break
+        }
         if (!job.container.startsWith('@')) await warmupEditsByVision(key, p.dev, job.container, vh)
         const r = await reach(key, p.dev, job.container, vh)
         if (r === 'missing') {

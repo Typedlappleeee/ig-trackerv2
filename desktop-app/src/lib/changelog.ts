@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-05c',
+    date: '2026-12-05',
+    title: { fr: 'Plus jamais d’iPhone bloqué en mode avion', en: 'No more iPhones stuck in airplane mode' },
+    items: {
+      fr: [
+        'Après chaque changement d’IP, ScaleFlow vérifie que l’iPhone a bien retrouvé le réseau. S’il est resté en mode avion, il le coupe par Réglages › Mode avion (interrupteur vérifié). Avant, le repli tapait deux fois à l’aveugle dans le Centre de contrôle et pouvait laisser l’iPhone hors ligne : tous les comptes suivants rataient leur Story.',
+        'Quand le raccourci iOS d’iRemoTech ne marche pas, le changement d’IP passe par les Réglages (allumé puis éteint, vérifiés) avant le Centre de contrôle.',
+        'Au début de chaque session, un iPhone trouvé en mode avion est remis en ligne ; s’il ne peut pas l’être, il est sauté avec une alerte rouge claire. Même chose pour un Instagram affiché « Waiting… » (mise à jour App Store en attente).',
+      ],
+      en: [
+        'After every IP change, ScaleFlow checks the iPhone got its network back. If it stayed in airplane mode, it turns it off through Settings › Airplane Mode (switch checked). Before, the fallback tapped twice blindly in Control Center and could leave the iPhone offline: every following account failed its Story.',
+        'When iRemoTech’s iOS shortcut doesn’t work, the IP change goes through Settings (on then off, both checked) before Control Center.',
+        'At the start of every session, an iPhone found in airplane mode is put back online; if it can’t be, it’s skipped with a clear red alert. Same for Instagram showing “Waiting…” (pending App Store update).',
+      ],
+    },
+  },
+  {
     id: '2026-12-05b',
     date: '2026-12-05',
     title: { fr: 'Liste des comptes automatique + diagnostic des sessions', en: 'Automatic account list + session diagnostic' },

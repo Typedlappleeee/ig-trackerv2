@@ -172,11 +172,11 @@ export function lockScreenShown(words: { text: string; cy: number }[], H: number
  *  hors ligne chez iRemoTech — vu le 30/11/2026 sur SEDRA4 : `device_offline`, chaque compte perdait 5 minutes) ;
  *  'locked' = resté sur l'écran de verrouillage après un essai de déverrouillage (vu sur SEDRA7 après un redémarrage
  *  d'iOS en pleine session) ; 'ok' sinon. */
-export async function phoneState(key: string, deviceId: string, hooks?: VisionHooks): Promise<'ok' | 'offline' | 'locked'> {
+export async function phoneState(key: string, deviceId: string, hooks?: VisionHooks): Promise<'ok' | 'offline' | 'locked' | 'airplane' | 'igupdate'> {
   let scr = await readScreenWords(key, deviceId)
   if (!scr) { await sleep(6000); scr = await readScreenWords(key, deviceId) }
   if (!scr) { hooks?.log?.('❌ iPhone injoignable : aucune capture d’écran (éteint, débranché ou hors ligne chez iRemoTech) → iPhone sauté'); return 'offline' }
-  if (!lockScreenShown(scr.words, scr.H)) return 'ok'
+  if (!lockScreenShown(scr.words, scr.H)) return readyOrDown(key, deviceId, scr.words, scr.H, hooks)
   hooks?.log?.('🔒 iPhone sur l’écran de verrouillage → déverrouillage…')
   await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(2500)
   scr = await readScreenWords(key, deviceId)
@@ -186,6 +186,22 @@ export async function phoneState(key: string, deviceId: string, hooks?: VisionHo
   }
   if (scr && lockScreenShown(scr.words, scr.H)) { hooks?.log?.('❌ iPhone resté verrouillé (code demandé ?) → iPhone sauté : déverrouille-le à la main'); return 'locked' }
   hooks?.log?.('   ✓ iPhone déverrouillé')
+  return scr ? readyOrDown(key, deviceId, scr.words, scr.H, hooks) : 'ok'
+}
+/** Écran d'ACCUEIL où l'icône d'Instagram affiche « Waiting… » / « Updating… » au lieu de son nom (mise à jour ou
+ *  téléchargement App Store en attente : l'app ne s'ouvre pas — vu le 05/12/2026 sur KENZAFR11, et les lectures de statut
+ *  d'iRemoTech tombaient en `app_failed_to_open` sur 8 iPhones KENZAFR ce matin-là). Accueil = au moins 4 noms d'apps
+ *  d'iOS lus (jamais un texte « waiting » dans une publication). Pure. */
+export function igWaitingShown(words: { text: string; cy: number }[], H: number): boolean {
+  const apps = /^(weather|stocks|find|home|podcasts|books|fitness|watch|contacts|files|preview|utilities|tips|translate|freeform|journal|games|passwords|telegram|gmail|shortcuts|settings|photos|camera|safari|messages|phone|music|calendar|clock|maps|notes|reminders|wallet|health)$/i
+  if (words.filter(o => apps.test(o.text.replace(/[^a-z]/gi, ''))).length < 4) return false
+  return words.some(o => /^(waiting|updating|installing)/i.test(o.text.replace(/[^a-z]/gi, '')) && o.cy > H * 0.06 && o.cy < H * 0.9)
+}
+/** Après « écran lisible et déverrouillé » : iPhone resté en MODE AVION (vu le 05/12/2026 sur KENZAFR6 et SEDRA9, toute la
+ *  journée : chaque post y ratait) → coupé, sinon 'airplane' ; Instagram en mise à jour sur l'accueil → 'igupdate'. */
+async function readyOrDown(key: string, deviceId: string, words: { text: string; cy: number }[], H: number, hooks?: VisionHooks): Promise<'ok' | 'airplane' | 'igupdate'> {
+  if (igWaitingShown(words, H)) { hooks?.log?.('❌ Instagram affiche « Waiting… » sur l’accueil : mise à jour App Store en attente, l’app ne s’ouvre pas → iPhone sauté (ouvre l’App Store sur l’iPhone pour la débloquer)'); return 'igupdate' }
+  if (!await ensureAirplaneOff(key, deviceId, hooks)) return 'airplane'
   return 'ok'
 }
 /** Avant une session : écran qui ne répond pas → recalibrage puis 2e test ; toujours mort → true (iPhone à sauter). */
@@ -242,7 +258,114 @@ async function airplaneOnScreen(key: string, deviceId: string): Promise<boolean 
   return stillAirplane(words.map(o => ({ ...o, cy: Math.min(o.cy, H * 0.03) })), W, H)
 }
 
-export async function airplaneReset(key: string, deviceId: string, hooks?: VisionHooks, holdMs = 8000): Promise<void> {
+/** Nouvelle IP (mode avion ON → OFF), puis l'état final est VÉRIFIÉ : jamais un iPhone laissé en mode avion (vu le
+ *  05/12/2026 : KENZAFR6 et SEDRA9 restés en mode avion après la Story CTA du matin, tous leurs comptes ratés ensuite ;
+ *  sur SEDRA, seul le 1er compte de chaque iPhone avait sa Story). true = réseau là ; false = iPhone resté en mode avion
+ *  (l'appelant arrête l'iPhone au lieu de rater chaque compte un par un). */
+export async function airplaneReset(key: string, deviceId: string, hooks?: VisionHooks, holdMs = 8000): Promise<boolean> {
+  await airplaneCycle(key, deviceId, hooks, holdMs)
+  if (hooks?.shouldStop?.()) return true
+  return ensureAirplaneOff(key, deviceId, hooks)
+}
+/** Ligne « Airplane Mode » de l'accueil des Réglages (mot « Airplane » à gauche). Pure. */
+export function airplaneSettingsRow<T extends { text: string; cx: number; cy: number }>(words: T[], W: number, H: number): T | null {
+  return words.find(o => /^airplane$/i.test(o.text) && o.cx < W * 0.6 && o.cy > H * 0.08 && o.cy < H * 0.7) ?? null
+}
+/** Coupe le mode avion par les RÉGLAGES (ligne « Airplane Mode » + couleur de son interrupteur) : on ne tape QUE s'il est
+ *  allumé (vert), puis on relit — jamais un tap à l'aveugle qui pourrait le rallumer (le repli « Centre de contrôle »
+ *  tapait deux fois une position fixe sans rien vérifier). 'off' = déjà coupé (interrupteur gris : la barre d'état avait
+ *  été mal lue), 'turned' = coupé à l'instant, 'stuck' = toujours allumé, null = ligne introuvable. */
+/** Réglages ouverts sur leur accueil, ligne « Airplane Mode » trouvée (null = introuvable, accueil remis). */
+async function settingsAirplane(key: string, deviceId: string, hooks?: VisionHooks): Promise<{ scr: NonNullable<Awaited<ReturnType<typeof readScreenWords>>>; row: { cx: number; cy: number } } | null> {
+  await closeControlCenterIfShown(key, deviceId, hooks)
+  await sendAction(key, deviceId, { type: 'open_app', target: 'ios_settings' })
+  await sleep(2500)
+  let scr = await readScreenWords(key, deviceId)
+  if (!scr) return null
+  const { W, H } = scr
+  // les Réglages rouvrent la DERNIÈRE page vue : flèche retour jusqu'à leur accueil
+  for (let i = 0; i < 5 && scr && !airplaneSettingsRow(scr.words, W, H) && !settingsRootShown(scr.words, H); i++) {
+    await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.096 * W), y: Math.round(0.064 * H) }); await sleep(1200)
+    scr = await readScreenWords(key, deviceId)
+  }
+  // accueil défilé vers le bas : on remonte une fois
+  if (scr && !airplaneSettingsRow(scr.words, W, H)) {
+    await sendAction(key, deviceId, { type: 'swipe', x1: Math.round(W / 2), y1: Math.round(H * 0.3), x2: Math.round(W / 2), y2: Math.round(H * 0.85), duration_ms: 300 }); await sleep(1300)
+    scr = await readScreenWords(key, deviceId)
+  }
+  const row = scr ? airplaneSettingsRow(scr.words, W, H) : null
+  if (!scr || !row) { await sendAction(key, deviceId, { type: 'press', name: 'home' }); return null }
+  return { scr, row }
+}
+/** Interrupteur « Airplane Mode » relu (true = allumé), après un tap. */
+async function airplaneToggleRead(key: string, deviceId: string, prev: boolean): Promise<boolean> {
+  const again = await readScreenWords(key, deviceId)
+  const r2 = again ? airplaneSettingsRow(again.words, again.W, again.H) : null
+  return again && r2 ? iosToggleOn(await pixelRgb(again.shot, Math.round(0.86 * again.W), r2.cy, 3)) : prev
+}
+/** Nouvelle IP par les RÉGLAGES quand le raccourci iOS d'iRemoTech ne marche pas : interrupteur allumé (vérifié vert),
+ *  attente, éteint (vérifié gris). false = ligne introuvable ou interrupteur qui ne suit pas (repli Centre de contrôle). */
+async function airplaneCycleBySettings(key: string, deviceId: string, hooks?: VisionHooks, holdMs = 8000): Promise<boolean> {
+  const got = await settingsAirplane(key, deviceId, hooks)
+  if (!got) return false
+  const { scr, row } = got
+  const x = Math.round(0.86 * scr.W)
+  let on = iosToggleOn(await pixelRgb(scr.shot, x, row.cy, 3))
+  if (!on) {
+    hooks?.log?.('✈️ Mode avion ON (Réglages)…')
+    await sendAction(key, deviceId, { type: 'tap', x, y: row.cy }); await sleep(1600)
+    on = await airplaneToggleRead(key, deviceId, on)
+    if (!on) { await sendAction(key, deviceId, { type: 'press', name: 'home' }); return false }
+    await sleep(holdMs)
+  }
+  for (let k = 0; k < 2 && on; k++) {
+    hooks?.log?.('✈️ Mode avion OFF (Réglages)…')
+    await sendAction(key, deviceId, { type: 'tap', x, y: row.cy }); await sleep(1600)
+    on = await airplaneToggleRead(key, deviceId, on)
+  }
+  await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(8000)
+  return !on
+}
+async function airplaneOffBySettings(key: string, deviceId: string, hooks?: VisionHooks): Promise<'off' | 'turned' | 'stuck' | null> {
+  const got = await settingsAirplane(key, deviceId, hooks)
+  if (!got) return null
+  const { scr, row } = got
+  const W = scr.W
+  let on = iosToggleOn(await pixelRgb(scr.shot, Math.round(0.86 * W), row.cy, 3))
+  const was = on
+  for (let k = 0; k < 2 && on; k++) {
+    hooks?.log?.('   ✈️ Réglages : « Airplane Mode » allumé → coupé')
+    await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.86 * W), y: row.cy }); await sleep(1600)
+    on = await airplaneToggleRead(key, deviceId, on)
+  }
+  await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(1500)
+  return on ? 'stuck' : was ? 'turned' : 'off'
+}
+/** L'iPhone doit avoir du RÉSEAU : mode avion lu dans la barre d'état (deux lectures) → OFF natif (sans risque s'il est déjà
+ *  coupé), puis Réglages › Airplane Mode si besoin. true = réseau (ou rien à conclure : capture impossible). */
+export async function ensureAirplaneOff(key: string, deviceId: string, hooks?: VisionHooks): Promise<boolean> {
+  if (await airplaneOnScreen(key, deviceId) !== true) return true
+  await sleep(1500)
+  if (await airplaneOnScreen(key, deviceId) !== true) return true
+  hooks?.log?.('✈️ iPhone en MODE AVION (aucun réseau dans la barre d’état) → coupure…')
+  await sendWithRetry(key, deviceId, { type: 'airplane', on: false }, 3)
+  await sleep(8000)
+  if (await airplaneOnScreen(key, deviceId) !== true) { hooks?.log?.('   ✓ mode avion coupé, réseau revenu'); return true }
+  const bySettings = await airplaneOffBySettings(key, deviceId, hooks)
+  // interrupteur des Réglages gris = pas en mode avion (barre d'état mal lue : texte blanc sur fond clair) → on continue
+  if (bySettings === 'off') { hooks?.log?.('   ✓ Réglages : mode avion déjà coupé'); return true }
+  // coupé à l'instant (interrupteur vérifié gris) : on laisse au réseau le temps de revenir
+  if (bySettings === 'turned') {
+    for (let w = 0; w < 4; w++) { await sleep(5000); if (await airplaneOnScreen(key, deviceId) !== true) break }
+    hooks?.log?.('   ✓ mode avion coupé (Réglages)')
+    return true
+  }
+  hooks?.log?.(bySettings === null
+    ? '❌ iPhone resté en MODE AVION (ligne « Airplane Mode » introuvable dans les Réglages) → à couper à la main'
+    : '❌ iPhone resté en MODE AVION malgré la coupure → à vérifier à la main')
+  return false
+}
+async function airplaneCycle(key: string, deviceId: string, hooks?: VisionHooks, holdMs = 8000): Promise<void> {
   // `device_ip` passe par le raccourci iOS « iRemotech » (souvent null) et chaque appel compte dans la limite
   // de débit : un appel avant, et on ne relit après que si la 1re lecture a marché.
   // JAMAIS avec Instagram à l'écran (une coupure réseau en pleine session peut déclencher une vérification) :
@@ -266,8 +389,10 @@ export async function airplaneReset(key: string, deviceId: string, hooks?: Visio
       if (!onOk && k === 0) { hooks?.log?.('   ⚠ mode avion pas activé à l’écran (réseau toujours affiché) → ON renvoyé'); await sendWithRetry(key, deviceId, { type: 'airplane', on: true }, 4); await sleep(4000) }
     }
     if (!onOk) {
-      hooks?.log?.('   ⚠ mode avion toujours pas activé → Centre de contrôle')
+      hooks?.log?.('   ⚠ mode avion toujours pas activé (raccourci iOS en panne ?) → Réglages')
       await sendWithRetry(key, deviceId, { type: 'airplane', on: false }, 2)
+      if (await airplaneCycleBySettings(key, deviceId, hooks, holdMs)) return
+      hooks?.log?.('   ⚠ Réglages sans résultat → Centre de contrôle')
       return airplaneResetByVision(key, deviceId, hooks, holdMs)
     }
     hooks?.log?.('   ✓ mode avion activé (vérifié à l’écran)')
@@ -314,7 +439,9 @@ export async function airplaneReset(key: string, deviceId: string, hooks?: Visio
     hooks?.log?.('   (IP pas encore lisible, on continue)')
     return
   }
-  hooks?.log?.('✈️ Mode avion natif refusé → Centre de contrôle')
+  hooks?.log?.('✈️ Mode avion natif refusé → Réglages')
+  if (await airplaneCycleBySettings(key, deviceId, hooks, holdMs)) return
+  hooks?.log?.('   ⚠ Réglages sans résultat → Centre de contrôle')
   await airplaneResetByVision(key, deviceId, hooks, holdMs)
   await closeControlCenterIfShown(key, deviceId, hooks)
 }

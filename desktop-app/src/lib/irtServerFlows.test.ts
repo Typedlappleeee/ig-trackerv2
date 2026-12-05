@@ -22,7 +22,7 @@ vi.mock('./pfpGenerator', () => ({ generatePfp: async () => ({ bytes: new Uint8A
 vi.mock('./studioTools', () => ({ runImageSpoof: async (b: Uint8Array) => b, SPOOF_DEVICES: [{ k: 'iphone15' }] }))
 vi.mock('./iremotechVision', () => ({
   recalibrateTouch: async () => { calls.push('recalibrate') }, disableAutoCorrect: async () => true, touchBroken: async () => false, phoneState: async () => state.phone,
-  forceCloseForegroundApp: async () => { calls.push('close') }, airplaneReset: async () => { calls.push('airplane') },
+  forceCloseForegroundApp: async () => { calls.push('close') }, airplaneReset: async () => { calls.push('airplane'); return true },
   warmupEditsByVision: async () => undefined,
   openTargetByVision: async (_k: string, _d: string, c: string) => { calls.push(`open ${c}`); return state.open },
   warmupByVision: async () => { calls.push('warmup'); return { ok: state.warm, reels: 3, likes: 0, comments: 0 } },

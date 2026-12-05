@@ -15,7 +15,7 @@ export interface RunResult { d: string; p?: string; n: string; ok: boolean; e?: 
 export function phoneAlerts(results: RunResult[] | undefined): { phone: string; why: string }[] {
   const out = new Map<string, string>()
   for (const r of results ?? []) {
-    if (r.ok || !r.e || !/^(iPhone injoignable|iPhone verrouillé|écran de l’iPhone ne répond pas|Instagram n’a pas accès aux photos)/.test(r.e)) continue
+    if (r.ok || !r.e || !/^(iPhone injoignable|iPhone verrouillé|iPhone resté en mode avion|Instagram en mise à jour|écran de l’iPhone ne répond pas|Instagram n’a pas accès aux photos)/.test(r.e)) continue
     const name = r.p || r.d
     if (!out.has(name)) out.set(name, r.e)
   }
