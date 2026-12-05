@@ -5120,6 +5120,8 @@ export const EN: Dict = {
     "🔁 Reposter les winners en premier": "🔁 Repost winners first",
     "Un Reel à 50 000 vues ou plus devient le winner du compte : chaque jour, son premier post est une copie de ce Reel, tant qu’il marche. Pas de winner à 50 000 vues → le compte poste normalement. Réglage commun à toute l’équipe, routines comprises.": "A Reel with 50,000 views or more becomes the account’s winner: every day, its first post is a copy of that Reel, as long as it works. No winner at 50,000 views → the account posts normally. Setting shared by the whole team, routines included.",
     "Aucun compte coché n’a de winner à reposter aujourd’hui : posts normaux.": "No ticked account has a winner to repost today: normal posts.",
+    "⚠ Liste des comptes pas à jour": "⚠ Account list out of date",
+    "Mettre à jour": "Update",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6800,5 +6802,10 @@ export const EN: Dict = {
     ["{0} ({1} vues, ×{2})", "{0} ({1} views, ×{2})"],
     ["{0} compte(s) coché(s) reposteront d’abord leur winner aujourd’hui :", "{0} ticked account(s) will repost their winner first today:"],
     ["{0} compte(s) coché(s) ont un winner :", "{0} ticked account(s) have a winner:"],
+    ["🔄 Liste des comptes recalée sur iRemoTech : {0} ajouté(s){1}, {2} retiré(s){3}", "🔄 Account list matched to iRemoTech: {0} added{1}, {2} removed{3}"],
+    ["Liste des comptes à jour : {0} ajouté(s), {1} retiré(s)", "Account list up to date: {0} added, {1} removed"],
+    ["{0} compte(s) ne sont plus sur leur iPhone", "{0} account(s) are no longer on their iPhone"],
+    ["{0} nouveau(x) compte(s) pas encore suivi(s)", "{0} new account(s) not tracked yet"],
+    ["(d’après la dernière lecture iRemoTech, le {0})", "(based on the latest iRemoTech reading, on {0})"],
   ],
 }

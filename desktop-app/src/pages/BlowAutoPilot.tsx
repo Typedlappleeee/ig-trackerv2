@@ -39,7 +39,7 @@ import { cachedReposts, pullReposts, saveReposts, readyCopies } from '@/lib/irtR
 import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { prepareTrialFolder } from '@/lib/irtTrialPrep'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
-import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
+import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, scanDrift, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
 import { autoLink, domainFor, hasDomain, type CtaDomain } from '@/lib/irtLinks'
 import IrtCtaDomains from '@/components/IrtCtaDomains'
@@ -324,6 +324,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [proMarks, setProMarks] = useState<ProMarks>(() => cachedProMarks(teamScope))
   // winners repostés chaque jour, en premier, tant qu'ils marchent (état partagé de l'espace — irtWinnerRepost.ts)
   const [repostState, setRepostState] = useState<RepostState>(() => cachedReposts(teamScope))
+  const [driftOpen, setDriftOpen] = useState(false)   // détail du bandeau « Liste des comptes pas à jour » (Suivi)
   const repostRef = useRef(repostState); repostRef.current = repostState
   useEffect(() => {
     let alive = true
@@ -2184,6 +2185,24 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const cf = connOf(d.public_id, c), t = ageOf(d.public_id, c)
     return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c), ...(() => { const u = c.slice(1).toLowerCase(), ig = statusView(igStatus[u]); return { ig, pro: proOf(ig, proMarks[u]) } })() }
   }))
+  // Liste des comptes de ScaleFlow comparée à la DERNIÈRE lecture iRemoTech de chaque iPhone normal (demande du
+  // propriétaire, 05/12/2026 : « trop de comptes périmés et pas les nouveaux comptes ajoutés ») : bandeau du Suivi des
+  // comptes + « Mettre à jour » (la lecture iRemoTech fait foi ; stats des nouveaux comptes lues tout de suite)
+  const listDrift = () => devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => {
+    const r = scanDrift(conts[d.public_id] ?? [], irtJobs[d.public_id] ?? [], Date.now())
+    return r ? [{ dev: d.public_id, name: deviceLabel(d), ...r }] : []
+  })
+  const syncListsFromIrt = (dr: ReturnType<typeof listDrift>) => {
+    if (!dr.length) return
+    for (const d of dr) saveDevContainers(d.dev, d.next)
+    setConts(c => { const n = { ...c }; for (const d of dr) n[d.dev] = d.next; return n })
+    setSelConts(sc => { const n = { ...sc }; for (const d of dr) if (n[d.dev]) n[d.dev] = new Set([...n[d.dev]].filter(c => d.next.includes(c))); return n })
+    const added = dr.flatMap(d => d.added), gone = dr.flatMap(d => d.gone)
+    setLogs(l => [...l.slice(-1500), `🔄 Liste des comptes recalée sur iRemoTech : ${added.length} ajouté(s)${added.length ? ` (${added.join(', ')})` : ''}, ${gone.length} retiré(s)${gone.length ? ` (${gone.join(', ')})` : ''}`])
+    if (added.length) void refreshIgStats(false, added)
+    toast(`Liste des comptes à jour : ${added.length} ajouté(s), ${gone.length} retiré(s)`, 'ok')
+    setDriftOpen(false)
+  }
   // « Avant de lancer » : ce qui ferait rater ou gêner le lancement, vu AVANT de cliquer (comptes tout neufs, déjà
   // publiés aujourd'hui, sans lien CTA, iPhone hors ligne, pas assez de médias). `bad` = le lancement en sera amputé.
   const preflight = (kind: 'reel' | 'carousel' | 'story' | 'warmup'): { tone: 'warn' | 'bad'; text: string }[] => {
@@ -2569,6 +2588,30 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
       )}
       {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setLaunchMode('repeat'); setStorySub(false); goTab('posting') }} />}
+      {curTab === 'resultats' && dataReady && (() => {
+        const dr = listDrift()
+        if (!dr.length) return null
+        const gone = dr.reduce((n, d) => n + d.gone.length, 0), added = dr.reduce((n, d) => n + d.added.length, 0)
+        const at = Math.max(...dr.map(d => d.at))
+        const parts = [gone ? `${gone} compte(s) ne sont plus sur leur iPhone` : '', added ? `${added} nouveau(x) compte(s) pas encore suivi(s)` : ''].filter(Boolean).join(' · ')
+        return <div style={{ margin: '0 0 14px', padding: '12px 14px', borderRadius: 12, border: '1px solid rgba(252,211,77,0.35)', background: 'rgba(252,211,77,0.06)' }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ flex: '1 1 320px', minWidth: 0, fontSize: 13, color: INK, lineHeight: 1.5 }}>
+              <b style={{ fontWeight: 700 }}>⚠ Liste des comptes pas à jour</b>{` — ${parts}`}
+              <span style={{ color: MUTED }}>{` (d’après la dernière lecture iRemoTech, le ${fmtZoned(at)})`}</span>
+            </span>
+            <button style={btn} onClick={() => setDriftOpen(o => !o)}>{driftOpen ? 'Masquer' : 'Détails'}</button>
+            <button style={gold} onClick={() => syncListsFromIrt(dr)}>Mettre à jour</button>
+          </div>
+          {driftOpen && <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12.5, lineHeight: 1.5 }}>
+            {dr.map(d => <div key={d.dev} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <b data-no-tr style={{ minWidth: 110, color: INK }}>{d.name}</b>
+              {d.added.length > 0 && <span data-no-tr style={{ color: '#4ADE80' }}>{`+ ${d.added.join(', ')}`}</span>}
+              {d.gone.length > 0 && <span data-no-tr style={{ color: '#F87171' }}>{`− ${d.gone.join(', ')}`}</span>}
+            </div>)}
+          </div>}
+        </div>
+      })()}
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={!dataReady} reading={statsProg}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={followedAccounts()} entries90={resEntries} byName={myName} onLaunch={launchOn} onLink={setLink} onStatus={irt.key ? readStatusNow : undefined} statusRun={statusRun}

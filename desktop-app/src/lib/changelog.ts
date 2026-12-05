@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-05a',
+    date: '2026-12-05',
+    title: { fr: 'Liste des comptes remise à jour en un clic', en: 'Account list updated in one click' },
+    items: {
+      fr: [
+        'Suivi des comptes : quand la liste des comptes de ScaleFlow ne correspond plus à ce qu’iRemoTech a lu sur les iPhones, un bandeau le dit (comptes partis, nouveaux comptes pas encore suivis, détail par iPhone).',
+        '« Mettre à jour » recale la liste sur la dernière lecture d’iRemoTech pour toute l’équipe, et les stats des nouveaux comptes sont lues tout de suite.',
+      ],
+      en: [
+        'Account tracking: when ScaleFlow’s account list no longer matches what iRemoTech read on the iPhones, a banner says so (accounts gone, new accounts not tracked yet, detail per iPhone).',
+        '“Update” matches the list to iRemoTech’s latest reading for the whole team, and the new accounts’ stats are read right away.',
+      ],
+    },
+  },
+  {
     id: '2026-12-04k',
     date: '2026-12-04',
     title: { fr: 'Winners : seulement à 50 000 vues, case à cocher', en: 'Winners: only at 50,000 views, opt-in' },

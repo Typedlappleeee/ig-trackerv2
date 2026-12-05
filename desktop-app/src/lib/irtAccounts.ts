@@ -134,6 +134,24 @@ export function reconcileWithIrt(list: string[], accs: string[]): string[] | nul
   return accs.length >= 2 ? at : null
 }
 
+/** Écart entre la liste PARTAGÉE d'un iPhone normal et la dernière lecture iRemoTech (`list_accounts`) de moins de
+ *  `maxAgeMs` (36 h) : comptes partis de l'iPhone (`gone`), nouveaux comptes pas encore suivis (`added`) et liste à
+ *  enregistrer (`next`, règles de `reconcileWithIrt`). null = pas de lecture récente, jailbreak, ou rien à changer.
+ *  Sert au bandeau « Liste des comptes pas à jour » du Suivi des comptes (demande du propriétaire, 05/12/2026 : « trop de
+ *  comptes périmés et pas les nouveaux comptes ajoutés »). Pure. */
+export function scanDrift(cur: string[], jobs: IrtJob[], now: number, maxAgeMs = 36 * 3600_000): { at: number; gone: string[]; added: string[]; next: string[] } | null {
+  const last = [...jobs].sort(newest).find(j => j.type === 'list_accounts' && j.status === 'completed')
+  if (!last) return null
+  const at = Date.parse(last.finished_at ?? last.created_at)
+  if (!Number.isFinite(at) || now - at > maxAgeMs) return null
+  const accs = irtScannedAccounts([last])
+  const next = reconcileWithIrt(cur, accs)
+  if (!next) return null
+  const has = (l: string[], c: string) => l.some(x => x.toLowerCase() === c.toLowerCase())
+  const gone = cur.filter(c => c.startsWith('@') && !has(next, c)), added = next.filter(c => c.startsWith('@') && !has(cur, c))
+  return gone.length || added.length ? { at, gone, added, next } : null
+}
+
 /** Lecture automatique des comptes d'un iPhone (`list_accounts`) due ? Oui si la dernière réussie date de plus de
  *  `maxAgeMs` (12 h : au moins 2 fois par jour), sauf si une lecture tourne ou a été tentée récemment. Pure. */
 export function scanDue(jobs: IrtJob[], now: number, triedAt: number, maxAgeMs = 12 * 3600_000): boolean {

@@ -134,3 +134,23 @@ describe('liste lue pendant une automatisation (acceptSeenRead)', () => {
   })
   it('même liste → rien à faire', () => { expect(acceptSeenRead(['@a'], ['A'], null)).toEqual({ apply: null, pending: null }) })
 })
+
+import { scanDrift } from './irtAccounts'
+describe('scanDrift : liste de ScaleFlow comparée à la dernière lecture iRemoTech', () => {
+  const NOW = Date.parse('2026-12-05T10:00:00Z')
+  const scan = (accounts: string[], finished = '2026-12-05T00:57:00Z') => job({ result: { accounts }, created_at: finished, finished_at: finished })
+  it('comptes remplacés sur l’iPhone : partis retirés, nouveaux ajoutés (ordre gardé)', () => {
+    const r = scanDrift(['@lea', '@old.one', '@mia'], [scan(['lea', 'mia', 'new_one'])], NOW)!
+    expect(r.gone).toEqual(['@old.one']); expect(r.added).toEqual(['@new_one']); expect(r.next).toEqual(['@lea', '@mia', '@new_one'])
+  })
+  it('rien à changer, lecture trop vieille (> 36 h), aucune lecture, jailbreak : null', () => {
+    expect(scanDrift(['@lea', '@mia'], [scan(['mia', 'lea'])], NOW)).toBeNull()
+    expect(scanDrift(['@lea'], [scan(['mia', 'zoe'], '2026-12-03T10:00:00Z')], NOW)).toBeNull()
+    expect(scanDrift(['@lea'], [], NOW)).toBeNull()
+    expect(scanDrift(['Default', '1', '2'], [scan(['mia', 'zoe'])], NOW)).toBeNull()
+  })
+  it('seule la DERNIÈRE lecture réussie compte', () => {
+    const r = scanDrift(['@lea'], [scan(['lea', 'mia'], '2026-12-05T00:57:00Z'), scan(['lea'], '2026-12-04T03:00:00Z'), job({ status: 'failed', created_at: '2026-12-05T05:00:00Z', finished_at: '2026-12-05T05:00:00Z' })], NOW)!
+    expect(r.added).toEqual(['@mia']); expect(r.at).toBe(Date.parse('2026-12-05T00:57:00Z'))
+  })
+})
