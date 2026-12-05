@@ -61,7 +61,7 @@ import { isSpoofCopy } from '@/lib/bankSpaces'
 import { fetchIgStats, staleAccounts, recentlyTried, mergeStats, loadStatsCache, pullIgStats, saveIgStats, liveViral, type IgStat } from '@/lib/irtStats'
 import { listJobs, scanAccountsAndWait, queueAccountScan, stopDevices, releaseDevices, accountStatusAndWait, type IrtJob } from '@/lib/iremotech'
 import { claudeStatus } from '@/lib/claude'
-import { loadDevContainers, saveDevContainers, addDevContainer, removeDevContainer, loadStoryLink, saveStoryLink, setContainerScope, pullContainers, subscribeContainers, containersWrittenAt } from '@/lib/irtContainers'
+import { loadDevContainers, saveDevContainers, updateDevContainers, addDevContainer, removeDevContainer, loadStoryLink, saveStoryLink, setContainerScope, pullContainers, subscribeContainers, containersWrittenAt } from '@/lib/irtContainers'
 import { startRun, cancelRun } from '@/lib/runStore'
 import { folderMedia, isStoryOnlyFolder, loadBankSummary, type BankSummary } from '@/lib/flowEngine'
 import BankPicker, { type PickerResult } from '@/components/BankPicker'
@@ -327,7 +327,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [repostState, setRepostState] = useState<RepostState>(() => cachedReposts(teamScope))
   const [driftOpen, setDriftOpen] = useState(false)   // détail du bandeau « Liste des comptes pas à jour » (Suivi)
   const [seenSt, setSeenSt] = useState<SeenState | null>(null)   // comptes vus à l'écran (ligne partagée __sf_seen__)
-  const autoSynced = useRef(new Set<string>())   // « iPhone:heure de la lecture » déjà recalés tout seuls (une fois par lecture)
+  const autoSynced = useRef(new Map<string, number>())   // « iPhone:heure de la lecture » → fois recalé tout seul (3 au plus par lecture)
   const repostRef = useRef(repostState); repostRef.current = repostState
   useEffect(() => {
     let alive = true
@@ -697,9 +697,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (!dataReady || !seenSt || running) return
     const f = driftFns.current
     if (!f) return
-    const dr = f.listDrift().filter(d => !autoSynced.current.has(`${d.dev}:${d.at}`) && !d.gone.some(g => (seenSt.seen[seenKey(d.dev, g)] ?? 0) > d.at))
+    // 3 fois au plus par lecture : si une vieille liste est réécrite ensuite (onglet resté sur une ancienne version), elle est
+    // recalée à nouveau, sans se renvoyer la liste sans fin
+    const dr = f.listDrift().filter(d => (autoSynced.current.get(`${d.dev}:${d.at}`) ?? 0) < 3 && !d.gone.some(g => (seenSt.seen[seenKey(d.dev, g)] ?? 0) > d.at))
     if (!dr.length) return
-    for (const d of dr) autoSynced.current.add(`${d.dev}:${d.at}`)
+    for (const d of dr) autoSynced.current.set(`${d.dev}:${d.at}`, (autoSynced.current.get(`${d.dev}:${d.at}`) ?? 0) + 1)
     f.syncListsFromIrt(dr, true)
   }, [dataReady, seenSt, running, irtJobs, conts]) // eslint-disable-line react-hooks/exhaustive-deps
   const res90 = useMemo(() => new Map(aggregateResults(resEntries).map(a => [a.key, a])), [resEntries])
@@ -854,13 +856,14 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
 
   const togglePhone = (id: string) => setSel(s => { const n = new Set(s); if (n.has(id)) { n.delete(id); setSelConts(sc => ({ ...sc, [id]: new Set() })) } else { n.add(id); setSelConts(sc => ({ ...sc, [id]: new Set(conts[id] ?? []) })) } return n })
   // Faux comptes (« @e1notification », « @e3likesand4more »… = lignes sous un compte) : retirés et réenregistrés
+  // (retrait fait sur la liste EN BASE, relue juste avant : jamais une vieille copie de la page réécrite pour toute l'équipe)
   useEffect(() => {
     for (const [dev, list] of Object.entries(conts)) {
+      if (!list.some(c => c.startsWith('@') && isJunkUsername(c))) continue
       const clean = list.filter(c => !(c.startsWith('@') && isJunkUsername(c)))
-      if (clean.length !== list.length) {
-        saveDevContainers(dev, clean); setConts(cc => ({ ...cc, [dev]: clean }))
-        setSelConts(sc => sc[dev] ? { ...sc, [dev]: new Set([...sc[dev]].filter(c => clean.includes(c))) } : sc)
-      }
+      setConts(cc => ({ ...cc, [dev]: clean }))
+      setSelConts(sc => sc[dev] ? { ...sc, [dev]: new Set([...sc[dev]].filter(c => clean.includes(c))) } : sc)
+      void updateDevContainers(dev, cur => { const c = cur.filter(x => !(x.startsWith('@') && isJunkUsername(x))); return c.length !== cur.length ? c : null })
     }
   }, [conts])
   // Comptes déjà lus par iRemoTech (list_accounts) → cibles « @nom » de l'iPhone, sans passer par la vision.
@@ -882,11 +885,12 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     seenPending.current[dev] = r.pending
     if (r.apply) saveLiveRead(dev, r.apply)   // → évènement « sf-irt-live » : Comptes IG, Posting, Story… mis à jour
     // compte plus détecté sur cet iPhone depuis 48 h (lectures du PC et du serveur notées au même endroit) → retiré
-    void noteSeenRead(seenScope.current, dev, all, seen, seen.length >= 2, sameUsername).then(out => {
+    void noteSeenRead(seenScope.current, dev, all, seen, seen.length >= 2, sameUsername).then(async out => {
       if (!out?.gone.length) return
-      const next = (contsRef2.current[dev] ?? []).filter(c => !out.gone.includes(c))
-      if (!next.some(c => c.startsWith('@'))) return
-      saveDevContainers(dev, next); setConts(c => ({ ...c, [dev]: next }))
+      // retrait fait sur la liste EN BASE relue juste avant (pas sur la copie de la page, peut-être périmée)
+      const next = await updateDevContainers(dev, cur => { const n = cur.filter(c => !out.gone.includes(c)); return n.length !== cur.length && n.some(c => c.startsWith('@')) ? n : null })
+      if (!next) return
+      setConts(c => ({ ...c, [dev]: next }))
       setSelConts(sc => sc[dev] ? { ...sc, [dev]: new Set([...sc[dev]].filter(c => next.includes(c))) } : sc)
       setLogs(l => [...l.slice(-1500), `🧹 ${out.gone.join(', ')} : plus détecté sur son iPhone depuis 48 h → retiré de la liste des comptes`])
     })

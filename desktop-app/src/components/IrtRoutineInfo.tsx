@@ -84,6 +84,8 @@ export default function IrtRoutineInfo({ scope, routine }: { scope: { orgId: str
             {p.all && <span style={{ fontSize: 11.5, color: GOLD }}>tous ses comptes au moment du passage</span>}
             {p.accounts.map(a => <span key={a} data-no-tr style={CHIP}>{a}</span>)}
             {!p.accounts.length && <span style={{ fontSize: 12, color: DIM }}>liste des comptes pas encore lue</span>}
+            {p.swapped.map(x => <span key={x.from} title="Compte choisi à la création de la routine, plus sur cet iPhone : le passage poste sur un compte de l’iPhone qui n’est pas dans la routine" style={{ fontSize: 11.5, color: MUTED }}><span data-no-tr style={{ textDecoration: 'line-through' }}>{x.from}</span>{' → '}<span data-no-tr>{x.to}</span>{' (plus sur l’iPhone)'}</span>)}
+            {p.dropped.map(x => <span key={x} style={{ fontSize: 11.5, color: WARN }}><span data-no-tr style={{ textDecoration: 'line-through' }}>{x}</span>{' plus sur l’iPhone'}</span>)}
           </span>
         ))}
       </span> : <span style={{ color: MUTED }}>aucun iPhone</span>)}

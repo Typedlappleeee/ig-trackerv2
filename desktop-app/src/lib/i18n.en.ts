@@ -5149,6 +5149,9 @@ export const EN: Dict = {
     "arrêtée": "stopped",
     "lecture…": "reading…",
     "aucun passage pour l’instant": "no run yet",
+    "Compte choisi à la création de la routine, plus sur cet iPhone : le passage poste sur un compte de l’iPhone qui n’est pas dans la routine": "Account picked when the routine was created, no longer on this iPhone: the run posts on an iPhone account that isn't in the routine",
+    "(plus sur l’iPhone)": "(no longer on the iPhone)",
+    "plus sur l’iPhone": "no longer on the iPhone",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

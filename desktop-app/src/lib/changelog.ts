@@ -12,6 +12,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-05f',
+    date: '2026-12-05',
+    title: { fr: 'Routines : toujours les vrais comptes des iPhones', en: 'Routines: always the iPhones’ real accounts' },
+    items: {
+      fr: [
+        'Une routine créée avec des comptes cochés poste maintenant sur les comptes qui sont VRAIMENT sur l’iPhone au moment du passage : un compte remplacé depuis est remplacé par un compte de l’iPhone qui n’est pas dans la routine, au lieu d’être « introuvable ».',
+        'Avant chaque passage, le serveur recale la liste des comptes sur la dernière lecture d’iRemoTech (comptes partis retirés, nouveaux ajoutés) et l’enregistre pour toute l’équipe.',
+        'La fiche d’une routine montre les comptes qui ne sont plus sur l’iPhone et par quoi ils sont remplacés.',
+        'Un onglet resté ouvert longtemps ne peut plus remettre une vieille liste des comptes dans ScaleFlow.',
+      ],
+      en: [
+        'A routine created with picked accounts now posts on the accounts REALLY on the iPhone at run time: an account replaced since then is swapped for an iPhone account that isn’t in the routine, instead of being “not found”.',
+        'Before every run, the server aligns the account list on iRemoTech’s latest reading (accounts gone removed, new ones added) and saves it for the whole team.',
+        'A routine’s details show the accounts no longer on the iPhone and what replaces them.',
+        'A tab left open for a long time can no longer bring an old account list back into ScaleFlow.',
+      ],
+    },
+  },
+  {
     id: '2026-12-05e',
     date: '2026-12-05',
     title: { fr: 'Le journal de chaque routine', en: 'The log of every routine' },

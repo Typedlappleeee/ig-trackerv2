@@ -9,6 +9,8 @@ import { isSpoofCopy } from './bankSpaces'
 import { dueToday, winnerFolder, userOf, type RepostState } from './irtWinnerRepost'
 import { autoLink, domainFor } from './irtLinks'
 import { parseTeam, accountMarket } from './irtTeam'
+import { scanDrift, substituteAccount } from './irtAccounts'
+import type { IrtJob } from './iremotech'
 import type { ServerPlan, ServerOpts, ServerJob, ServerVid, ServerLoc } from './irtServerSession'
 
 export type RoutineKind = 'reel' | 'story' | 'warmup' | 'scan'
@@ -194,10 +196,35 @@ export function routineFacts(def: RoutineDef): RoutineFacts {
   options.push(o.parallel ? 'iPhones en même temps' : 'un iPhone après l’autre')
   return { market, text, link, folder: def.folder || null, perAccount: def.kind === 'reel' ? Math.max(1, def.perAcct ?? 1) : def.kind === 'story' ? 1 : 0, options }
 }
+/** Comptes CHOISIS d'une routine recalés sur la liste ACTUELLE de l'iPhone (Story CTA du 05/12/2026 au matin : routine
+ *  créée avec des comptes cochés, remplacés depuis sur les iPhones → 29 posts « introuvables » sur 50 pendant que les vrais
+ *  comptes n'avaient rien) : un compte encore sur l'iPhone est gardé ; un compte parti est remplacé par un compte de
+ *  l'iPhone qui n'est pas dans la routine (`substituteAccount`, ordre de la liste), sinon retiré. Containers d'un
+ *  jailbreak (sans « @ ») jamais touchés ; liste actuelle vide, douteuse ou de jailbreak = rien ne change. Pure. */
+export function realignTargets(targets: string[], current: string[]): { list: string[]; swapped: { from: string; to: string }[]; dropped: string[] } {
+  const norm = (u: string) => u.replace(/^@/, '').trim().toLowerCase()
+  const normal = current.length > 0 && current.every(c => c.startsWith('@'))
+  if (!normal) return { list: [...targets], swapped: [], dropped: [] }
+  const onPhone = new Map(current.map(c => [norm(c), c]))
+  const kept = targets.filter(t => !t.startsWith('@') || onPhone.has(norm(t)))
+  const taken: string[] = [], swapped: { from: string; to: string }[] = [], dropped: string[] = [], list: string[] = []
+  for (const t of targets) {
+    if (!t.startsWith('@') || onPhone.has(norm(t))) { list.push(t.startsWith('@') ? onPhone.get(norm(t))! : t); continue }
+    const to = substituteAccount(t, current, kept, taken)
+    if (to) { taken.push(to); list.push(onPhone.get(norm(to)) ?? to); swapped.push({ from: t, to: onPhone.get(norm(to)) ?? to }) }
+    else dropped.push(t)
+  }
+  return { list: [...new Set(list)], swapped, dropped }
+}
 /** Comptes d'une routine, iPhone par iPhone. `all` = tous les comptes de l'iPhone au moment du passage : ceux de la liste
- *  actuelle (`current`, quand elle est connue). Pure. */
-export function routineAccounts(def: RoutineDef, current: Record<string, string[]> = {}): { dev: string; name: string; all: boolean; accounts: string[] }[] {
-  return def.phones.map(p => ({ dev: p.dev, name: p.name, all: p.containers === null, accounts: p.containers ?? current[p.dev] ?? [] }))
+ *  actuelle (`current`, quand elle est connue) ; comptes choisis = recalés sur la liste actuelle (`realignTargets` : ce que
+ *  le prochain passage fera vraiment), `swapped` / `dropped` = comptes de la recette qui ne sont plus sur l'iPhone. Pure. */
+export function routineAccounts(def: RoutineDef, current: Record<string, string[]> = {}): { dev: string; name: string; all: boolean; accounts: string[]; swapped: { from: string; to: string }[]; dropped: string[] }[] {
+  return def.phones.map(p => {
+    if (p.containers === null) return { dev: p.dev, name: p.name, all: true, accounts: current[p.dev] ?? [], swapped: [], dropped: [] }
+    const r = realignTargets(p.containers, current[p.dev] ?? [])
+    return { dev: p.dev, name: p.name, all: false, accounts: r.list, swapped: r.swapped, dropped: r.dropped }
+  })
 }
 export const ROUTINE_LABEL: Record<RoutineKind, string> = { reel: 'Reels', story: 'Story CTA', warmup: 'Warm-up', scan: 'Scan des comptes + stats' }
 /** Titre d'une routine. Pure. */
@@ -214,6 +241,10 @@ export interface RoutineEnv {
   bank: (folder: string) => Promise<BankRowLite[]>
   /** comptes / containers connus de l'iPhone */
   containers: (dev: string) => Promise<string[]>
+  /** dernières lectures des comptes de l'iPhone par iRemoTech (`list_accounts`) et enregistrement de la liste recalée pour
+   *  toute l'équipe — programme serveur VERSION 17+ (sinon absents : la liste enregistrée sert telle quelle) */
+  read?: (dev: string) => Promise<IrtJob[] | null>
+  saveConts?: (dev: string, list: string[]) => Promise<void>
   /** vidéos d'origine déjà publiées par compte (`dev::compte` → titres de base) et liens CTA de l'équipe */
   // linkDomain / linkDomains = domaines des liens CTA automatiques, par défaut / par marché (irtLinks.ts) ; raw = réglages
   // d'équipe bruts (marché des iPhones et des comptes) — ces deux derniers : programme serveur VERSION 11+
@@ -289,10 +320,23 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
       : out
     return { kind: 'scan', opts: { ...def.opts, parallel: false, pool: SCAN_POOL, statusLater: status, statusStop: def.opts?.statusStop ?? SCAN_STATUS_STOP }, phones }
   }
-  // comptes de chaque iPhone : la sélection gardée, sinon tous ceux connus à cet instant
+  // comptes de chaque iPhone au moment du passage : la liste enregistrée, recalée sur la DERNIÈRE lecture iRemoTech de
+  // moins de 36 h (comptes partis retirés, nouveaux ajoutés — `scanDrift`, et la liste recalée est enregistrée pour toute
+  // l'équipe) ; puis tous ces comptes, ou la sélection gardée dans la recette recalée sur eux (`realignTargets`)
+  const jbs = env.read ? new Set((await env.team()).jb ?? []) : new Set<string>()
+  const currentOf = async (dev: string): Promise<string[]> => {
+    const known = (await env.containers(dev)).filter(Boolean)
+    if (!env.read || jbs.has(dev) || !known.length || !known.every(c => c.startsWith('@'))) return known
+    const jobs = await env.read(dev).catch(() => null)
+    const dr = jobs?.length ? scanDrift(known, jobs, Date.now()) : null
+    if (!dr) return known
+    await env.saveConts?.(dev, dr.next).catch(() => undefined)
+    return dr.next
+  }
   const phones: { dev: string; name: string; targets: string[] }[] = []
   for (const p of def.phones) {
-    const targets = p.containers ?? await env.containers(p.dev)
+    const current = await currentOf(p.dev)
+    const targets = p.containers ? realignTargets(p.containers, current).list : current
     const list = [...new Set(targets.filter(Boolean))]
     if (list.length) phones.push({ dev: p.dev, name: p.name, targets: list })
   }

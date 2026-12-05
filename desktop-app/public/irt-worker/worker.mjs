@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '16'
+const VERSION = '17'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -403,6 +403,21 @@ async function routinePage() {
   await page.exposeFunction('wrconts', async dev => {
     const { data } = await db.from('iremotech_device_meta').select('containers').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', dev).maybeSingle()
     return Array.isArray(data?.containers) ? data.containers.filter(x => typeof x === 'string') : []
+  })
+  // dernières lectures des comptes de l'iPhone par iRemoTech (list_accounts) : la page moteur recale la liste enregistrée
+  // dessus avant de fabriquer le plan (comptes partis retirés, nouveaux ajoutés), puis l'enregistre (wrsetconts)
+  await page.exposeFunction('wrread', async dev => {
+    const key = await apiKeyFor(routineRow)
+    if (!key || !dev) return null
+    const r = await fetch(`${IRT}/devices/${encodeURIComponent(String(dev))}/automations?limit=50`, { headers: { Authorization: `Bearer ${key}` } }).catch(() => null)
+    const j = r && r.ok ? await r.json().catch(() => null) : null
+    return Array.isArray(j?.jobs) ? j.jobs.filter(x => x && x.type === 'list_accounts') : null
+  })
+  await page.exposeFunction('wrsetconts', async (dev, list) => {
+    if (!dev || !Array.isArray(list)) return
+    const clean = [...new Set(list.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()))].slice(0, 60)
+    if (!clean.length) return   // jamais une liste vidée
+    await db.from('iremotech_device_meta').upsert({ scope_id: routineRow.org_id ?? routineRow.user_id, is_org: !!routineRow.org_id, device_id: String(dev), containers: clean, updated_at: now() }, { onConflict: 'scope_id,device_id' })
   })
   await page.exposeFunction('wrteam', async () => {
     const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', '__sf_team__').maybeSingle()

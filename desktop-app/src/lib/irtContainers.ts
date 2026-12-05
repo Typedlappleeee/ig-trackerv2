@@ -39,6 +39,23 @@ export function saveDevContainers(deviceId: string, list: string[]): void {
   cache(deviceId, list)
   push(deviceId, list)
 }
+/** Modifie la liste PARTAGÉE d'un iPhone à partir de sa version EN BASE, relue juste avant (pas de la copie gardée par
+ *  la page) : un onglet resté ouvert des jours, dont la mise à jour en direct s'était coupée, réécrivait sa vieille liste
+ *  en retirant un seul compte — d'où des comptes partis des iPhones depuis des semaines revenus dans ScaleFlow
+ *  (05/12/2026). `fn` renvoie la nouvelle liste, ou null pour ne rien écrire. Renvoie la liste écrite, ou null. */
+export async function updateDevContainers(deviceId: string, fn: (cur: string[]) => string[] | null): Promise<string[] | null> {
+  let cur = loadDevContainers(deviceId)
+  if (scope) {
+    const { data, error } = await supabase.from('iremotech_device_meta').select('containers, updated_at').eq('scope_id', scopeRow(scope).scope_id).eq('device_id', deviceId).maybeSingle()
+    if (error) return null   // base illisible : on n'écrit rien plutôt qu'une liste périmée
+    const row = data as { containers?: unknown; updated_at?: string } | null
+    if (Array.isArray(row?.containers)) { cur = row.containers.filter((x): x is string => typeof x === 'string'); noteWrite(deviceId, row.updated_at); cache(deviceId, cur) }
+  }
+  const next = fn(cur)
+  if (!next) return null
+  saveDevContainers(deviceId, next)
+  return next
+}
 export function addDevContainer(deviceId: string, name: string): string[] {
   const clean = name.trim()
   if (!clean) return loadDevContainers(deviceId)
