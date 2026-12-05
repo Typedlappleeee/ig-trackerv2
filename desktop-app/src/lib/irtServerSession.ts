@@ -53,7 +53,7 @@ export interface ServerOpts {
   warmup?: ServerWarmup       // warm-up : durée et rythme
 }
 /** Raison affichée dans Résultats quand un iPhone est sauté. */
-export const PHONE_DOWN = { offline: 'iPhone injoignable (hors ligne chez iRemoTech)', locked: 'iPhone verrouillé (à déverrouiller à la main)', airplane: 'iPhone resté en mode avion (réseau coupé, à couper à la main)', igupdate: 'Instagram en mise à jour sur l’iPhone (« Waiting… » : à débloquer dans l’App Store)' } as const
+export const PHONE_DOWN = { offline: 'iPhone injoignable (hors ligne chez iRemoTech)', locked: 'iPhone verrouillé (à déverrouiller à la main)', airplane: 'iPhone resté en mode avion (réseau coupé, à couper à la main)', igupdate: 'Instagram pas installé ou en téléchargement sur l’iPhone (« Waiting… » ou « Download Instagram » : iOS l’a retirée, mémoire presque pleine → « Download » sur l’iPhone et libérer de la place)' } as const
 export interface ServerPlan { kind: ServerKind; phones: ServerPhone[]; opts: ServerOpts }
 export const KIND_LABEL: Record<ServerKind, string> = { reel: 'Reels', carousel: 'Carrousels', story: 'Story CTA', setup: 'Setup', warmup: 'Warm-up', scan: 'Scan des comptes + stats' }
 

@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-05g',
+    date: '2026-12-05',
+    title: { fr: 'iRemoTech : Instagram plus installé sur un iPhone', en: 'iRemoTech: Instagram no longer installed on an iPhone' },
+    items: {
+      fr: [
+        'Quand iOS a retiré l’app Instagram d’un iPhone (mémoire presque pleine : alerte « Download Instagram Using Cellular Data? » ou icône « Waiting… »), l’iPhone est arrêté avec une alerte rouge qui dit quoi faire, au lieu de rater chaque compte.',
+        'ScaleFlow ne prend plus l’écran d’accueil de l’iPhone pour Instagram : plus aucun tap ne tombe sur Apple Music, l’écran des widgets, Plans ou Temps d’écran.',
+      ],
+      en: [
+        'When iOS removed the Instagram app from an iPhone (storage almost full: “Download Instagram Using Cellular Data?” alert or “Waiting…” icon), the iPhone is stopped with a red alert saying what to do, instead of failing every account.',
+        'ScaleFlow no longer mistakes the iPhone’s home screen for Instagram: no more taps landing on Apple Music, the widgets screen, Maps or Screen Time.',
+      ],
+    },
+  },
+  {
     id: '2026-12-05f',
     date: '2026-12-05',
     title: { fr: 'Routines : toujours les vrais comptes des iPhones', en: 'Routines: always the iPhones’ real accounts' },

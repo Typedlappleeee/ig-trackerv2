@@ -197,10 +197,25 @@ export function igWaitingShown(words: { text: string; cy: number }[], H: number)
   if (words.filter(o => apps.test(o.text.replace(/[^a-z]/gi, ''))).length < 4) return false
   return words.some(o => /^(waiting|updating|installing)/i.test(o.text.replace(/[^a-z]/gi, '')) && o.cy > H * 0.06 && o.cy < H * 0.9)
 }
+/** Alerte d'iOS « Download "Instagram" Using Cellular Data? » (« Later on Wi-Fi » / « Download ») : l'app Instagram n'est
+ *  PLUS INSTALLÉE — iOS l'a « déchargée » (mémoire presque pleine) et propose de la retélécharger (357 Mo) au tap sur son
+ *  icône. Vu le 05/12/2026 sur les iPhones KENZAFR : `open_app` restait sans effet et chaque post ratait. Pure. */
+export function igDownloadPrompt(words: { text: string }[]): boolean {
+  const t = new Set(words.map(o => o.text.toLowerCase().replace(/[^a-z]/g, '')))
+  return t.has('download') && t.has('instagram') && (t.has('cellular') || t.has('later') || t.has('wifi'))
+}
+/** L'écran n'est PAS Instagram : accueil d'iOS, écran des widgets, Bibliothèque d'apps, une autre app (Apple Music,
+ *  Réglages…) ou l'alerte de retéléchargement d'Instagram. Taper la barre d'onglets d'Instagram dessus ouvre n'importe
+ *  quoi (Apple Music dans le Dock, widgets Temps d'écran / Plans — journal KENZAFR du 05/12/2026). Pure. */
+export function outsideInstagram(words: { text: string; cy: number }[], H: number): boolean {
+  if (homeFeedShown(words, H) || isProfileScreen(words, H)) return false
+  return homeScreenShown(words) || isTodayView(words) || isAppLibrary(words) || igDownloadPrompt(words) || otherAppOpened(words)
+}
 /** Après « écran lisible et déverrouillé » : iPhone resté en MODE AVION (vu le 05/12/2026 sur KENZAFR6 et SEDRA9, toute la
  *  journée : chaque post y ratait) → coupé, sinon 'airplane' ; Instagram en mise à jour sur l'accueil → 'igupdate'. */
 async function readyOrDown(key: string, deviceId: string, words: { text: string; cy: number }[], H: number, hooks?: VisionHooks): Promise<'ok' | 'airplane' | 'igupdate'> {
   if (igWaitingShown(words, H)) { hooks?.log?.('❌ Instagram affiche « Waiting… » sur l’accueil : mise à jour App Store en attente, l’app ne s’ouvre pas → iPhone sauté (ouvre l’App Store sur l’iPhone pour la débloquer)'); return 'igupdate' }
+  if (igDownloadPrompt(words)) { hooks?.log?.(IG_MISSING_LOG); return 'igupdate' }
   if (!await ensureAirplaneOff(key, deviceId, hooks)) return 'airplane'
   return 'ok'
 }
@@ -4620,6 +4635,8 @@ export function sheetUsernames(words: { text: string; cx: number; cy: number }[]
   return out.sort((a, b) => a.y - b.y).map(x => x.u)
 }
 
+/** Message du journal quand l'app Instagram n'est plus installée sur l'iPhone (alerte de retéléchargement d'iOS). */
+export const IG_MISSING_LOG = '❌ L’app Instagram n’est PLUS INSTALLÉE sur cet iPhone : iOS l’a retirée (mémoire presque pleine, l’icône garde un petit nuage) et propose « Download "Instagram" Using Cellular Data? » → rien n’est tapé : sur l’iPhone, appuie sur « Download » puis libère de la place (Photos › supprimer les vieilles vidéos, puis « Recently Deleted »)'
 // iPhones dont iRemoTech ne donnait plus AUCUNE capture au dernier essai d'ouverture d'Instagram (message d'échec clair)
 const NO_CAPTURE = new Set<string>()
 /** Instagram ouvert à neuf depuis l'accueil. 'picker' = iPhone jailbreaké (sélecteur Crane), 'app' = Instagram direct. */
@@ -4628,6 +4645,7 @@ async function openInstagramApp(key: string, deviceId: string, hooks?: VisionHoo
   await grantPhotoAccessIfAsked(key, deviceId, hooks) // alertes iOS restées à l'écran (elles bloquent tous les taps)
   await closeControlCenterIfShown(key, deviceId, hooks) // Centre de contrôle laissé par le repli « mode avion »
   await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(1500)
+  { const s0 = await readScreenWords(key, deviceId); if (s0 && igDownloadPrompt(s0.words)) { hooks?.log?.(IG_MISSING_LOG); return null } }
   // 1. action iRemoTech « open_app » : ouvre Instagram où que soit son icône (aucun tap sur l'accueil). Vérifiée.
   // réessayé : juste après le mode avion, iRemoTech refuse parfois l'action (limite de débit) alors qu'Instagram s'ouvre
   const broken = openAppBroken(deviceId)
@@ -4650,6 +4668,7 @@ async function openInstagramApp(key: string, deviceId: string, hooks?: VisionHoo
         await grantPhotoAccessIfAsked(key, deviceId, hooks)
         return 'app'
       }
+      if (igDownloadPrompt(scr.words)) { hooks?.log?.(IG_MISSING_LOG); return null }
       if (otherAppOpened(scr.words)) { other = true; break }
       if (!opened) break   // action refusée : inutile d'attendre, icône de l'accueil
     }
@@ -4664,7 +4683,9 @@ async function openInstagramApp(key: string, deviceId: string, hooks?: VisionHoo
     }
     NO_CAPTURE.delete(deviceId)
     if (other) markOpenAppBroken(deviceId, hooks)
-    else if (opened && scr && !isAppLibrary(scr.words) && !isTodayView(scr.words) && !scr.words.some(o => /^(weather|stocks|wallet)$/i.test(o.text))) {
+    // (jamais l'ACCUEIL d'iOS pris pour Instagram : quand l'app n'est plus installée, `open_app` ne fait rien et les taps
+    // sur la « barre d'onglets » tombaient sur Apple Music, les widgets… — journal KENZAFR du 05/12/2026)
+    else if (opened && scr && !outsideInstagram(scr.words, scr.H) && !scr.words.some(o => /^(weather|stocks|wallet)$/i.test(o.text))) {
       hooks?.log?.('📲 Instagram ouvert (open_app)')
       await grantPhotoAccessIfAsked(key, deviceId, hooks)
       return 'app'
@@ -4674,6 +4695,9 @@ async function openInstagramApp(key: string, deviceId: string, hooks?: VisionHoo
   // 2. secours : icône trouvée à son nom sur les pages d'accueil
   if (!await tapInstagramIcon(key, deviceId, hooks)) { hooks?.log?.(lastSnapError(deviceId) ? `❌ Icône Instagram introuvable : ${noCapture(deviceId)}` : '❌ Icône Instagram introuvable sur l’accueil.'); return null }
   await sleep(3500)
+  // icône d'une app « déchargée » par iOS : le tap propose de la retélécharger → on ne touche à rien (ni « Download » :
+  // 357 Mo en 4G/5G, ni « Later on Wi-Fi » : elle ne reviendrait jamais sans Wi-Fi), l'équipe décide sur l'iPhone
+  { const s1 = await readScreenWords(key, deviceId); if (s1 && (igDownloadPrompt(s1.words) || homeScreenShown(s1.words) && !homeFeedShown(s1.words, s1.H))) { hooks?.log?.(igDownloadPrompt(s1.words) ? IG_MISSING_LOG : '❌ Instagram ne s’ouvre pas : toujours l’accueil après le tap sur son icône (app plus installée ?)'); return null } }
   await grantPhotoAccessIfAsked(key, deviceId, hooks) // alerte « accès aux photos » restée d'une tentative précédente
   const shot = await snapRetry(key, deviceId)
   if (!shot) return 'app'
@@ -4859,6 +4883,16 @@ async function openAccountSheet(key: string, deviceId: string, hooks?: VisionHoo
   // 1. onglet Profil (vérifié : « followers / following » à l'écran), jusqu'à 3 taps ; d'abord retour à un écran
   //    avec la barre d'onglets (Instagram rouvre là où on l'a laissé : créateur, Reel plein écran, popup…)
   for (let k = 0; k < 3 && !isProfile(scr); k++) {
+    // PAS dans Instagram (accueil d'iOS, widgets, Apple Music, Réglages…) : jamais un tap « barre d'onglets » ni un retour
+    // de l'IA dessus (le Dock ouvrait Apple Music, le glissement « retour » ouvrait l'écran des widgets) → Instagram rouvert
+    if (scr && outsideInstagram(scr.words, scr.H)) {
+      hooks?.log?.('   Instagram n’est pas à l’écran (accueil d’iOS ou autre app) → réouverture d’Instagram')
+      if (await openInstagramApp(key, deviceId, hooks) !== 'app') return null
+      scr = await readScreenWords(key, deviceId)
+      if (isSheet(scr)) return scr
+      if (scr && outsideInstagram(scr.words, scr.H)) { hooks?.log?.('❌ Instagram toujours pas à l’écran → rien n’est tapé'); return null }
+      if (isProfile(scr)) break
+    }
     if (k === 0) await backToTabs(key, deviceId, hooks)
     else if (k === 1 && hasVisionBrain()) await brainBackToTabs(key, deviceId, hooks)
     else hooks?.log?.('   onglet Profil pas ouvert → nouveau tap')

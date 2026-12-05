@@ -5152,6 +5152,11 @@ export const EN: Dict = {
     "Compte choisi à la création de la routine, plus sur cet iPhone : le passage poste sur un compte de l’iPhone qui n’est pas dans la routine": "Account picked when the routine was created, no longer on this iPhone: the run posts on an iPhone account that isn't in the routine",
     "(plus sur l’iPhone)": "(no longer on the iPhone)",
     "plus sur l’iPhone": "no longer on the iPhone",
+    "❌ L’app Instagram n’est PLUS INSTALLÉE sur cet iPhone : iOS l’a retirée (mémoire presque pleine, l’icône garde un petit nuage) et propose « Download \"Instagram\" Using Cellular Data? » → rien n’est tapé : sur l’iPhone, appuie sur « Download » puis libère de la place (Photos › supprimer les vieilles vidéos, puis « Recently Deleted »)": "❌ The Instagram app is NO LONGER INSTALLED on this iPhone: iOS removed it (storage almost full, the icon keeps a small cloud) and offers “Download \"Instagram\" Using Cellular Data?” → nothing is tapped: on the iPhone, press “Download”, then free up space (Photos › delete old videos, then “Recently Deleted”)",
+    "❌ Instagram ne s’ouvre pas : toujours l’accueil après le tap sur son icône (app plus installée ?)": "❌ Instagram won't open: still the home screen after tapping its icon (app no longer installed?)",
+    "Instagram n’est pas à l’écran (accueil d’iOS ou autre app) → réouverture d’Instagram": "Instagram isn't on screen (iOS home screen or another app) → reopening Instagram",
+    "❌ Instagram toujours pas à l’écran → rien n’est tapé": "❌ Instagram still not on screen → nothing is tapped",
+    "Instagram pas installé ou en téléchargement sur l’iPhone (« Waiting… » ou « Download Instagram » : iOS l’a retirée, mémoire presque pleine → « Download » sur l’iPhone et libérer de la place)": "Instagram not installed or downloading on the iPhone (“Waiting…” or “Download Instagram”: iOS removed it, storage almost full → “Download” on the iPhone and free up space)",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
