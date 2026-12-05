@@ -31,6 +31,7 @@ export interface ServerPhone {
   dev: string; name: string; jobs: ServerJob[]
   known?: string[]   // comptes connus de l'iPhone (scan quotidien)
   newSkipped?: string[]   // comptes ajoutés depuis moins de 24 h, laissés de côté par la routine (dits au journal)
+  notes?: string[]        // remarques de la fabrication du plan, écrites au journal au début de l'iPhone
   /** scan quotidien : tâche FINALE « statut Instagram » de tous les iPhones (`targets`), une fois leurs comptes relus */
   step?: 'status'
   targets?: { dev: string; name: string; n?: number }[]
@@ -116,6 +117,7 @@ export async function runServerPhone(key: string, p: ServerPhone, opts: ServerOp
   // scan quotidien : rien n'est touché à l'écran par ScaleFlow (iRemoTech lit les comptes lui-même)
   if (kind === 'scan' && p.step === 'status') { await statusAll(key, p, h, opts); return }
   if (kind === 'scan') { await scanPhone(key, p, opts, h, log); log('🏁 iPhone terminé'); return }
+  for (const n of p.notes ?? []) log(n)
   if (p.newSkipped?.length) log(`🆕 ${p.newSkipped.length} compte(s) ajouté(s) depuis moins de 24 h laissé(s) de côté : ${p.newSkipped.join(', ')}`)
   try {
     // iPhone hors ligne chez iRemoTech ou resté verrouillé : sauté TOUT DE SUITE (sinon chaque compte perd ~5 minutes)

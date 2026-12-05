@@ -369,3 +369,21 @@ describe('routines : comptes choisis recalés sur l’iPhone', () => {
     expect(r[1]).toMatchObject({ all: true, accounts: ['@z'] })
   })
 })
+
+describe('routines : Trials des meilleures vidéos (sans dossier)', () => {
+  const bdef: RoutineDef = { routine: true, kind: 'reel', phones: [{ dev: 'd1', name: 'IPHONE1', containers: null }], times: ['01:00'], days: [], tz: PARIS, perAcct: 2, best: { top: 1, minViews: 1000 }, captions: { mode: 'ai', market: 'fr', location: false }, opts }
+  const copy = (id: string, code: string, n: number, used = 0): BankRowLite => ({ id, title: `Insta ${code} · copie ${n}`, storage_path: `t/${id}.mp4`, file_url: null, used_count: used })
+  const stats = async () => ({ a: { recent: [{ at: 1, views: 80000, code: 'TOP' }, { at: 2, views: 500, code: 'LOW' }] }, b: { recent: [{ at: 1, views: 200, code: 'NOPE' }] } })
+  it('chaque compte reposte SA vidéo la plus vue, en Reel d’essai, avec les copies prêtes de « Trials/<code> »', async () => {
+    const bank = async (f: string) => f === 'Trials/TOP' ? [{ id: 'o', title: 'Insta TOP', storage_path: 't/o.mp4', file_url: null, used_count: 0 }, copy('c1', 'TOP', 1, 1), copy('c2', 'TOP', 2), copy('c3', 'TOP', 3)] : []
+    const plan = await buildRoutinePlan(bdef, env([], { stats, bank }))
+    expect(plan.opts).toMatchObject({ trial: true, trash: true })
+    const p = plan.phones[0]
+    expect(p.jobs.map(j => `${j.container}:${j.vids[0].id}`)).toEqual(['@a:c2', '@a:c3'])   // jamais l'original, jamais une copie déjà publiée
+    expect(p.notes?.[0]).toMatch(/1 compte\(s\) sans vidéo à reposter.*@b/)                     // @b : aucun Reel à 1 000 vues
+  })
+  it('aucune copie prête : rien n’est lancé, et la raison dit quoi faire ; programme serveur trop ancien : dit aussi', async () => {
+    await expect(buildRoutinePlan(bdef, env([], { stats, bank: async () => [] }))).rejects.toThrow(/aucune copie de Trial prête/)
+    await expect(buildRoutinePlan(bdef, env([]))).rejects.toThrow(/programme serveur trop ancien/)
+  })
+})

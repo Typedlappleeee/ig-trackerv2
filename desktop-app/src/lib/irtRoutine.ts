@@ -32,6 +32,11 @@ export interface RoutineDef {
   // pour les relire (VERSION < 11)
   story?: { links: Record<string, string>; defaultLink: string; texts: RoutineText; domain?: string; domains?: Partial<Record<Market, string>>; phoneDomains?: Record<string, string>; markets?: Record<string, Market>; acctMarkets?: Record<string, Market> }
   opts: ServerOpts
+  /** TRIALS DES MEILLEURES VIDÉOS (demande du propriétaire, 06/12/2026 : « les trials, pas besoin de choisir de fichiers,
+   *  ça reprend juste les vidéos qui ont le plus marché sur le compte ») : pas de dossier — chaque compte reposte en Reel
+   *  d'essai ses `top` Reels les plus vus (au moins `minViews` vues), `perAcct` trials par compte, à partir des copies
+   *  spoofées prêtes dans « Trials/<code> » (préparées par ScaleFlow ouvert sur un PC : irtBestTrials.ts). */
+  best?: { top: number; minViews: number }
   /** SÉRIE (« toutes les 3 h à partir de 14 h, 4 fois ») : passages à `start`, `start + hours`, … `count` fois, puis plus
    *  rien. Quand ce champ est là, `times` / `days` ne servent pas. `start` = instant (ms) du 1er passage. */
   every?: SeriesDef
@@ -236,6 +241,13 @@ export function tooNewToPost(jobs: IrtJob[], account: string, now: number, dev =
   const at = accountSince(jobs, dev, account, team)
   return at != null && now - at < NEW_ACCOUNT_MS
 }
+/** Les Reels d'un compte à reposter en Trial : ses `top` Reels les PLUS VUS parmi ceux que ScaleFlow connaît (12
+ *  derniers), avec au moins `minViews` vues ; codes du plus vu au moins vu. Pure. */
+export function bestCodes(stat: { recent?: { views: number; code?: string }[] } | undefined | null, top: number, minViews: number): string[] {
+  const seen = new Set<string>()
+  return [...(stat?.recent ?? [])].filter(r => !!r.code && r.views >= Math.max(0, minViews)).sort((a, b) => b.views - a.views)
+    .map(r => r.code!).filter(c => !seen.has(c) && !!seen.add(c)).slice(0, Math.max(1, Math.min(5, Math.floor(top) || 1)))
+}
 /** Comptes d'une routine, iPhone par iPhone. `all` = tous les comptes de l'iPhone au moment du passage : ceux de la liste
  *  actuelle (`current`, quand elle est connue) ; comptes choisis = recalés sur la liste actuelle (`realignTargets` : ce que
  *  le prochain passage fera vraiment), `dropped` = comptes de la recette qui ne sont plus sur l'iPhone (ignorés). Pure. */
@@ -250,7 +262,7 @@ export const ROUTINE_LABEL: Record<RoutineKind, string> = { reel: 'Reels', story
 /** Titre d'une routine. Pure. */
 export function routineTitle(def: RoutineDef): string {
   if (def.kind === 'scan') return 'Scan des comptes + stats · tous les iPhones'
-  const what = def.kind === 'reel' ? `${def.perAcct ?? 1} Reel(s) par compte` : def.kind === 'story' ? 'Story CTA' : 'Warm-up'
+  const what = def.kind === 'reel' ? (def.best ? `${def.perAcct ?? 1} Trial(s) par compte · meilleures vidéos` : `${def.perAcct ?? 1} Reel(s) par compte`) : def.kind === 'story' ? 'Story CTA' : 'Warm-up'
   return `${what} · ${def.phones.map(p => p.name).join(', ')}`
 }
 
@@ -265,6 +277,9 @@ export interface RoutineEnv {
    *  toute l'équipe — programme serveur VERSION 17+ (sinon absents : la liste enregistrée sert telle quelle) */
   read?: (dev: string) => Promise<IrtJob[] | null>
   saveConts?: (dev: string, list: string[]) => Promise<void>
+  /** stats Instagram partagées (`__sf_igstats__` : 12 derniers Reels de chaque compte, avec leurs vues) — programme
+   *  serveur VERSION 20+, nécessaire aux « Trials des meilleures vidéos » */
+  stats?: () => Promise<Record<string, { recent?: { at: number; views: number; code?: string }[] }> | null>
   /** ligne partagée `__sf_seen__` brute (comptes vus / manquants à l'écran) — programme serveur VERSION 18+ : le recalage
    *  n'annule pas ce qui a été lu à l'écran APRÈS la lecture iRemoTech (sans elle : recalage entier, comme la VERSION 17) */
   seen?: () => Promise<unknown>
@@ -379,6 +394,46 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
 
   if (def.kind === 'warmup') {
     return { kind: 'warmup', opts: def.opts, phones: phones.map(p => ({ dev: p.dev, name: p.name, ...skippedOf(p), jobs: p.targets.map(c => ({ container: c, vids: [], caption: '' })) })) }
+  }
+
+  // 🧪 Trials des meilleures vidéos : pas de dossier, chaque compte reposte en Reel d'essai ses Reels les plus vus
+  if (def.kind === 'reel' && def.best) {
+    if (!env.stats) throw new Error('programme serveur trop ancien pour les Trials des meilleures vidéos : il se met à jour tout seul dès qu’il est libre')
+    const stats = (await env.stats().catch(() => null)) ?? {}
+    const taken = new Set(await env.busy())
+    const per = Math.max(1, Math.min(10, def.perAcct ?? 1))
+    const folders = new Map<string, BankRowLite[]>()
+    const copiesOf = async (code: string) => { if (!folders.has(code)) folders.set(code, (await env.bank(`Trials/${code}`).catch(() => [] as BankRowLite[])).filter(r => isVideo(r) && isSpoofCopy(r.title) && (r.used_count ?? 0) === 0)); return folders.get(code)! }
+    const picked: { dev: string; name: string; newSkipped?: string[]; notes: string[]; jobs: { c: string; v: BankRowLite }[] }[] = []
+    for (const p of phones) {
+      const jobs: { c: string; v: BankRowLite }[] = [], noVideo: string[] = [], noCopy: string[] = []
+      for (const c of p.targets.filter(t => t.startsWith('@'))) {
+        const codes = bestCodes(stats[userOf(c)], def.best.top, def.best.minViews)
+        if (!codes.length) { noVideo.push(c); continue }
+        let got = 0
+        for (let k = 0; k < per * codes.length && got < per; k++) {
+          const copy = (await copiesOf(codes[k % codes.length])).find(r => !taken.has(r.id))
+          if (copy) { taken.add(copy.id); jobs.push({ c, v: copy }); got++ }
+        }
+        if (!got) noCopy.push(c)
+      }
+      const notes = [
+        ...(noVideo.length ? [`🧪 ${noVideo.length} compte(s) sans vidéo à reposter (aucun Reel à ${def.best.minViews} vues ou plus) : ${noVideo.join(', ')}`] : []),
+        ...(noCopy.length ? [`🧪 ${noCopy.length} compte(s) sans copie de Trial prête (à préparer depuis la page Presets, ScaleFlow ouvert) : ${noCopy.join(', ')}`] : []),
+      ]
+      if (jobs.length) picked.push({ dev: p.dev, name: p.name, ...skippedOf(p), notes, jobs })
+    }
+    const n = picked.reduce((s, p) => s + p.jobs.length, 0)
+    if (!n) throw new Error('aucune copie de Trial prête : lance le preset depuis la page Presets (ScaleFlow prépare les copies des meilleures vidéos avant de programmer)')
+    const cap = def.captions ?? { mode: 'list' as const, list: [] }
+    const ai = cap.mode === 'ai' && cap.market ? shuffle(await env.texts('caption', cap.market, cap.prompt, n)) : []
+    if (cap.mode === 'ai' && ai.length < n) throw new Error(`descriptions : ${ai.length} générée(s) sur ${n}`)
+    const capList = cap.list ?? []
+    return { kind: 'reel', opts: { ...def.opts, trial: true, trash: true }, phones: picked.map(p => ({ dev: p.dev, name: p.name, ...skippedOf(p), ...(p.notes.length ? { notes: p.notes } : {}), jobs: p.jobs.map((j): ServerJob => ({
+      container: j.c, vids: [toVid(j.v, 'mp4')],
+      caption: cap.mode === 'ai' ? (ai.pop() ?? '') : (capList.length ? capList[Math.floor(rnd() * capList.length)] : ''),
+      location: cap.mode === 'ai' && cap.location && cap.market ? env.city(cap.market) : null,
+    })) })) }
   }
 
   if (!def.folder) throw new Error('la routine n’a pas de dossier de la Banque')

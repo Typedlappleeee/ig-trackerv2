@@ -49,6 +49,13 @@ describe('presets : lancement', () => {
     expect(def).toMatchObject({ kind: 'story', perAcct: 1, story: { domain: 'liens.example.com', links: {}, defaultLink: '', texts: { mode: 'ai', market: 'de', prompt: 'cta de' } }, opts: { trash: false, airplaneOn: true } })
     expect(def?.captions).toBeUndefined()
   })
+  it('Trials des meilleures vidéos : pas de dossier à choisir, recette « best », toujours en Reel d’essai', () => {
+    const p = preset({ kind: 'trial', folder: '', perAcct: 3, top: 2, minViews: 5000 })
+    expect(presetIssues(p, phones)).toEqual([])
+    const { def } = presetToRoutine(p, phones, NOW, { captionPrompt: 'prompt' })
+    expect(def).toMatchObject({ kind: 'reel', perAcct: 3, best: { top: 2, minViews: 5000 }, opts: { trial: true, trash: true }, captions: { mode: 'ai', market: 'fr' } })
+    expect(def?.folder).toBeUndefined()
+  })
   it('preset incomplet : rien n’est lancé, la raison est donnée', () => {
     expect(presetToRoutine(preset({ folder: '' }), phones, NOW)).toEqual({ error: 'Choisis un dossier de la Banque.' })
   })

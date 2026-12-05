@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-06b',
+    date: '2026-12-06',
+    title: { fr: 'Presets : Trials des meilleures vidéos', en: 'Presets: Trials of the best videos' },
+    items: {
+      fr: [
+        'Nouveau type de preset « 🧪 Trials des meilleures vidéos » : aucun dossier à choisir, chaque compte reposte en Reel d’essai ses propres Reels les plus vus (sa meilleure vidéo, ou ses 2 ou 3 meilleures), avec un nombre de vues minimum.',
+        'Au lancement, ScaleFlow prépare les copies des vidéos (la page doit rester ouverte pendant la préparation), puis le serveur les poste à l’heure prévue, PC éteint.',
+        'Un compte sans vidéo au niveau demandé, ou sans copie prête, est laissé de côté et le journal le dit.',
+      ],
+      en: [
+        'New preset type “🧪 Trials of the best videos”: no folder to pick, each account reposts its own most-viewed Reels as Trial Reels (its best video, or its 2 or 3 best), with a minimum number of views.',
+        'At launch, ScaleFlow prepares the copies of the videos (the page must stay open during preparation), then the server posts them at the scheduled time, PC off.',
+        'An account with no video at the requested level, or with no copy ready, is left aside and the log says so.',
+      ],
+    },
+  },
+  {
     id: '2026-12-06a',
     date: '2026-12-06',
     title: { fr: 'Presets : « sauf les comptes de moins de 24 h » bien visible', en: 'Presets: “except accounts less than 24 h old” clearly shown' },

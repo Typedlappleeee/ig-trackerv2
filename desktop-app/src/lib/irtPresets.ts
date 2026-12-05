@@ -8,7 +8,8 @@
 import type { Market } from './captionMarkets'
 import { cleanTimes, makeSeries, PARIS, SERIES_MAX, type RoutineDef, type RoutinePhone, type SeriesDef } from './irtRoutine'
 
-export type PresetKind = 'reel' | 'story'
+/** `trial` = Trials des meilleures vidéos : pas de dossier, chaque compte reposte en Reel d'essai ses Reels les plus vus. */
+export type PresetKind = 'reel' | 'story' | 'trial'
 export interface PresetTarget { mode: 'all' | 'group' | 'market'; group?: string; market?: Market }
 /** `start` = « HH:MM » (heure de Paris) du 1er passage d'une série, vide = tout de suite ; `times` = heures d'une
  *  routine quotidienne, séparées par des virgules. */
@@ -19,14 +20,16 @@ export interface PostingPreset {
   target: PresetTarget
   folder: string                 // dossier de la Banque
   market: Market                 // marché des descriptions (Reels) / des textes CTA (Story)
-  perAcct: number                // posts par compte à chaque passage (Reels ; une Story par compte)
+  perAcct: number                // posts par compte à chaque passage (Reels / Trials ; une Story par compte)
+  top: number                    // Trials : parmi ses N Reels les plus vus (1 à 5)
+  minViews: number               // Trials : seulement les Reels à ce nombre de vues ou plus
   repeat: PresetRepeat
   opts: PresetOpts
   at: number; by: string | null  // dernière modification
 }
 /** Un iPhone de l'espace vu par les presets. `accounts` = comptes connus (affichage) ; `fresh` = ceux ajoutés depuis
  *  moins de 24 h (pastille « NEW » du Suivi) : ils ne recevront rien. */
-export interface PresetPhone { dev: string; name: string; group: string | null; market: Market | null; jb: boolean; accounts: number; fresh?: number }
+export interface PresetPhone { dev: string; name: string; group: string | null; market: Market | null; jb: boolean; accounts: number; fresh?: number; names?: string[] }
 
 export const PRESETS_MAX = 60
 const MK: Market[] = ['fr', 'us', 'de']
@@ -34,7 +37,7 @@ const clamp = (n: unknown, lo: number, hi: number, dflt: number) => { const v = 
 const str = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(0, max) : ''
 
 export function blankPreset(id: string): PostingPreset {
-  return { id, name: '', kind: 'reel', target: { mode: 'all' }, folder: '', market: 'fr', perAcct: 1,
+  return { id, name: '', kind: 'reel', target: { mode: 'all' }, folder: '', market: 'fr', perAcct: 1, top: 1, minViews: 1000,
     repeat: { mode: 'once', hours: 3, count: 4, start: '', times: '14:00' },
     opts: { airplaneOn: true, gapMin: 3, parallel: true, trial: false, location: true, trash: true }, at: 0, by: null }
 }
@@ -52,7 +55,8 @@ export function parsePreset(raw: unknown): PostingPreset | null {
   const bool = (v: unknown, d: boolean) => typeof v === 'boolean' ? v : d
   const tm = t.mode === 'group' || t.mode === 'market' ? t.mode : 'all'
   return {
-    id, name: str(o.name, 80), kind: o.kind === 'story' ? 'story' : 'reel',
+    id, name: str(o.name, 80), kind: o.kind === 'story' ? 'story' : o.kind === 'trial' ? 'trial' : 'reel',
+    top: Math.round(clamp(o.top, 1, 5, 1)), minViews: Math.round(clamp(o.minViews, 0, 10_000_000, 1000)),
     target: tm === 'group' ? { mode: 'group', group: str(t.group, 80) } : tm === 'market' ? { mode: 'market', market: market(t.market, 'fr') } : { mode: 'all' },
     folder: str(o.folder, 300), market: market(o.market, b.market), perAcct: Math.round(clamp(o.perAcct, 1, 20, 1)),
     repeat: { mode: r.mode === 'every' || r.mode === 'daily' ? r.mode : 'once', hours: Math.round(clamp(r.hours, 0.5, 24, 3) * 2) / 2, count: Math.round(clamp(r.count, 1, SERIES_MAX, 4)), start: str(r.start, 5), times: str(r.times, 120) || b.repeat.times },
@@ -82,7 +86,7 @@ export function presetIssues(p: PostingPreset, phones: PresetPhone[]): string[] 
   const out: string[] = []
   if (!p.name.trim()) out.push('Donne un nom au preset.')
   if (p.target.mode === 'group' && !p.target.group) out.push('Choisis un groupe d’iPhones.')
-  if (!p.folder.trim()) out.push('Choisis un dossier de la Banque.')
+  if (p.kind !== 'trial' && !p.folder.trim()) out.push('Choisis un dossier de la Banque.')
   if (p.repeat.mode === 'daily' && !cleanTimes(p.repeat.times.split(/[,;\s]+/)).length) out.push('Écris au moins une heure, ex. 14:00.')
   if (p.repeat.mode === 'every' && p.repeat.start && !cleanTimes([p.repeat.start]).length) out.push('Heure du premier passage à revoir, ex. 14:00.')
   if (!out.length && !presetPhones(p, phones).length) out.push('Aucun iPhone ne correspond à ce preset pour l’instant.')
@@ -104,10 +108,10 @@ export function presetToRoutine(p: PostingPreset, phones: PresetPhone[], now: nu
   const every = presetSeries(p.repeat, now)
   if (p.repeat.mode !== 'daily' && !every) return { error: 'Série : heure de départ, intervalle ou nombre de fois à revoir.' }
   const times = p.repeat.mode === 'daily' ? cleanTimes(p.repeat.times.split(/[,;\s]+/)) : []
-  const story = p.kind === 'story'
+  const story = p.kind === 'story', trial = p.kind === 'trial'
   const def: RoutineDef = {
-    routine: true, kind: p.kind, phones: target, times, days: [], tz: PARIS, folder: p.folder.trim(), perAcct: story ? 1 : p.perAcct,
-    opts: { airplaneOn: story ? true : p.opts.airplaneOn, gapMin: p.opts.gapMin, gapScroll: true, parallel: p.opts.parallel, storyUnique: true, trash: story ? false : p.opts.trash, trial: !story && p.opts.trial },
+    routine: true, kind: story ? 'story' : 'reel', phones: target, times, days: [], tz: PARIS, ...(trial ? { best: { top: p.top, minViews: p.minViews } } : { folder: p.folder.trim() }), perAcct: story ? 1 : p.perAcct,
+    opts: { airplaneOn: story ? true : p.opts.airplaneOn, gapMin: p.opts.gapMin, gapScroll: true, parallel: p.opts.parallel, storyUnique: true, trash: story ? false : trial ? true : p.opts.trash, trial: trial || (!story && p.opts.trial) },
     ...(story
       ? { story: { ...(ctx.story ?? {}), links: {}, defaultLink: '', texts: { mode: 'ai' as const, market: p.market, prompt: ctx.ctaPrompt } } }
       : { captions: { mode: 'ai' as const, market: p.market, prompt: ctx.captionPrompt, location: p.opts.location } }),

@@ -117,12 +117,21 @@ type RoutineBridge = {
   wrsetconts?: (dev: string, list: string[]) => Promise<void>
   /** ligne `__sf_seen__` brute (programme serveur VERSION 18+) */
   wrseen?: () => Promise<unknown>
+  /** ligne `__sf_igstats__` brute (programme serveur VERSION 20+) */
+  wrigstats?: () => Promise<unknown>
   wrteam?: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string; linkDomains?: Partial<Record<'fr' | 'us' | 'de', string>>; linkPhones?: Record<string, string>; raw?: unknown }>
   wrdevices?: () => Promise<{ dev: string; name: string }[]>
   wrbusy?: () => Promise<string[]>
   /** winners repostés chaque jour (programme serveur VERSION 16+) */
   wrreposts?: () => Promise<unknown>
   wrrepostMark?: (list: { user: string; dev: string; at: number }[]) => Promise<void>
+}
+/** Ligne partagée des stats → { compte : stats } (la ligne est rangée telle quelle, ou sous `stats`). */
+const statsMap = (raw: unknown): Record<string, { recent?: { at: number; views: number; code?: string }[] }> | null => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const o = raw as Record<string, unknown>
+  const m = (o.stats && typeof o.stats === 'object' && !Array.isArray(o.stats) ? o.stats : o) as Record<string, { recent?: { at: number; views: number; code?: string }[] }>
+  return m
 }
 const rb = window as unknown as RoutineBridge & { irtRoutineNext: unknown; irtBuildRoutine: unknown }
 rb.irtRoutineNext = (def: RoutineDef, from: number) => nextRun(def, from)
@@ -132,6 +141,7 @@ rb.irtBuildRoutine = async (def: RoutineDef) => {
     ...(typeof rb.wrdevices === 'function' ? { devices: () => rb.wrdevices!() } : {}),
     ...(typeof rb.wrread === 'function' && typeof rb.wrsetconts === 'function' ? { read: (d: string) => rb.wrread!(d), saveConts: (d: string, l: string[]) => rb.wrsetconts!(d, l) } : {}),
     ...(typeof rb.wrseen === 'function' ? { seen: () => rb.wrseen!() } : {}),
+    ...(typeof rb.wrigstats === 'function' ? { stats: async () => statsMap(await rb.wrigstats!()) } : {}),
     ...(typeof rb.wrreposts === 'function' && typeof rb.wrrepostMark === 'function' ? { reposts: async () => parseRepostState(await rb.wrreposts!()), markReposts: (l: { user: string; dev: string; at: number }[]) => rb.wrrepostMark!(l) } : {}),
     city: m => locToServer(pickCity(m)),
     // textes générés avec le prompt gardé dans la routine (posé dans le navigateur du serveur le temps de la génération)

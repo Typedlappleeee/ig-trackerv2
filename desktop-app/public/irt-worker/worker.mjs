@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '19'
+const VERSION = '20'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -417,6 +417,11 @@ async function routinePage() {
   await page.exposeFunction('wrseen', async () => {
     const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', '__sf_seen__').maybeSingle()
     return data?.accounts ?? null
+  })
+  // stats Instagram partagées (12 derniers Reels de chaque compte) : « Trials des meilleures vidéos »
+  await page.exposeFunction('wrigstats', async () => {
+    const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', '__sf_igstats__').maybeSingle()
+    return data?.accounts && typeof data.accounts === 'object' ? data.accounts : null
   })
   await page.exposeFunction('wrsetconts', async (dev, list) => {
     if (!dev || !Array.isArray(list)) return
