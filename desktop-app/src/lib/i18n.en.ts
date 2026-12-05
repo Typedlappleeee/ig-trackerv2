@@ -5206,6 +5206,10 @@ export const EN: Dict = {
     "dès le lancement": "from launch",
     "Tes façons de poster, gardées une fois pour toutes : iPhones, dossier, marché, rythme. Un clic pour lancer.": "Your ways of posting, saved once and for all: iPhones, folder, market, rhythm. One click to launch.",
     "Tes façons de poster gardées : iPhones, dossier, marché, rythme. Un clic pour lancer.": "Your saved ways of posting: iPhones, folder, market, rhythm. One click to launch.",
+    "Toujours appliqué : un compte ajouté sur un iPhone depuis moins de 24 h (compte tout neuf, ou iPhone tout neuf) ne reçoit rien.": "Always applied: an account added to an iPhone less than 24 h ago (brand-new account, or brand-new iPhone) gets nothing.",
+    "🆕 Sauf les comptes de moins de 24 h": "🆕 Except accounts less than 24 h old",
+    "(toujours)": "(always)",
+    "🆕 sauf les comptes de moins de 24 h": "🆕 except accounts less than 24 h old",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6911,5 +6915,10 @@ export const EN: Dict = {
     ["tous les jours à {0}", "every day at {0}"],
     ["toutes les {0} h, {1} fois, {2}", "every {0} h, {1} times, {2}"],
     ["à partir de {0}", "starting at {0}"],
+    ["{0} iPhone(s), environ {1} compte(s) aujourd’hui.{2}", "{0} iPhone(s), about {1} account(s) today.{2}"],
+    ["{0} compte(s) de moins de 24 h laissé(s) de côté.", "{0} account(s) less than 24 h old left aside."],
+    ["🆕 sauf {0} compte(s) de moins de 24 h", "🆕 except {0} account(s) less than 24 h old"],
+    ["les {0} compte(s) visés ont été ajoutés depuis moins de 24 h : rien à poster pour l’instant", "the {0} targeted account(s) were added less than 24 h ago: nothing to post for now"],
+    ["🆕 {0} compte(s) ajouté(s) depuis moins de 24 h laissé(s) de côté : {1}", "🆕 {0} account(s) added less than 24 h ago left aside: {1}"],
   ],
 }

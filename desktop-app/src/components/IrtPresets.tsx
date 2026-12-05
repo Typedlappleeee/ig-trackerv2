@@ -48,7 +48,9 @@ export default function IrtPresets({ scope, byName, phones, groups, storyCtx, se
   }, [scope.orgId, scope.userId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const targetLabel = (p: PostingPreset) => p.target.mode === 'all' ? 'tous les iPhones' : p.target.mode === 'group' ? `groupe ${p.target.group || '—'}` : `marché ${mLabel(p.target.market ?? 'fr')}`
-  const reach = (p: PostingPreset) => { const l = presetPhones(p, phones); return { n: l.length, accounts: l.reduce((s, d) => s + d.accounts, 0) } }
+  // comptes visés aujourd'hui : ceux de moins de 24 h (`fresh`) sont comptés à part, ils ne recevront rien
+  const reach = (p: PostingPreset) => { const l = presetPhones(p, phones); const fresh = l.reduce((s, d) => s + (d.fresh ?? 0), 0); return { n: l.length, accounts: l.reduce((s, d) => s + d.accounts, 0) - fresh, fresh } }
+  const NEW_RULE = 'Toujours appliqué : un compte ajouté sur un iPhone depuis moins de 24 h (compte tout neuf, ou iPhone tout neuf) ne reçoit rien.'
 
   const save = async () => {
     if (!draft) return
@@ -123,7 +125,7 @@ export default function IrtPresets({ scope, byName, phones, groups, storyCtx, se
               <option value="all" style={OPT}>Tous les iPhones</option>
               {groups.length > 0 && <optgroup label="Un groupe" style={OPT}>{groups.map(g => <option key={g} value={`g:${g}`} style={OPT} data-no-tr>{g}</option>)}</optgroup>}
               <optgroup label="Un marché" style={OPT}>{MARKETS.map(m => <option key={m.k} value={`m:${m.k}`} style={OPT}>{m.label}</option>)}</optgroup>
-            </select>, draftReach ? `${draftReach.n} iPhone(s), environ ${draftReach.accounts} compte(s) aujourd’hui. Les comptes ajoutés depuis moins de 24 h ne reçoivent rien.` : undefined)}
+            </select>, draftReach ? `${draftReach.n} iPhone(s), environ ${draftReach.accounts} compte(s) aujourd’hui.${draftReach.fresh ? ` ${draftReach.fresh} compte(s) de moins de 24 h laissé(s) de côté.` : ''}` : undefined)}
             {field('Dossier de la Banque', <select value={draft.folder} onChange={e => set({ folder: e.target.value })} style={{ ...INP, cursor: 'pointer' }}>
               <option value="" style={OPT}>Choisir un dossier…</option>
               {draft.folder && !folders.includes(draft.folder) && <option value={draft.folder} style={OPT} data-no-tr>{draft.folder}</option>}
@@ -144,6 +146,9 @@ export default function IrtPresets({ scope, byName, phones, groups, storyCtx, se
             {draft.repeat.mode === 'daily' && field('Heures', <input value={draft.repeat.times} onChange={e => setRepeat({ times: e.target.value })} placeholder="14:00, 19:30" style={INP} />, 'Heure de Paris, séparées par des virgules.')}
           </div>
           <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
+            <label title={NEW_RULE} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: INK }}>
+              <input type="checkbox" checked readOnly disabled style={{ accentColor: GOLD, width: 15, height: 15 }} />🆕 Sauf les comptes de moins de 24 h<span style={{ color: DIM }}>(toujours)</span>
+            </label>
             {draft.kind === 'reel' && check('Nouvelle IP avant chaque compte', draft.opts.airplaneOn, () => setOpts({ airplaneOn: !draft.opts.airplaneOn }))}
             {check('iPhones en même temps', draft.opts.parallel, () => setOpts({ parallel: !draft.opts.parallel }))}
             {draft.kind === 'reel' && check('Lieu du marché', draft.opts.location, () => setOpts({ location: !draft.opts.location }))}
@@ -180,6 +185,7 @@ export default function IrtPresets({ scope, byName, phones, groups, storyCtx, se
               </div>
               <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, color: MUTED }}>
                 <span style={CHIP}>{`📱 ${targetLabel(p)} · ${r.n} iPhone(s), ~${r.accounts} compte(s)`}</span>
+                <span title={NEW_RULE} style={CHIP}>{r.fresh ? `🆕 sauf ${r.fresh} compte(s) de moins de 24 h` : '🆕 sauf les comptes de moins de 24 h'}</span>
                 <span data-no-tr style={CHIP}>{`📁 ${p.folder || '—'}`}</span>
                 <span style={CHIP}>{mLabel(p.market)}</span>
                 {p.by && <span data-no-tr style={{ color: DIM }}>{p.by}</span>}

@@ -2653,7 +2653,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       )}
       {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setLaunchMode('repeat'); setStorySub(false); goTab('posting') }} />}
       {curTab === 'presets' && <IrtPresets scope={teamScope} byName={myName} serverN={serverN}
-        phones={devices.map(d => ({ dev: d.public_id, name: deviceLabel(d), group: team.groups[d.public_id] ?? null, market: phoneMarket(team, d.public_id, deviceLabel(d)).market, jb: kindOf(d.public_id) === 'jb', accounts: (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).length }))}
+        phones={devices.map(d => ({ dev: d.public_id, name: deviceLabel(d), group: team.groups[d.public_id] ?? null, market: phoneMarket(team, d.public_id, deviceLabel(d)).market, jb: kindOf(d.public_id) === 'jb', accounts: (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).length, fresh: (conts[d.public_id] ?? []).filter(c => c.startsWith('@') && ageOf(d.public_id, c) === '1d').length }))}
         groups={teamGroups(team)}
         storyCtx={() => ({ domain: cta.domain, domains: cta.domains, phoneDomains: cta.phones ?? {}, markets: Object.fromEntries(devices.map(d => [d.public_id, phoneMarket(team, d.public_id, deviceLabel(d)).market] as const).filter((e): e is readonly [string, Market] => !!e[1])), acctMarkets: team.acctMarkets })}
         onLaunched={() => setSrvRefresh(n => n + 1)} onOpenServer={() => goTab('serveur')} />}

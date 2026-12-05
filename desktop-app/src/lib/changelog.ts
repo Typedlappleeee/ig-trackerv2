@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-06a',
+    date: '2026-12-06',
+    title: { fr: 'Presets : « sauf les comptes de moins de 24 h » bien visible', en: 'Presets: “except accounts less than 24 h old” clearly shown' },
+    items: {
+      fr: [
+        'Dans un preset, la règle « 🆕 Sauf les comptes de moins de 24 h » est affichée en clair (toujours appliquée), avec le nombre de comptes laissés de côté aujourd’hui.',
+        'La règle couvre aussi un iPhone tout neuf : ses comptes ne reçoivent rien pendant leurs premières 24 heures. Elle s’applique à toutes les routines du serveur.',
+        'Le journal de la session dit quels comptes ont été laissés de côté parce qu’ils sont trop récents.',
+      ],
+      en: [
+        'In a preset, the rule “🆕 Except accounts less than 24 h old” is shown in plain sight (always applied), with the number of accounts left aside today.',
+        'The rule also covers a brand-new iPhone: its accounts get nothing during their first 24 hours. It applies to every server routine.',
+        'The session log says which accounts were left aside because they are too recent.',
+      ],
+    },
+  },
+  {
     id: '2026-12-05j',
     date: '2026-12-05',
     title: { fr: 'iRemoTech : la page Presets', en: 'iRemoTech: the Presets page' },

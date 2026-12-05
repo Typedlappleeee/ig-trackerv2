@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '18'
+const VERSION = '19'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -409,7 +409,7 @@ async function routinePage() {
   await page.exposeFunction('wrread', async dev => {
     const key = await apiKeyFor(routineRow)
     if (!key || !dev) return null
-    const r = await fetch(`${IRT}/devices/${encodeURIComponent(String(dev))}/automations?limit=50`, { headers: { Authorization: `Bearer ${key}` } }).catch(() => null)
+    const r = await fetch(`${IRT}/devices/${encodeURIComponent(String(dev))}/automations?limit=100`, { headers: { Authorization: `Bearer ${key}` } }).catch(() => null)
     const j = r && r.ok ? await r.json().catch(() => null) : null
     return Array.isArray(j?.jobs) ? j.jobs.filter(x => x && x.type === 'list_accounts') : null
   })

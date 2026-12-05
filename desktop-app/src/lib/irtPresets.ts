@@ -24,8 +24,9 @@ export interface PostingPreset {
   opts: PresetOpts
   at: number; by: string | null  // dernière modification
 }
-/** Un iPhone de l'espace vu par les presets. `accounts` = comptes connus (affichage). */
-export interface PresetPhone { dev: string; name: string; group: string | null; market: Market | null; jb: boolean; accounts: number }
+/** Un iPhone de l'espace vu par les presets. `accounts` = comptes connus (affichage) ; `fresh` = ceux ajoutés depuis
+ *  moins de 24 h (pastille « NEW » du Suivi) : ils ne recevront rien. */
+export interface PresetPhone { dev: string; name: string; group: string | null; market: Market | null; jb: boolean; accounts: number; fresh?: number }
 
 export const PRESETS_MAX = 60
 const MK: Market[] = ['fr', 'us', 'de']

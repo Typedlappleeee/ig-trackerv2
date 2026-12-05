@@ -124,8 +124,22 @@ describe('routines : plan d’un passage', () => {
     const wdef: RoutineDef = { ...def, kind: 'warmup', folder: undefined }
     // « Détecter » il y a 1 h : @nouveau vu, @ancien manquant → la liste enregistrée (@b, @nouveau) est gardée
     const seen = { seen: { 'd1::nouveau': Date.now() - 3600e3 }, miss: { 'd1::ancien': Date.now() - 3600e3 }, read: {} }
-    const plan = await buildRoutinePlan(wdef, env([], { containers: async () => ['@b', '@nouveau'], read: async () => [job] as never, saveConts: async (_d, l) => { saved.push(l) }, seen: async () => seen }))
+    // (@b est sur l'iPhone depuis longtemps : une lecture d'il y a 3 jours le contient déjà)
+    const older = { ...job, job_id: 'o', created_at: new Date(at - 72 * 3600e3).toISOString(), finished_at: new Date(at - 72 * 3600e3).toISOString(), result: { accounts: ['b', 'ancien'] } }
+    const plan = await buildRoutinePlan(wdef, env([], { containers: async () => ['@b', '@nouveau'], read: async () => [job, older] as never, saveConts: async (_d, l) => { saved.push(l) }, seen: async () => seen }))
     expect(plan.phones[0].jobs.map(j => j.container)).toEqual(['@b', '@nouveau']); expect(saved).toEqual([])
+  })
+  it('iPhone TOUT NEUF (toutes ses lectures ont moins de 24 h) : aucun de ses comptes ne reçoit rien ; « déjà là avant » = jamais neuf', async () => {
+    const job = (accounts: string[], h: number) => ({ job_id: String(h), type: 'list_accounts', status: 'completed', created_at: new Date(Date.now() - h * 3600e3).toISOString(), finished_at: new Date(Date.now() - h * 3600e3).toISOString(), result: { accounts } })
+    const wdef: RoutineDef = { ...def, kind: 'warmup', folder: undefined, phones: [{ dev: 'neuf', name: 'IPHONE NEUF', containers: null }, { dev: 'd1', name: 'IPHONE1', containers: null }] }
+    const reads: Record<string, unknown[]> = { neuf: [job(['x', 'y'], 3)], d1: [job(['a'], 3), job(['a'], 60)] }
+    const plan = await buildRoutinePlan(wdef, env([], { containers: async d => d === 'neuf' ? ['@x', '@y'] : ['@a'], read: async d => reads[d] as never, saveConts: async () => undefined }))
+    expect(plan.phones.map(p => p.dev)).toEqual(['d1'])
+    // tous les comptes visés sont neufs : rien n'est lancé, et la raison est dite
+    await expect(buildRoutinePlan({ ...wdef, phones: [wdef.phones[0]] }, env([], { containers: async () => ['@x', '@y'], read: async () => reads.neuf as never, saveConts: async () => undefined }))).rejects.toThrow(/moins de 24 h/)
+    // l'équipe a marqué @x « déjà là avant » : il poste ; @y reste de côté et c'est écrit dans le plan (journal de la session)
+    const marked = await buildRoutinePlan({ ...wdef, phones: [wdef.phones[0]] }, env([], { containers: async () => ['@x', '@y'], read: async () => reads.neuf as never, saveConts: async () => undefined, team: async () => ({ posted: {}, links: {}, raw: { oldAccs: ['neuf::@x'] } }) }))
+    expect(marked.phones[0].jobs.map(j => j.container)).toEqual(['@x']); expect(marked.phones[0].newSkipped).toEqual(['@y'])
   })
   it('liste enregistrée périmée : recalée sur la dernière lecture iRemoTech (< 36 h) et enregistrée pour l’équipe ; serveur ancien = comme avant', async () => {
     const saved: string[][] = []

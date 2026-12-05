@@ -8,8 +8,8 @@ import type { Market } from './captionMarkets'
 import { isSpoofCopy } from './bankSpaces'
 import { dueToday, winnerFolder, userOf, type RepostState } from './irtWinnerRepost'
 import { autoLink, domainFor } from './irtLinks'
-import { parseTeam, accountMarket } from './irtTeam'
-import { scanDrift, refineDrift, accountAddedAt } from './irtAccounts'
+import { parseTeam, accountMarket, type IrtTeam } from './irtTeam'
+import { scanDrift, refineDrift, accountAddedAt, accountFirstSeenAt } from './irtAccounts'
 import { parseSeen, seenKey } from './irtSeen'
 import type { IrtJob } from './iremotech'
 import type { ServerPlan, ServerOpts, ServerJob, ServerVid, ServerLoc } from './irtServerSession'
@@ -216,12 +216,24 @@ export function realignTargets(targets: string[], current: string[]): { list: st
   }
   return { list: [...new Set(list)], dropped }
 }
-/** Compte ajouté sur l'iPhone depuis MOINS de 24 h d'après les lectures iRemoTech (1re lecture qui le contient, une plus
- *  ancienne ne le contenant pas) : une routine « tous les comptes » ne poste pas dessus (demande du propriétaire,
- *  05/12/2026). Date inconnue = pas considéré comme neuf. Pure. */
+/** Depuis quand le compte est connu sur l'iPhone (ms) — MÊME règle que la pastille « NEW » du Suivi des comptes : date
+ *  exacte (apparu entre deux lectures iRemoTech), sinon la plus ancienne fois où il a été vu (réglages d'équipe `since` /
+ *  `added`, 1re lecture iRemoTech qui le contient). Les comptes d'un iPhone TOUT NEUF n'ont que des lectures récentes :
+ *  ils sont donc « neufs » eux aussi. null = inconnu, ou marqué « déjà là avant » par l'équipe (jamais neuf). Pure. */
+export function accountSince(jobs: IrtJob[], dev: string, account: string, team?: Pick<IrtTeam, 'since' | 'added' | 'oldAccs'> | null): number | null {
+  const u = account.replace(/^@/, '').toLowerCase(), k = `${dev}::@${u}`
+  if (team?.oldAccs.includes(k) || team?.added[k] === 1) return null
+  const exact = accountAddedAt(jobs, u)
+  if (exact) return exact
+  const seen = [team?.since[k], team?.added[k], accountFirstSeenAt(jobs, u)].filter((x): x is number => !!x && x > 1)
+  return seen.length ? Math.min(...seen) : null
+}
+/** Compte ajouté sur l'iPhone depuis MOINS de 24 h (compte tout neuf, ou iPhone tout neuf) : une routine ne poste pas
+ *  dessus (demande du propriétaire, 05/12/2026 : « sauf les nouveaux de 24 h », « sauf les nouveaux devices »). Date
+ *  inconnue = pas considéré comme neuf. Pure. */
 export const NEW_ACCOUNT_MS = 24 * 3600_000
-export function tooNewToPost(jobs: IrtJob[], account: string, now: number): boolean {
-  const at = accountAddedAt(jobs, account)
+export function tooNewToPost(jobs: IrtJob[], account: string, now: number, dev = '', team?: Pick<IrtTeam, 'since' | 'added' | 'oldAccs'> | null): boolean {
+  const at = accountSince(jobs, dev, account, team)
   return at != null && now - at < NEW_ACCOUNT_MS
 }
 /** Comptes d'une routine, iPhone par iPhone. `all` = tous les comptes de l'iPhone au moment du passage : ceux de la liste
@@ -334,7 +346,9 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
   // comptes de chaque iPhone au moment du passage : la liste enregistrée, recalée sur la DERNIÈRE lecture iRemoTech de
   // moins de 36 h (comptes partis retirés, nouveaux ajoutés — `scanDrift`, et la liste recalée est enregistrée pour toute
   // l'équipe) ; puis tous ces comptes, ou la sélection gardée dans la recette recalée sur eux (`realignTargets`)
-  const jbs = env.read ? new Set((await env.team()).jb ?? []) : new Set<string>()
+  const team0 = env.read ? await env.team() : null
+  const jbs = new Set<string>(team0?.jb ?? [])
+  const teamNow = team0?.raw ? parseTeam(team0.raw) : null   // dates « vu depuis » des comptes (réglages d'équipe)
   const seenSt = env.read && env.seen ? parseSeen(await env.seen().catch(() => null)) : null
   const now0 = Date.now()
   const currentOf = async (dev: string): Promise<{ list: string[]; jobs: IrtJob[] }> => {
@@ -348,19 +362,23 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
     await env.saveConts?.(dev, dr.next).catch(() => undefined)
     return { list: dr.next, jobs }
   }
-  const phones: { dev: string; name: string; targets: string[] }[] = []
+  const phones: { dev: string; name: string; targets: string[]; newSkipped?: string[] }[] = []
+  let tooNewN = 0
   for (const p of def.phones) {
     const { list: current, jobs } = await currentOf(p.dev)
-    // comptes cochés : ceux encore sur l'iPhone (jamais un remplaçant) ; « tous les comptes » : sauf ceux ajoutés depuis
-    // moins de 24 h (un compte tout neuf ne poste pas)
-    const targets = p.containers ? realignTargets(p.containers, current).list : current.filter(c => !(c.startsWith('@') && tooNewToPost(jobs, c, now0)))
-    const list = [...new Set(targets.filter(Boolean))]
-    if (list.length) phones.push({ dev: p.dev, name: p.name, targets: list })
+    // comptes cochés : ceux encore sur l'iPhone (jamais un remplaçant) ; sinon tous ses comptes. Dans les deux cas, SAUF
+    // les comptes ajoutés depuis moins de 24 h (compte tout neuf, ou iPhone tout neuf) : ils ne postent pas
+    const wanted = [...new Set((p.containers ? realignTargets(p.containers, current).list : current).filter(Boolean))]
+    const fresh = jobs.length ? wanted.filter(c => c.startsWith('@') && tooNewToPost(jobs, c, now0, p.dev, teamNow)) : []
+    const list = wanted.filter(c => !fresh.includes(c))
+    tooNewN += fresh.length
+    if (list.length) phones.push({ dev: p.dev, name: p.name, targets: list, ...(fresh.length ? { newSkipped: fresh } : {}) })
   }
-  if (!phones.length) throw new Error('aucun compte connu sur les iPhones de la routine (relance « Détecter »)')
+  if (!phones.length) throw new Error(tooNewN ? `les ${tooNewN} compte(s) visés ont été ajoutés depuis moins de 24 h : rien à poster pour l’instant` : 'aucun compte connu sur les iPhones de la routine (relance « Détecter »)')
+  const skippedOf = (p: { newSkipped?: string[] }) => p.newSkipped ? { newSkipped: p.newSkipped } : {}
 
   if (def.kind === 'warmup') {
-    return { kind: 'warmup', opts: def.opts, phones: phones.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map(c => ({ container: c, vids: [], caption: '' })) })) }
+    return { kind: 'warmup', opts: def.opts, phones: phones.map(p => ({ dev: p.dev, name: p.name, ...skippedOf(p), jobs: p.targets.map(c => ({ container: c, vids: [], caption: '' })) })) }
   }
 
   if (!def.folder) throw new Error('la routine n’a pas de dossier de la Banque')
@@ -378,7 +396,7 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
     const list = st.texts.list ?? []
     // réglages d'équipe relus au moment du passage (marché de chaque iPhone / compte) quand le programme serveur les donne
     const liveTeam = team.raw ? parseTeam(team.raw) : null
-    const out = phones.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map((c): ServerJob | null => {
+    const out = phones.map(p => ({ dev: p.dev, name: p.name, ...skippedOf(p), jobs: p.targets.map((c): ServerJob | null => {
       // lien écrit à la main pour le compte, sinon lien AUTOMATIQUE `domaine/nomducompte` (domaine actuel de l'espace ;
       // un nouveau compte a donc son lien sans rien saisir), sinon liens gardés à la création de la routine
       // lien automatique : domaine assigné à l'iPHONE, sinon celui du MARCHÉ du compte (le sien, sinon celui de son iPhone),
@@ -416,7 +434,7 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
   const capList = cap.list ?? []
   const used: Record<string, Set<string>> = Object.fromEntries(Object.entries(team.posted).map(([k, v]) => [k, new Set(v)]))
   const winUsed = new Set<string>()
-  const out = phones.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.flatMap(c => Array.from({ length: per }, (): ServerJob => {
+  const out = phones.map(p => ({ dev: p.dev, name: p.name, ...skippedOf(p), jobs: p.targets.flatMap(c => Array.from({ length: per }, (): ServerJob => {
     const own = used[`${p.dev}::${c}`] ?? (used[`${p.dev}::${c}`] = new Set())
     const wk = `${p.dev}::${c}`, wcopy = !winUsed.has(wk) ? winFor.get(wk) : undefined
     let v: BankRowLite
