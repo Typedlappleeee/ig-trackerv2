@@ -61,7 +61,7 @@ Invoke-WebRequest "$Origin/irt-worker/worker.mjs" -OutFile (Join-Path $Dir 'work
 cd /d $Dir
 set PLAYWRIGHT_BROWSERS_PATH=$Dir\browsers
 :loop
-curl -fsSL "$Origin/irt-worker/worker.mjs" -o worker.mjs.new && move /y worker.mjs.new worker.mjs >nul
+curl -fsSL --max-time 120 "$Origin/irt-worker/worker.mjs" -o worker.mjs.new && move /y worker.mjs.new worker.mjs >nul
 "C:\Program Files\nodejs\node.exe" worker.mjs >> worker.log 2>&1
 ping -n 11 127.0.0.1 >nul
 goto loop
@@ -72,6 +72,9 @@ Write-Host '== Demarrage automatique ==' -ForegroundColor Cyan
 $ErrorActionPreference = 'Continue'
 cmd /c "schtasks /end /tn `"$Task`" >nul 2>&1"
 schtasks /create /tn $Task /tr "`"$Dir\run.cmd`"" /sc onstart /ru SYSTEM /rl HIGHEST /f | Out-Null
+# Windows arrete d'office une tache planifiee au bout de 3 jours ("Stop the task if it runs longer than 3 days") :
+# le serveur passait "hors ligne" alors que la machine etait allumee (05/12/2026). Limite retiree.
+try { $t = Get-ScheduledTask -TaskName $Task; $t.Settings.ExecutionTimeLimit = 'PT0S'; Set-ScheduledTask -InputObject $t | Out-Null } catch { Write-Host 'Limite de duree de la tache non retiree (a faire a la main dans le Planificateur de taches).' -ForegroundColor Yellow }
 schtasks /run /tn $Task | Out-Null
 Start-Sleep -Seconds 20
 Write-Host ''
