@@ -28,6 +28,7 @@ import { CrmInbox } from '@/components/IrtCrm'
 import { buildRows, inSegment, SEGMENTS, type SegKey } from '@/lib/irtCrm'
 import IrtResults from '@/components/IrtResults'
 import IrtServerRuns from '@/components/IrtServerRuns'
+import IrtPresets from '@/components/IrtPresets'
 import { enqueueServerRun, serversOnline, saveRoutine } from '@/lib/irtServer'
 import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fmtZoned, sameClockAsParis, browserTz, makeSeries, describeSeries, SERIES_MAX } from '@/lib/irtRoutine'
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
@@ -83,7 +84,7 @@ const EDGE = 'rgba(255,255,255,0.07)', FIELD_EDGE = 'rgba(255,255,255,0.09)', FI
 const MONO = "'JetBrains Mono',monospace"
 const SEL_BG = 'rgba(255,255,255,0.07)', SEL_EDGE = 'rgba(233,196,106,0.45)'
 type VidRef = { id: string; title: string; storage_path: string | null; file_url: string | null; used_count?: number }
-export type IrtTab = 'home' | 'setup' | 'phones' | 'igaccounts' | 'posting' | 'story' | 'warmup' | 'account' | 'comptes' | 'resultats' | 'serveur'
+export type IrtTab = 'home' | 'setup' | 'phones' | 'igaccounts' | 'posting' | 'story' | 'warmup' | 'account' | 'comptes' | 'resultats' | 'serveur' | 'presets'
 
 const card: CSSProperties = { background: 'linear-gradient(180deg, #131316 0%, #101012 100%)', border: `1px solid ${EDGE}`, borderRadius: 14, padding: 18, marginBottom: 14, boxShadow: '0 1px 0 rgba(255,255,255,0.03) inset, 0 12px 32px -22px rgba(0,0,0,0.9)' }
 // Boutons alignés sur <Btn> (lib/ui) : ghost = bordé neutre, `gold` = primaire clair.
@@ -920,7 +921,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     }
   }, [irtJobs, liveTick]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!['posting', 'story', 'setup', 'warmup'].includes(curTab) || !SERVER_MODE_VISIBLE) return
+    if (!['posting', 'story', 'setup', 'warmup', 'presets'].includes(curTab) || !SERVER_MODE_VISIBLE) return
     let alive = true
     const tick = () => void serversOnline().then(n => { if (alive) setServerN(n) })
     tick()
@@ -2429,11 +2430,12 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     resultats: { title: 'Suivi des comptes', sub: 'Ce qu’il y a à faire sur chaque compte, les Reels qui marchent et le détail des automatisations.' },
     serveur: { title: 'Serveur', sub: 'Tes automatisations qui tournent PC éteint : serveurs, sessions en cours et programmées, résultats et relances.' },
     comptes: { title: 'Comptes créés', sub: 'Identifiants, numéros et historique des comptes créés depuis ScaleFlow.' },
+    presets: { title: 'Presets', sub: 'Tes façons de poster, gardées une fois pour toutes : iPhones, dossier, marché, rythme. Un clic pour lancer.' },
   }
   // Bannière photo de chaque onglet (images générées, public/site/irt-*.webp)
   const TAB_IMAGE: Record<IrtTab, string> = {
     home: 'site/irt-home.webp', phones: 'site/irt-phones.webp', igaccounts: 'site/irt-phones.webp', posting: 'site/irt-posting.webp',
-    story: 'site/irt-story.webp', warmup: 'site/irt-warmup.webp', account: 'site/irt-account.webp', comptes: 'site/irt-account.webp', resultats: 'site/irt-posting.webp', serveur: 'site/irt-home.webp', setup: 'site/irt-setup.webp',
+    story: 'site/irt-story.webp', warmup: 'site/irt-warmup.webp', account: 'site/irt-account.webp', comptes: 'site/irt-account.webp', resultats: 'site/irt-posting.webp', serveur: 'site/irt-home.webp', setup: 'site/irt-setup.webp', presets: 'site/irt-posting.webp',
   }
   const TABS: { k: IrtTab; label: string; icon: string }[] = [
     { k: 'home', label: 'Accueil', icon: '🏠' },
@@ -2446,6 +2448,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     { k: 'comptes', label: 'Comptes créés', icon: '🆕' },
     { k: 'resultats', label: 'Résultats', icon: '📊' },
     { k: 'serveur', label: 'Serveur', icon: '☁' },
+    { k: 'presets', label: 'Presets', icon: '🧩' },
   ]
 
   return (
@@ -2530,6 +2533,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             {tile('account', '🆕', 'Créer des comptes', 'Un compte dans chaque container vide, numéro et SMS automatiques.')}
             {tile('resultats', '👥', 'Suivre mes comptes', 'Ce qu’il y a à faire sur chaque compte, les winners et les résultats.')}
             {SERVER_MODE_VISIBLE && tile('serveur', '☁', 'Serveur (PC éteint)', 'Sessions en cours et programmées, charge du serveur, relances.')}
+            {SERVER_MODE_VISIBLE && tile('presets', '🧩', 'Presets', 'Tes façons de poster gardées : iPhones, dossier, marché, rythme. Un clic pour lancer.')}
             {tile('phones', '📱', 'Mes iPhones', 'Détecter les comptes, ranger par groupe et par marché.')}
           </div>
           {serverRuns}
@@ -2648,6 +2652,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
       )}
       {curTab === 'serveur' && <IrtServerRuns full scope={{ orgId: currentOrg?.id ?? null, userId: user.id }} refreshKey={srvRefresh} byName={myName} onNewRoutine={() => { setLaunchMode('repeat'); setStorySub(false); goTab('posting') }} />}
+      {curTab === 'presets' && <IrtPresets scope={teamScope} byName={myName} serverN={serverN}
+        phones={devices.map(d => ({ dev: d.public_id, name: deviceLabel(d), group: team.groups[d.public_id] ?? null, market: phoneMarket(team, d.public_id, deviceLabel(d)).market, jb: kindOf(d.public_id) === 'jb', accounts: (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).length }))}
+        groups={teamGroups(team)}
+        storyCtx={() => ({ domain: cta.domain, domains: cta.domains, phoneDomains: cta.phones ?? {}, markets: Object.fromEntries(devices.map(d => [d.public_id, phoneMarket(team, d.public_id, deviceLabel(d)).market] as const).filter((e): e is readonly [string, Market] => !!e[1])), acctMarkets: team.acctMarkets })}
+        onLaunched={() => setSrvRefresh(n => n + 1)} onOpenServer={() => goTab('serveur')} />}
       {curTab === 'resultats' && dataReady && (() => {
         const dr = listDrift()
         if (!dr.length) return null

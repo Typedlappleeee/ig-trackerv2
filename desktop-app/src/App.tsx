@@ -213,8 +213,8 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
   const orgName = org.currentOrg?.name ?? 'Espace perso'
   const roleLabel = org.role ? org.role.charAt(0).toUpperCase() + org.role.slice(1) : ''
 
-  const IRT_TAB = { irtHome: 'home', irtSetup: 'setup', irtPhones: 'phones', irtIgAccounts: 'igaccounts', irtPosting: 'posting', irtStory: 'story', irtWarmup: 'warmup', irtAccount: 'account', irtComptes: 'comptes', irtResultats: 'resultats', irtServeur: 'serveur' } as const
-  const IRT_PAGE = { home: 'irtHome', setup: 'irtSetup', phones: 'irtPhones', igaccounts: 'irtIgAccounts', posting: 'irtPosting', story: 'irtStory', warmup: 'irtWarmup', account: 'irtAccount', comptes: 'irtComptes', resultats: 'irtResultats', serveur: 'irtServeur' } as const
+  const IRT_TAB = { irtHome: 'home', irtSetup: 'setup', irtPhones: 'phones', irtIgAccounts: 'igaccounts', irtPosting: 'posting', irtStory: 'story', irtWarmup: 'warmup', irtAccount: 'account', irtComptes: 'comptes', irtResultats: 'resultats', irtServeur: 'serveur', irtPresets: 'presets' } as const
+  const IRT_PAGE = { home: 'irtHome', setup: 'irtSetup', phones: 'irtPhones', igaccounts: 'irtIgAccounts', posting: 'irtPosting', story: 'irtStory', warmup: 'irtWarmup', account: 'irtAccount', comptes: 'irtComptes', resultats: 'irtResultats', serveur: 'irtServeur', presets: 'irtPresets' } as const
 
   // iRemoTech : monté à la 1re visite puis GARDÉ (caché) quand on va ailleurs — une automatisation lancée sur ce PC
   // continue, la sélection et le journal restent. Sa dernière page est gardée pour le retour.

@@ -4932,7 +4932,8 @@ async function openAccountSheet(key: string, deviceId: string, hooks?: VisionHoo
     // profil peut-être ouvert mais pas reconnu (bannière, popup, mise en page différente — vu sur STEVIE1/4) :
     // un dernier essai sur le nom du compte en haut, sans risque (au pire rien ne s'ouvre)
     hooks?.log?.('   profil non reconnu → essai direct sur le nom du compte en haut')
-    await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.5 * W), y: Math.round(0.068 * H) })
+    { const low = scr ? lowProfileName(scr.words, W, H) : null
+      await sendAction(key, deviceId, { type: 'tap', x: low ? low.x : Math.round(0.5 * W), y: low ? low.y : Math.round(0.068 * H) }) }
     await sleep(2200); scr = await readScreenWords(key, deviceId)
     if (isSheet(scr)) return scr
     // dernier recours : Instagram remis à zéro (fil d'accueil), puis onglet Profil
@@ -4961,9 +4962,12 @@ async function openAccountSheet(key: string, deviceId: string, hooks?: VisionHoo
     // le tap au centre tombait à côté → « Liste des comptes introuvable » sur LINAGER7/9)
     const name = band.filter(o => Math.abs(o.cx - W / 2) < W * 0.3).sort((a, b) => b.text.length - a.text.length)[0]
       ?? band.filter(o => o.cx < W * 0.75).sort((a, b) => b.text.length - a.text.length)[0]
-    const y = name ? name.cy : steps ? Math.round(Math.min(0.068 * H, steps.cy - 0.04 * H)) : Math.round(0.068 * H)
+    // aucun nom dans le bandeau du haut : mise en page où il est PLUS BAS, à droite de la photo (au-dessus des compteurs)
+    const low = !name && scr ? lowProfileName(scr.words, W, H) : null
+    const y = name ? name.cy : low ? low.y : steps ? Math.round(Math.min(0.068 * H, steps.cy - 0.04 * H)) : Math.round(0.068 * H)
     // sans nom lu : centre, puis gauche (nouvelle mise en page), puis centre
-    const x = name ? name.cx : Math.round((k === 1 ? 0.28 : 0.5) * W)
+    const x = name ? name.cx : low ? low.x : Math.round((k === 1 ? 0.28 : 0.5) * W)
+    if (low && k === 0) hooks?.log?.(`   nom du compte sous la barre du haut (nouvelle mise en page) → tap dessus${low.text ? ` (${low.text})` : ''}`)
     await sendAction(key, deviceId, { type: 'tap', x, y })
     await sleep(2200); scr = await readScreenWords(key, deviceId)
     if (isSheet(scr)) return scr
@@ -5105,6 +5109,22 @@ export async function switchAccountByVision(key: string, deviceId: string, usern
 // La liste « Comptes créés » ne dit que ce que ScaleFlow a créé ; un compte peut avoir été déconnecté
 // (boucle, à la main) ou ajouté hors ScaleFlow. On ouvre donc le container et on lit l'écran.
 
+/** NOUVELLE mise en page du profil (capture du propriétaire, 05/12/2026) : la barre du haut n'a plus que « + », Threads
+ *  et ☰ ; le nom du compte (avec sa flèche ⌄, qui ouvre la liste des comptes) est PLUS BAS, à droite de la photo, juste
+ *  au-dessus des compteurs « posts / followers / following ». Les taps « nom en haut » tombaient dans le vide (« ça
+ *  clique en haut alors que le truc est en bas »). Renvoie où taper : le nom lu (`text`), sinon la position déduite des
+ *  compteurs (`text` null) ; null = ancienne mise en page (compteurs hauts) ou profil non reconnu. Pure. */
+export function lowProfileName(words: { text: string; cx: number; cy: number }[], W: number, H: number): { x: number; y: number; text: string | null } | null {
+  const labels = words.filter(o => o.cy < H * 0.4 && /^(posts?|followers?|following)$/i.test(o.text.replace(/[^a-z]/gi, '')))
+  if (labels.length < 2) return null
+  const cnt = Math.min(...labels.map(o => o.cy))
+  if (cnt < H * 0.2) return null
+  const STOP = /^(start|your|first|note|notes|edit|share|profile|posts?|followers?|following|threads)$/i
+  const n = words
+    .filter(o => o.cy > H * 0.11 && o.cy < cnt - 0.03 * H && o.cx > W * 0.3 && /[a-z]/i.test(o.text) && o.text.replace(/[^a-z0-9._]/gi, '').length >= 3 && !STOP.test(o.text.replace(/[^a-z]/gi, '')))
+    .sort((a, b) => b.text.length - a.text.length)[0]
+  return n ? { x: Math.round(n.cx), y: Math.round(n.cy), text: n.text.toLowerCase().replace(/[^a-z0-9._]/g, '') } : { x: Math.round(0.52 * W), y: Math.round(cnt - 0.082 * H), text: null }
+}
 /** Identifiant affiché en haut de l'onglet Profil (« aliceha2nbx ⌄ ») : le plus long mot plausible du bandeau
  *  du haut, recalé sur un identifiant connu s'il y ressemble (OCR : 5↔s, 0↔o, chevron lu « v »). Pure. */
 export function profileHeaderUsername(words: { text: string; cx: number; cy: number }[], W: number, H: number, known: string[] = []): string | null {
@@ -5113,6 +5133,9 @@ export function profileHeaderUsername(words: { text: string; cx: number; cy: num
     .map(o => o.text.toLowerCase().replace(/[^a-z0-9._]/g, ''))
     .filter(t => t.length >= 3 && t.length <= 31 && /[a-z]/.test(t))
     .sort((a, b) => b.length - a.length)
+  // nouvelle mise en page : le nom est sous la barre du haut, à droite de la photo
+  const low = lowProfileName(words, W, H)?.text
+  if (low && !cands.includes(low)) cands.push(low)
   for (const t of cands) {
     const k = known.find(k => sameUsername(k, t) || (t.endsWith('v') && sameUsername(k, t.slice(0, -1))))
     if (k) return k

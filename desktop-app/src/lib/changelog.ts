@@ -12,6 +12,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-05j',
+    date: '2026-12-05',
+    title: { fr: 'iRemoTech : la page Presets', en: 'iRemoTech: the Presets page' },
+    items: {
+      fr: [
+        'Nouvelle page « Presets » (menu iRemoTech, sous Posting) : garde une façon de poster une fois pour toutes — quels iPhones (tous, un groupe ou un marché), quel dossier de la Banque, quel marché, combien de posts par compte et à quel rythme (une fois, toutes les X heures N fois, ou tous les jours).',
+        '« ▶ Lancer » : le preset part sur le serveur, PC éteint. Les iPhones du groupe sont retrouvés au moment du lancement, et les comptes ajoutés depuis moins de 24 h ne reçoivent rien.',
+        'Les presets sont partagés avec toute l’équipe ; on peut les modifier, les dupliquer ou les supprimer.',
+        'Changement de compte : sur la nouvelle mise en page du profil Instagram, le nom du compte est sous la barre du haut — ScaleFlow tape maintenant au bon endroit.',
+      ],
+      en: [
+        'New “Presets” page (iRemoTech menu, under Posting): save a way of posting once and for all — which iPhones (all, a group or a market), which Bank folder, which market, how many posts per account and how often (once, every X hours N times, or every day).',
+        '“▶ Launch”: the preset runs on the server, PC off. The group’s iPhones are looked up at launch time, and accounts added less than 24 h ago get nothing.',
+        'Presets are shared with the whole team; you can edit, duplicate or delete them.',
+        'Account switching: on Instagram’s new profile layout the account name sits below the top bar — ScaleFlow now taps the right place.',
+      ],
+    },
+  },
+  {
     id: '2026-12-05i',
     date: '2026-12-05',
     title: { fr: 'iRemoTech : jamais un compte non sélectionné, mode avion fiabilisé', en: 'iRemoTech: never an unselected account, more reliable airplane mode' },

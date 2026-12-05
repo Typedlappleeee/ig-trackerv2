@@ -19,7 +19,7 @@ export type PageKey =
   | 'studio'
   | 'insights' | 'health'
   | 'blowParc' | 'blowContent' | 'blowTools' | 'blowAuto' | 'blowGenjutsu' | 'blowDuo'
-  | 'irtHome' | 'irtSetup' | 'irtPhones' | 'irtIgAccounts' | 'irtPosting' | 'irtStory' | 'irtWarmup' | 'irtAccount' | 'irtComptes' | 'irtResultats' | 'irtServeur'
+  | 'irtHome' | 'irtSetup' | 'irtPhones' | 'irtIgAccounts' | 'irtPosting' | 'irtStory' | 'irtWarmup' | 'irtAccount' | 'irtComptes' | 'irtResultats' | 'irtServeur' | 'irtPresets'
   | 'scheduled' | 'links' | 'viral' | 'viralReels' | 'viralTrends' | 'viralMine' | 'explore' | 'pricing' | 'genjutsu'
   | 'admin'
   | 'settings'
@@ -95,6 +95,7 @@ function navFor(infra: InfraKey, phoneCount: number | null, videoCount: number |
       ] },
       { g: 'Lancer', items: [
         { k: 'irtPosting', l: 'Posting', i: 'M12 2v4|M12 18v4|M4.9 4.9l2.8 2.8|M16.3 16.3l2.8 2.8|M2 12h4|M18 12h4|M4.9 19.1l2.8-2.8|M16.3 7.7l2.8-2.8' },
+        { k: 'irtPresets', l: 'Presets', i: 'M4 6h16|M4 12h16|M4 18h10|M18 16l3 2-3 2z' },
         { k: 'irtSetup', l: 'Setup compte', i: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M4 21v-1a6 6 0 0 1 6-6h4|M18 15l1.5 1.5L22 14' },
         { k: 'irtWarmup', l: 'Warm-up', i: 'M12 2s5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 1-3s0 2 2 2 1-4-2-6c3 1 4 4 4 4' },
         { k: 'irtAccount', l: 'Création de compte', i: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M19 8v6|M22 11h-6' },
@@ -186,7 +187,7 @@ const TITLES: Record<PageKey, string> = {
   flowBuilder: 'Flow Builder', studio: 'Studio vidéo', insights: 'Performances', health: 'Santé des comptes',
   blowParc: 'Phone Farm', blowAuto: 'Pilote Auto', blowContent: 'Auto-contenu', blowTools: 'Studio vidéo', blowGenjutsu: 'Genjutsu', blowDuo: 'DuoPlus',
   irtHome: 'Accueil', irtSetup: 'Setup compte', irtPhones: 'Téléphones', irtPosting: 'Posting', irtStory: 'Story', irtWarmup: 'Warm-up', irtAccount: 'Création de compte',
-  irtIgAccounts: 'Comptes Instagram', irtComptes: 'Comptes créés', irtResultats: 'Suivi des comptes', irtServeur: 'Serveur',
+  irtIgAccounts: 'Comptes Instagram', irtComptes: 'Comptes créés', irtResultats: 'Suivi des comptes', irtServeur: 'Serveur', irtPresets: 'Presets',
   scheduled: 'Programmé', links: 'Liens', viral: 'À la une', viralReels: 'Explorer', viralTrends: 'Tendances', viralMine: 'Comptes', genjutsu: 'Genjutsu IA (ancien)', explore: 'Tous les outils', pricing: 'Abonnements',
   admin: 'Orgas & licences', settings: 'Réglages',
 }
