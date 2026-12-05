@@ -5122,6 +5122,10 @@ export const EN: Dict = {
     "Aucun compte coché n’a de winner à reposter aujourd’hui : posts normaux.": "No ticked account has a winner to repost today: normal posts.",
     "⚠ Liste des comptes pas à jour": "⚠ Account list out of date",
     "Mettre à jour": "Update",
+    "Bilan, ratés par iPhone, raisons et lignes d’erreur du journal : à coller à Claude ou à l’équipe": "Summary, failures per iPhone, reasons and error lines from the log: paste it to Claude or the team",
+    "Diagnostic copié : colle-le à Claude ou à l’équipe": "Diagnostic copied: paste it to Claude or the team",
+    "📋 Copier le diagnostic": "📋 Copy the diagnostic",
+    "(automatique)": "(automatic)",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6807,5 +6811,6 @@ export const EN: Dict = {
     ["{0} compte(s) ne sont plus sur leur iPhone", "{0} account(s) are no longer on their iPhone"],
     ["{0} nouveau(x) compte(s) pas encore suivi(s)", "{0} new account(s) not tracked yet"],
     ["(d’après la dernière lecture iRemoTech, le {0})", "(based on the latest iRemoTech reading, on {0})"],
+    ["🔄 Liste des comptes recalée sur iRemoTech{0} : {1} ajouté(s){2}, {3} retiré(s){4}", "🔄 Account list matched to iRemoTech{0}: {1} added{2}, {3} removed{4}"],
   ],
 }

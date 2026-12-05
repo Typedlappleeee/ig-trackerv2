@@ -10,6 +10,9 @@ async function pull(s: Scope): Promise<SeenState | null> {
   const { data, error } = await supabase.from('iremotech_device_meta').select('accounts').eq('scope_id', rowOf(s).scope_id).eq('device_id', SEEN_ROW).maybeSingle()
   return error ? null : parseSeen(data?.accounts)
 }
+/** État partagé des comptes vus / manquants (null = illisible) — sert à ne pas retirer un compte vu à l'écran APRÈS la
+ *  dernière lecture iRemoTech (mise à jour automatique de la liste, BlowAutoPilot.tsx). */
+export const pullSeenState = (s: Scope) => pull(s)
 let chain: Promise<unknown> = Promise.resolve()
 /** Note une lecture des comptes d'un iPhone (`full` = lecture fiable : les absents comptent). Renvoie les comptes à
  *  retirer (manquants depuis 48 h) et la liste sans eux ; null = ligne partagée illisible, rien n'est conclu. Les

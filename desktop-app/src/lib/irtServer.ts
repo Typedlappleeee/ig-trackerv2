@@ -390,3 +390,40 @@ export function dayPlan(runs: ServerRun[], routines: Pick<Routine, 'id' | 'def' 
   })
 }
 
+
+// ── Diagnostic COMPACT d'une session (bouton « 📋 Copier le diagnostic » de la page Serveur) : demande du propriétaire,
+// 05/12/2026 (« check pourquoi y a eu beaucoup de posts ratés ») — le journal entier fait des milliers de lignes ; ici :
+// bilan, ratés par iPhone, raisons, et seulement les lignes d'erreur du journal (avec la ligne « 📦 compte » qui les
+// précède, pour savoir de quel compte il s'agit). ──────────────────────────────────────────────────────────────────
+const DIAG_BAD = /⚠|❌|⏭|🧹|⛔|🔴|échou|raté|impossible|introuvable|non atteint|refus|erreur|error|timeout|hors ligne|verrouill|bloqu|abandon|interromp/i
+const parisHm = (iso: string | null | undefined) => iso ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—'
+/** Texte du diagnostic (à coller à Claude ou à l'équipe). `max` = lignes d'erreur gardées (les dernières). Pure. */
+export function runDiagnostic(r: Pick<ServerRun, 'title' | 'status' | 'progress' | 'created_at' | 'started_at' | 'finished_at' | 'error'>, lines: string[], max = 220): string {
+  const res = r.progress?.results ?? []
+  const ok = res.filter(x => x.ok).length, bad = res.filter(x => !x.ok)
+  const out: string[] = [
+    `Session : ${r.title ?? '—'} · ${r.status}`,
+    `Créée ${parisHm(r.created_at)} · début ${parisHm(r.started_at)} · fin ${parisHm(r.finished_at)} (heure de Paris)`,
+    `Résultats : ${ok} réussi(s), ${bad.length} raté(s) sur ${r.progress?.total ?? res.length} prévu(s)${r.error ? ` · erreur : ${r.error}` : ''}`,
+  ]
+  const phones = new Map<string, { ok: number; ko: number }>()
+  for (const x of res) { const k = x.p || x.d; const c = phones.get(k) ?? { ok: 0, ko: 0 }; if (x.ok) c.ok++; else c.ko++; phones.set(k, c) }
+  if (phones.size) {
+    out.push('', 'Par iPhone :')
+    for (const [p, c] of [...phones].sort((a, b) => b[1].ko - a[1].ko || a[0].localeCompare(b[0], 'fr', { numeric: true }))) out.push(`  ${p} : ${c.ok} ✓ · ${c.ko} ✗`)
+  }
+  if (bad.length) {
+    const why = new Map<string, string[]>()
+    for (const x of bad) { const k = (x.e ?? '').trim() || 'raison non précisée'; why.set(k, [...(why.get(k) ?? []), `${x.n}${x.p ? ` (${x.p})` : ''}`]) }
+    out.push('', 'Raisons des ratés :')
+    for (const [k, l] of [...why].sort((a, b) => b[1].length - a[1].length)) out.push(`  ${l.length} × ${k} — ${l.slice(0, 12).join(', ')}${l.length > 12 ? '…' : ''}`)
+  }
+  const keep: string[] = []
+  let head = ''
+  for (const l of lines) {
+    if (/📦/.test(l)) { head = l.trim(); continue }
+    if (DIAG_BAD.test(l)) { if (head) { keep.push(head); head = '' } keep.push(l.trim()) }
+  }
+  if (keep.length) out.push('', `Journal — lignes d’erreur (${Math.min(max, keep.length)} sur ${keep.length}) :`, ...keep.slice(-max).map(l => '  ' + l))
+  return out.join('\n')
+}

@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-05b',
+    date: '2026-12-05',
+    title: { fr: 'Liste des comptes automatique + diagnostic des sessions', en: 'Automatic account list + session diagnostic' },
+    items: {
+      fr: [
+        'La liste des comptes suit maintenant toute seule la dernière lecture d’iRemoTech : un compte qui n’est plus sur son iPhone est retiré, un nouveau compte est ajouté et ses stats sont lues. Le bandeau ne reste que si un compte « parti » a été revu à l’écran depuis.',
+        'Page Serveur : bouton « 📋 Copier le diagnostic » sur chaque session — bilan, ratés par iPhone, raisons et lignes d’erreur du journal, à coller à Claude ou à l’équipe.',
+      ],
+      en: [
+        'The account list now follows iRemoTech’s latest reading by itself: an account no longer on its iPhone is removed, a new account is added and its stats are read. The banner only stays if a “gone” account was seen on screen since.',
+        'Server page: “📋 Copy the diagnostic” button on every session — summary, failures per iPhone, reasons and error lines from the log, to paste to Claude or the team.',
+      ],
+    },
+  },
+  {
     id: '2026-12-05a',
     date: '2026-12-05',
     title: { fr: 'Liste des comptes remise à jour en un clic', en: 'Account list updated in one click' },

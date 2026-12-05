@@ -1199,5 +1199,12 @@
  "used_count.is.null,used_count.eq.0",
  "% · copie %",
  "en-CA",
- "0 0 auto"
+ "0 0 auto",
+ "Session : {0} · {1}",
+ "Créée {0} · début {1} · fin {2} (heure de Paris)",
+ "Résultats : {0} réussi(s), {1} raté(s) sur {2} prévu(s){3}",
+ "· erreur : {0}",
+ "Par iPhone :",
+ "Raisons des ratés :",
+ "Journal — lignes d’erreur ({0} sur {1}) :"
 ]

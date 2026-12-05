@@ -31,7 +31,8 @@ import IrtServerRuns from '@/components/IrtServerRuns'
 import { enqueueServerRun, serversOnline, saveRoutine } from '@/lib/irtServer'
 import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fmtZoned, sameClockAsParis, browserTz, makeSeries, describeSeries, SERIES_MAX } from '@/lib/irtRoutine'
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
-import { noteSeenRead } from '@/lib/irtSeenStore'
+import { noteSeenRead, pullSeenState } from '@/lib/irtSeenStore'
+import { seenKey, emptySeen, type SeenState } from '@/lib/irtSeen'
 import { pick } from '@/lib/i18n'
 import { proOf, type ProMarks } from '@/lib/irtPro'
 import { updateRepostState, dueToday, findWinner, recordRepost, stopWinner, setRepostEnabled, userOf, COPY_STOCK, WINNERS_ROOT, type RepostState } from '@/lib/irtWinnerRepost'
@@ -325,6 +326,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // winners repostés chaque jour, en premier, tant qu'ils marchent (état partagé de l'espace — irtWinnerRepost.ts)
   const [repostState, setRepostState] = useState<RepostState>(() => cachedReposts(teamScope))
   const [driftOpen, setDriftOpen] = useState(false)   // détail du bandeau « Liste des comptes pas à jour » (Suivi)
+  const [seenSt, setSeenSt] = useState<SeenState | null>(null)   // comptes vus à l'écran (ligne partagée __sf_seen__)
+  const autoSynced = useRef(new Set<string>())   // « iPhone:heure de la lecture » déjà recalés tout seuls (une fois par lecture)
   const repostRef = useRef(repostState); repostRef.current = repostState
   useEffect(() => {
     let alive = true
@@ -675,6 +678,30 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   }, [teamScope.orgId, user.id, running]) // eslint-disable-line react-hooks/exhaustive-deps
   // tout ce qui sert aux chiffres est arrivé une 1re fois (iPhones, réglages d'équipe, stats partagées, résultats)
   const dataReady = statsReady && resReady && teamReady && statusReady && (!irt.key || contsReady)
+  type DriftRow = { dev: string; name: string; at: number; gone: string[]; added: string[]; next: string[] }
+  const driftFns = useRef<{ listDrift: () => DriftRow[]; syncListsFromIrt: (dr: DriftRow[], auto?: boolean) => void } | null>(null)
+  // AUTOMATIQUE (demande du propriétaire, 05/12/2026 : « ça retire juste les comptes qui ne sont pas au dernier scan ») :
+  // la dernière lecture iRemoTech de chaque iPhone normal fait foi — comptes absents retirés, nouveaux ajoutés — une seule
+  // fois par lecture et par iPhone (si quelque chose réécrit l'ancienne liste ensuite, le bandeau reste pour le faire à la
+  // main au lieu de se renvoyer la liste en boucle) ; jamais quand un compte « parti » a été VU à l'écran après cette
+  // lecture (état de l'iPhone qui a changé depuis : le bandeau le laisse décider), jamais pendant une automatisation.
+  useEffect(() => {
+    let alive = true
+    // ligne illisible : comme « aucun compte vu » (sinon la mise à jour automatique ne partirait jamais)
+    const tick = () => void pullSeenState(teamScope).then(st => { if (alive) setSeenSt(cur => st ?? cur ?? emptySeen()) }, () => { if (alive) setSeenSt(cur => cur ?? emptySeen()) })
+    tick()
+    const t = setInterval(tick, 5 * 60_000)
+    return () => { alive = false; clearInterval(t) }
+  }, [currentOrg?.id, user.id])
+  useEffect(() => {
+    if (!dataReady || !seenSt || running) return
+    const f = driftFns.current
+    if (!f) return
+    const dr = f.listDrift().filter(d => !autoSynced.current.has(`${d.dev}:${d.at}`) && !d.gone.some(g => (seenSt.seen[seenKey(d.dev, g)] ?? 0) > d.at))
+    if (!dr.length) return
+    for (const d of dr) autoSynced.current.add(`${d.dev}:${d.at}`)
+    f.syncListsFromIrt(dr, true)
+  }, [dataReady, seenSt, running, irtJobs, conts]) // eslint-disable-line react-hooks/exhaustive-deps
   const res90 = useMemo(() => new Map(aggregateResults(resEntries).map(a => [a.key, a])), [resEntries])
   // « du jour » = depuis minuit : Reels / CTA / échec repartent de zéro chaque jour (recalculé à chaque relecture, 1 / min)
   const res24 = useMemo(() => new Map(aggregateResults(resEntries, startOfToday()).map(a => [a.key, a])), [resEntries])
@@ -2192,17 +2219,18 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const r = scanDrift(conts[d.public_id] ?? [], irtJobs[d.public_id] ?? [], Date.now())
     return r ? [{ dev: d.public_id, name: deviceLabel(d), ...r }] : []
   })
-  const syncListsFromIrt = (dr: ReturnType<typeof listDrift>) => {
+  const syncListsFromIrt = (dr: ReturnType<typeof listDrift>, auto = false) => {
     if (!dr.length) return
     for (const d of dr) saveDevContainers(d.dev, d.next)
     setConts(c => { const n = { ...c }; for (const d of dr) n[d.dev] = d.next; return n })
     setSelConts(sc => { const n = { ...sc }; for (const d of dr) if (n[d.dev]) n[d.dev] = new Set([...n[d.dev]].filter(c => d.next.includes(c))); return n })
     const added = dr.flatMap(d => d.added), gone = dr.flatMap(d => d.gone)
-    setLogs(l => [...l.slice(-1500), `🔄 Liste des comptes recalée sur iRemoTech : ${added.length} ajouté(s)${added.length ? ` (${added.join(', ')})` : ''}, ${gone.length} retiré(s)${gone.length ? ` (${gone.join(', ')})` : ''}`])
+    setLogs(l => [...l.slice(-1500), `🔄 Liste des comptes recalée sur iRemoTech${auto ? ' (automatique)' : ''} : ${added.length} ajouté(s)${added.length ? ` (${added.join(', ')})` : ''}, ${gone.length} retiré(s)${gone.length ? ` (${gone.join(', ')})` : ''}`])
     if (added.length) void refreshIgStats(false, added)
     toast(`Liste des comptes à jour : ${added.length} ajouté(s), ${gone.length} retiré(s)`, 'ok')
     setDriftOpen(false)
   }
+  driftFns.current = { listDrift, syncListsFromIrt }
   // « Avant de lancer » : ce qui ferait rater ou gêner le lancement, vu AVANT de cliquer (comptes tout neufs, déjà
   // publiés aujourd'hui, sans lien CTA, iPhone hors ligne, pas assez de médias). `bad` = le lancement en sera amputé.
   const preflight = (kind: 'reel' | 'carousel' | 'story' | 'warmup'): { tone: 'warn' | 'bad'; text: string }[] => {

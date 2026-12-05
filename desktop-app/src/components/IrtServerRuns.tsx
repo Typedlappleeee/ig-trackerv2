@@ -7,8 +7,7 @@ import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, rescheduleServerRun, relaunchFailed, resumeInterrupted, deleteServerRun, listWorkers, phoneProgress, failedJobs, runStats, ignoredOf, listDrift, phoneCounts, plannedOf,
   listRoutines, setRoutineEnabled, setRoutineOpt, setRoutineTime, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
-  type ServerRun, type ServerLog, type WorkerInfo, type Routine,
-} from '@/lib/irtServer'
+  type ServerRun, type ServerLog, type WorkerInfo, type Routine, runDiagnostic } from '@/lib/irtServer'
 import IrtRoutineInfo from '@/components/IrtRoutineInfo'
 import { describeRhythm, describeSeries, nextRun, ROUTINE_LABEL, fmtZoned, PARIS, parisInputToUtc, utcToParisInput, SCAN_STATUS_STOP } from '@/lib/irtRoutine'
 import { ServerTimeline, ServerFailures } from '@/components/IrtServerDay'
@@ -308,6 +307,7 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
             <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
               <button type="button" style={btn} onClick={() => setRaw(v => !v)}>{raw ? 'Masquer le journal' : 'Journal détaillé'}</button>
               {logs.length > 0 && <button type="button" style={btn} onClick={() => { try { navigator.clipboard.writeText(logs.map(l => l.line).join('\n')); toast('Journal copié : colle-le à Claude ou à l’équipe', 'ok') } catch { toast('Copie impossible', 'bad') } }}>📋 Copier le journal</button>}
+              {(logs.length > 0 || (p.results?.length ?? 0) > 0) && <button type="button" style={btn} title="Bilan, ratés par iPhone, raisons et lignes d’erreur du journal : à coller à Claude ou à l’équipe" onClick={() => { try { navigator.clipboard.writeText(runDiagnostic(r, allLines.current.length ? allLines.current : logs.map(l => l.line))); toast('Diagnostic copié : colle-le à Claude ou à l’équipe', 'ok') } catch { toast('Copie impossible', 'bad') } }}>📋 Copier le diagnostic</button>}
             </div>
             {(raw || (!phones.length && !(p.results?.length))) && (
               <div ref={box} data-no-tr style={{ maxHeight: 360, overflow: 'auto', padding: 10, borderRadius: 10, background: '#09090A', border: `1px solid ${EDGE}`, fontFamily: "'JetBrains Mono',monospace", fontSize: 11.5, lineHeight: 1.55, color: '#C4C4CC', whiteSpace: 'pre-wrap' }}>
