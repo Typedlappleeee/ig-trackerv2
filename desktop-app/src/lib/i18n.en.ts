@@ -5142,6 +5142,13 @@ export const EN: Dict = {
     "⚠ Réglages sans résultat → Centre de contrôle": "⚠ Settings didn’t work → Control Center",
     "✈️ Mode avion natif refusé → Réglages": "✈️ Native airplane mode refused → Settings",
     "Instagram n’autorise pas encore les liens en Story sur ce compte (« isn’t eligible to add links ») → aucune Story publiée": "Instagram doesn’t allow Story links on this account yet (“isn’t eligible to add links”) → no Story published",
+    "Lecture du journal…": "Reading the log…",
+    "Journal illisible.": "Log unreadable.",
+    "programmée": "scheduled",
+    "terminée": "finished",
+    "arrêtée": "stopped",
+    "lecture…": "reading…",
+    "aucun passage pour l’instant": "no run yet",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6832,5 +6839,6 @@ export const EN: Dict = {
     ["(« {0} » n’a rien de prévu, mais le lien de la Story a été écrit à la main pour « {1} » : pas repris)", "(“{0}” has nothing planned, but the Story link was written by hand for “{1}”: not reused)"],
     ["{0} 🔁 « {1} » n’est plus sur cet iPhone → posté sur « {2} » à la place (compte de l’iPhone qui n’avait rien de prévu)", "{0} 🔁 “{1}” is no longer on this iPhone → posted on “{2}” instead (an account of the iPhone with nothing planned)"],
     ["{0} (« {1} » n’a rien de prévu, mais le lien de la Story a été écrit à la main pour « {2} » : pas repris)", "{0} (“{1}” has nothing planned, but the Story link was written by hand for “{2}”: not reused)"],
+    ["Passages ({0})", "Runs ({0})"],
   ],
 }

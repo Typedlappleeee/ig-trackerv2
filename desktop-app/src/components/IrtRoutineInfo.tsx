@@ -6,8 +6,8 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { supabase } from '@/lib/supabase'
 import { routineFacts, routineAccounts, describeRhythm, describeSeries, fmtZoned, type RoutineDef } from '@/lib/irtRoutine'
 import { MARKETS } from '@/lib/captionMarkets'
-import type { Routine } from '@/lib/irtServer'
-import { useNarrow } from '@/lib/ui'
+import { listRoutineRuns, fetchAllServerLogs, runDiagnostic, failureCauses, type Routine, type ServerRun } from '@/lib/irtServer'
+import { toast, useNarrow } from '@/lib/ui'
 
 const INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', EDGE = 'rgba(255,255,255,0.07)', GOLD = '#E9C46A', WARN = '#FCD34D'
 const LABEL: CSSProperties = { flex: '0 0 118px', fontSize: 11.5, fontWeight: 600, letterSpacing: '.03em', textTransform: 'uppercase', color: DIM, paddingTop: 2 }
@@ -29,12 +29,16 @@ export default function IrtRoutineInfo({ scope, routine }: { scope: { orgId: str
   const facts = useMemo(() => routineFacts(d), [d])
   const [current, setCurrent] = useState<Record<string, string[]>>({})
   const [left, setLeft] = useState<number | null | undefined>(undefined)   // undefined = lecture en cours
+  const [runs, setRuns] = useState<ServerRun[] | null>(null)   // derniers passages de la routine (null = lecture en cours)
+  const [openPass, setOpenPass] = useState<string | null>(null)
+  const [diag, setDiag] = useState<Record<string, string>>({})      // diagnostic (journal) de chaque passage ouvert
   useEffect(() => {
     let alive = true
     const devs = d.phones.map(p => p.dev)
     if (devs.length) void supabase.from('iremotech_device_meta').select('device_id,containers').eq('scope_id', scope.orgId ?? scope.userId).in('device_id', devs)
       .then(({ data }) => { if (alive) setCurrent(Object.fromEntries(((data ?? []) as { device_id: string; containers: unknown }[]).map(r => [r.device_id, Array.isArray(r.containers) ? r.containers.filter((x): x is string => typeof x === 'string') : []]))) }, () => undefined)
     void folderLeft(scope, d).then(n => { if (alive) setLeft(n) }, () => { if (alive) setLeft(null) })
+    void listRoutineRuns(scope, routine.id).then(r => { if (alive) setRuns(r) }, () => { if (alive) setRuns([]) })
     return () => { alive = false }
   }, [routine.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const phones = useMemo(() => routineAccounts(d, current), [d, current])
@@ -42,6 +46,14 @@ export default function IrtRoutineInfo({ scope, routine }: { scope: { orgId: str
   const need = total * facts.perAccount   // médias pris à chaque passage
   const passes = left != null && need > 0 ? Math.floor(left / need) : null
   const market = facts.market ? MARKETS.find(m => m.k === facts.market)?.label ?? facts.market : null
+  const showJournal = (r: ServerRun) => {
+    if (openPass === r.id) { setOpenPass(null); return }
+    setOpenPass(r.id)
+    if (diag[r.id]) return
+    setDiag(m => ({ ...m, [r.id]: 'Lecture du journal…' }))
+    void fetchAllServerLogs(r.id).then(lines => setDiag(m => ({ ...m, [r.id]: runDiagnostic(r, lines) })), () => setDiag(m => ({ ...m, [r.id]: 'Journal illisible.' })))
+  }
+  const STATUS: Record<string, string> = { scheduled: 'programmée', queued: 'en attente', running: 'en cours', done: 'terminée', failed: 'interrompue', cancelled: 'arrêtée' }
   const row = (label: string, body: ReactNode) => (
     <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap', padding: '8px 0', borderTop: `1px solid ${EDGE}` }}>
       <span style={LABEL}>{label}</span>
@@ -76,6 +88,27 @@ export default function IrtRoutineInfo({ scope, routine }: { scope: { orgId: str
         ))}
       </span> : <span style={{ color: MUTED }}>aucun iPhone</span>)}
       {facts.options.length > 0 && row('Réglages', <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{facts.options.map(o => <span key={o} style={CHIP}>{o}</span>)}</span>)}
+      {row(`Passages (${runs?.length ?? '…'})`, runs === null ? <span style={{ color: DIM }}>lecture…</span>
+        : !runs.length ? <span style={{ color: MUTED }}>aucun passage pour l’instant</span>
+        : <span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {runs.map(r => {
+            const res = r.progress?.results ?? [], ok = res.filter(x => x.ok).length, ko = res.length - ok
+            const why = failureCauses([r], 0).slice(0, 2)
+            return <span key={r.id} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <b data-no-tr style={{ fontWeight: 650, minWidth: 96 }}>{fmtZoned(Date.parse(r.started_at ?? r.created_at))}</b>
+                <span style={CHIP}>{STATUS[r.status] ?? r.status}</span>
+                <span style={{ color: ko ? WARN : MUTED }}>{`${ok} ✓${ko ? ` · ${ko} ✗` : ''} / ${r.progress?.total ?? res.length}`}</span>
+                {why.map(c => <span key={c.reason} data-no-tr style={{ fontSize: 11.5, color: MUTED }}>{`${c.n} × ${c.reason}`}</span>)}
+                <button type="button" onClick={() => showJournal(r)} style={{ ...CHIP, cursor: 'pointer', color: GOLD }}>{openPass === r.id ? 'Masquer le journal' : 'Journal'}</button>
+              </span>
+              {openPass === r.id && <span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <span data-no-tr style={{ display: 'block', maxHeight: 280, overflow: 'auto', padding: 10, borderRadius: 10, background: '#09090A', border: `1px solid ${EDGE}`, fontFamily: "'JetBrains Mono',monospace", fontSize: 11.5, lineHeight: 1.55, color: '#C4C4CC', whiteSpace: 'pre-wrap' }}>{diag[r.id] ?? ''}</span>
+                {diag[r.id] && !/^Lecture/.test(diag[r.id]) && <button type="button" onClick={() => { try { void navigator.clipboard.writeText(diag[r.id]); toast('Diagnostic copié : colle-le à Claude ou à l’équipe', 'ok') } catch { toast('Copie impossible', 'bad') } }} style={{ ...CHIP, cursor: 'pointer', alignSelf: 'flex-start' }}>📋 Copier le diagnostic</button>}
+              </span>}
+            </span>
+          })}
+        </span>)}
       {row('Créée', <span style={{ color: MUTED }}>{`le ${fmtZoned(Date.parse(routine.created_at))} · ${routine.state.fired ?? 0} passage(s) fait(s)`}{routine.created_by_name ? <span data-no-tr>{` · ${routine.created_by_name}`}</span> : null}</span>)}
     </div>
   )

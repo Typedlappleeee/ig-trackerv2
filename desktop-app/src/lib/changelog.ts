@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-05e',
+    date: '2026-12-05',
+    title: { fr: 'Le journal de chaque routine', en: 'The log of every routine' },
+    items: {
+      fr: [
+        'Serveur › Routines › Détails : les derniers passages de la routine, avec l’heure, l’état, les réussis / prévus et les principales raisons des ratés.',
+        'Bouton « Journal » sur chaque passage : les lignes d’erreur avec le compte concerné, et « 📋 Copier le diagnostic » pour l’envoyer à Claude ou à l’équipe.',
+      ],
+      en: [
+        'Server › Routines › Details: the routine’s latest runs, with time, state, successes / planned and the main failure reasons.',
+        '“Log” button on every run: the error lines with the account involved, and “📋 Copy the diagnostic” to send it to Claude or the team.',
+      ],
+    },
+  },
+  {
     id: '2026-12-05d',
     date: '2026-12-05',
     title: { fr: 'Plus de posts ignorés à cause d’une liste de comptes périmée', en: 'No more posts skipped because of an outdated account list' },

@@ -106,6 +106,27 @@ export async function listServerRuns(s: Scope, limit = 12): Promise<ServerRun[] 
   return (data ?? []) as ServerRun[]
 }
 
+/** Derniers passages (sessions) fabriqués par une routine (`progress.routine` = id de la routine), les plus récents
+ *  d'abord — fiche de la routine (demande du propriétaire, 05/12/2026 : « ajoute les logs aux routines »). */
+export async function listRoutineRuns(s: Scope, routineId: string, limit = 8): Promise<ServerRun[]> {
+  const { data, error } = await supabase.from('irt_server_runs')
+    .select('id,kind,title,status,cancel_requested,progress,error,created_by_name,created_at,started_at,finished_at,worker_id')
+    .eq('space', s.orgId ?? `u:${s.userId}`).eq('progress->>routine', routineId)
+    .in('status', ['scheduled', 'queued', 'running', 'done', 'failed', 'cancelled']).order('created_at', { ascending: false }).limit(limit)
+  return error ? [] : (data ?? []) as ServerRun[]
+}
+/** Journal ENTIER d'une session (par pages de 500 lignes, `max` lignes au plus). */
+export async function fetchAllServerLogs(runId: string, max = 6000): Promise<string[]> {
+  const out: string[] = []
+  let after = 0
+  while (out.length < max) {
+    const page = await fetchServerLogs(runId, after)
+    out.push(...page.map(l => l.line))
+    if (page.length < 500) break
+    after = page[page.length - 1].id
+  }
+  return out
+}
 export async function fetchServerLogs(runId: string, afterId = 0): Promise<ServerLog[]> {
   const { data } = await supabase.from('irt_server_logs').select('id,at,line').eq('run_id', runId).gt('id', afterId).order('id').limit(500)
   return (data ?? []) as ServerLog[]
