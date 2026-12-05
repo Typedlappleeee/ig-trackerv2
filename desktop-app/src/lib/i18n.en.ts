@@ -5157,6 +5157,7 @@ export const EN: Dict = {
     "Instagram n’est pas à l’écran (accueil d’iOS ou autre app) → réouverture d’Instagram": "Instagram isn't on screen (iOS home screen or another app) → reopening Instagram",
     "❌ Instagram toujours pas à l’écran → rien n’est tapé": "❌ Instagram still not on screen → nothing is tapped",
     "Instagram pas installé ou en téléchargement sur l’iPhone (« Waiting… » ou « Download Instagram » : iOS l’a retirée, mémoire presque pleine → « Download » sur l’iPhone et libérer de la place)": "Instagram not installed or downloading on the iPhone (“Waiting…” or “Download Instagram”: iOS removed it, storage almost full → “Download” on the iPhone and free up space)",
+    "Compte choisi à la création de la routine, plus sur cet iPhone : le passage l’ignore (aucun autre compte ne le remplace)": "Account picked when the routine was created, no longer on this iPhone: the run skips it (no other account replaces it)",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

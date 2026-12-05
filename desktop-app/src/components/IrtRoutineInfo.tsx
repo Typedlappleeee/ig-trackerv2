@@ -84,8 +84,7 @@ export default function IrtRoutineInfo({ scope, routine }: { scope: { orgId: str
             {p.all && <span style={{ fontSize: 11.5, color: GOLD }}>tous ses comptes au moment du passage</span>}
             {p.accounts.map(a => <span key={a} data-no-tr style={CHIP}>{a}</span>)}
             {!p.accounts.length && <span style={{ fontSize: 12, color: DIM }}>liste des comptes pas encore lue</span>}
-            {p.swapped.map(x => <span key={x.from} title="Compte choisi à la création de la routine, plus sur cet iPhone : le passage poste sur un compte de l’iPhone qui n’est pas dans la routine" style={{ fontSize: 11.5, color: MUTED }}><span data-no-tr style={{ textDecoration: 'line-through' }}>{x.from}</span>{' → '}<span data-no-tr>{x.to}</span>{' (plus sur l’iPhone)'}</span>)}
-            {p.dropped.map(x => <span key={x} style={{ fontSize: 11.5, color: WARN }}><span data-no-tr style={{ textDecoration: 'line-through' }}>{x}</span>{' plus sur l’iPhone'}</span>)}
+            {p.dropped.map(x => <span key={x} title="Compte choisi à la création de la routine, plus sur cet iPhone : le passage l’ignore (aucun autre compte ne le remplace)" style={{ fontSize: 11.5, color: WARN }}><span data-no-tr style={{ textDecoration: 'line-through' }}>{x}</span>{' plus sur l’iPhone'}</span>)}
           </span>
         ))}
       </span> : <span style={{ color: MUTED }}>aucun iPhone</span>)}
@@ -106,7 +105,7 @@ export default function IrtRoutineInfo({ scope, routine }: { scope: { orgId: str
               </span>
               {openPass === r.id && <span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <span data-no-tr style={{ display: 'block', maxHeight: 280, overflow: 'auto', padding: 10, borderRadius: 10, background: '#09090A', border: `1px solid ${EDGE}`, fontFamily: "'JetBrains Mono',monospace", fontSize: 11.5, lineHeight: 1.55, color: '#C4C4CC', whiteSpace: 'pre-wrap' }}>{diag[r.id] ?? ''}</span>
-                {diag[r.id] && !/^Lecture/.test(diag[r.id]) && <button type="button" onClick={() => { try { void navigator.clipboard.writeText(diag[r.id]); toast('Diagnostic copié : colle-le à Claude ou à l’équipe', 'ok') } catch { toast('Copie impossible', 'bad') } }} style={{ ...CHIP, cursor: 'pointer', alignSelf: 'flex-start' }}>📋 Copier le diagnostic</button>}
+                {diag[r.id] && !/^Lecture/.test(diag[r.id]) && <button type="button" onClick={() => { void Promise.resolve().then(() => navigator.clipboard.writeText(diag[r.id])).then(() => toast('Diagnostic copié : colle-le à Claude ou à l’équipe', 'ok'), () => toast('Copie impossible', 'bad')) }} style={{ ...CHIP, cursor: 'pointer', alignSelf: 'flex-start' }}>📋 Copier le diagnostic</button>}
               </span>}
             </span>
           })}

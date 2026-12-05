@@ -101,19 +101,40 @@ describe('routines : plan d’un passage', () => {
     const plan = await buildRoutinePlan({ ...def, kind: 'warmup', folder: undefined, phones: [{ dev: 'd1', name: 'S', containers: ['@b'] }] }, env([]))
     expect(plan).toMatchObject({ kind: 'warmup', phones: [{ dev: 'd1', jobs: [{ container: '@b', vids: [] }] }] })
   })
-  it('comptes choisis à la création, remplacés depuis sur l’iPhone → le passage poste sur les vrais comptes de l’iPhone', async () => {
+  it('comptes choisis à la création, remplacés depuis sur l’iPhone → ignorés, JAMAIS un autre compte à la place', async () => {
     // Story CTA du 05/12/2026 au matin : 3 comptes sur 5 de la recette n'étaient plus sur l'iPhone → « introuvables »
     const plan = await buildRoutinePlan({ ...def, kind: 'warmup', folder: undefined, phones: [{ dev: 'd1', name: 'SEDRA7', containers: ['@annahmerr', '@lexi', '@liahtexxm'] }] },
       env([], { containers: async () => ['@lexi', '@elvie', '@vero', '@miu'] }))
-    expect(plan.phones[0].jobs.map(j => j.container)).toEqual(['@elvie', '@lexi', '@vero'])
+    expect(plan.phones[0].jobs.map(j => j.container)).toEqual(['@lexi'])
+  })
+  it('« tous les comptes » : un compte ajouté depuis moins de 24 h ne reçoit rien', async () => {
+    const job = (accounts: string[], h: number) => ({ job_id: String(h), type: 'list_accounts', status: 'completed', created_at: new Date(Date.now() - h * 3600e3).toISOString(), finished_at: new Date(Date.now() - h * 3600e3).toISOString(), result: { accounts } })
+    const wdef: RoutineDef = { ...def, kind: 'warmup', folder: undefined }
+    // @neuf apparu à la lecture d'il y a 5 h (absent de celle d'il y a 30 h) ; @b là depuis longtemps
+    const plan = await buildRoutinePlan(wdef, env([], { containers: async () => ['@b', '@neuf'], read: async () => [job(['b', 'neuf'], 5), job(['b'], 30)] as never, saveConts: async () => undefined }))
+    expect(plan.phones[0].jobs.map(j => j.container)).toEqual(['@b'])
+    // apparu il y a 30 h : il poste
+    const later = await buildRoutinePlan(wdef, env([], { containers: async () => ['@b', '@neuf'], read: async () => [job(['b', 'neuf'], 5), job(['b', 'neuf'], 30), job(['b'], 50)] as never, saveConts: async () => undefined }))
+    expect(later.phones[0].jobs.map(j => j.container)).toEqual(['@b', '@neuf'])
+  })
+  it('lecture à l’écran plus récente que la lecture iRemoTech : le recalage ne l’annule pas', async () => {
+    const at = Date.now() - 5 * 3600e3
+    const job = { job_id: 'j', type: 'list_accounts', status: 'completed', created_at: new Date(at).toISOString(), finished_at: new Date(at).toISOString(), result: { accounts: ['b', 'ancien'] } }
+    const saved: string[][] = []
+    const wdef: RoutineDef = { ...def, kind: 'warmup', folder: undefined }
+    // « Détecter » il y a 1 h : @nouveau vu, @ancien manquant → la liste enregistrée (@b, @nouveau) est gardée
+    const seen = { seen: { 'd1::nouveau': Date.now() - 3600e3 }, miss: { 'd1::ancien': Date.now() - 3600e3 }, read: {} }
+    const plan = await buildRoutinePlan(wdef, env([], { containers: async () => ['@b', '@nouveau'], read: async () => [job] as never, saveConts: async (_d, l) => { saved.push(l) }, seen: async () => seen }))
+    expect(plan.phones[0].jobs.map(j => j.container)).toEqual(['@b', '@nouveau']); expect(saved).toEqual([])
   })
   it('liste enregistrée périmée : recalée sur la dernière lecture iRemoTech (< 36 h) et enregistrée pour l’équipe ; serveur ancien = comme avant', async () => {
     const saved: string[][] = []
     const job = (accounts: string[], h: number) => ({ job_id: String(h), type: 'list_accounts', status: 'completed', created_at: new Date(Date.now() - h * 3600e3).toISOString(), finished_at: new Date(Date.now() - h * 3600e3).toISOString(), result: { accounts } })
     const wdef: RoutineDef = { ...def, kind: 'warmup', folder: undefined }
     const fresh = await buildRoutinePlan(wdef, env([], { containers: async () => ['@vieux1', '@b', '@vieux2'], read: async () => [job(['b', 'neuf1', 'neuf2'], 5), job(['vieux1', 'b'], 40)] as never, saveConts: async (_d, l) => { saved.push(l) } }))
-    expect(fresh.phones[0].jobs.map(j => j.container)).toEqual(['@b', '@neuf1', '@neuf2'])
+    // la liste de l'équipe est recalée (les nouveaux comptes y entrent)… mais ils sont apparus il y a 5 h : rien pour eux
     expect(saved).toEqual([['@b', '@neuf1', '@neuf2']])
+    expect(fresh.phones[0].jobs.map(j => j.container)).toEqual(['@b'])
     // lecture de plus de 36 h : la liste enregistrée sert telle quelle, rien n'est écrit
     saved.length = 0
     const stale = await buildRoutinePlan(wdef, env([], { containers: async () => ['@vieux1', '@b'], read: async () => [job(['b', 'neuf1'], 40)] as never, saveConts: async (_d, l) => { saved.push(l) } }))
@@ -312,16 +333,16 @@ describe('fiche d’une routine : marché, dossier, comptes, réglages', () => {
   it('comptes : ceux gardés dans la routine, ou la liste ACTUELLE de l’iPhone quand la routine dit « tous ses comptes »', () => {
     const def = { ...base, kind: 'reel' as const, opts }
     expect(routineAccounts(def, { d1: ['@zoe', '@eva', '@ana'] })).toEqual([
-      { dev: 'd1', name: 'IPHONE1', all: true, accounts: ['@zoe', '@eva', '@ana'], swapped: [], dropped: [] },
-      { dev: 'd2', name: 'IPHONE2', all: false, accounts: ['@lea', '@mia'], swapped: [], dropped: [] },
+      { dev: 'd1', name: 'IPHONE1', all: true, accounts: ['@zoe', '@eva', '@ana'], dropped: [] },
+      { dev: 'd2', name: 'IPHONE2', all: false, accounts: ['@lea', '@mia'], dropped: [] },
     ])
-    expect(routineAccounts(def)[0]).toEqual({ dev: 'd1', name: 'IPHONE1', all: true, accounts: [], swapped: [], dropped: [] })   // liste pas encore lue
+    expect(routineAccounts(def)[0]).toEqual({ dev: 'd1', name: 'IPHONE1', all: true, accounts: [], dropped: [] })   // liste pas encore lue
   })
 })
 
 describe('routines : comptes choisis recalés sur l’iPhone', () => {
-  it('garde les présents, remplace les partis par un compte de l’iPhone hors routine, sinon les retire', () => {
-    expect(realignTargets(['@A', '@gone1', '@b', '@gone2'], ['@a', '@b', '@c'])).toEqual({ list: ['@a', '@c', '@b'], swapped: [{ from: '@gone1', to: '@c' }], dropped: ['@gone2'] })
+  it('garde les présents, retire les partis — jamais un compte de l’iPhone hors routine à la place', () => {
+    expect(realignTargets(['@A', '@gone1', '@b', '@gone2'], ['@a', '@b', '@c'])).toEqual({ list: ['@a', '@b'], dropped: ['@gone1', '@gone2'] })
   })
   it('liste actuelle vide, douteuse ou de jailbreak : rien ne change', () => {
     expect(realignTargets(['@x'], []).list).toEqual(['@x'])
@@ -330,7 +351,7 @@ describe('routines : comptes choisis recalés sur l’iPhone', () => {
   it('fiche de la routine : ce que le prochain passage fera vraiment', () => {
     const d: RoutineDef = { routine: true, kind: 'warmup', phones: [{ dev: 'd1', name: 'S', containers: ['@a', '@old'] }, { dev: 'd2', name: 'T', containers: null }], times: ['14:00'], days: [], tz: PARIS, opts }
     const r = routineAccounts(d, { d1: ['@a', '@new'], d2: ['@z'] })
-    expect(r[0]).toMatchObject({ all: false, accounts: ['@a', '@new'], swapped: [{ from: '@old', to: '@new' }], dropped: [] })
+    expect(r[0]).toMatchObject({ all: false, accounts: ['@a'], dropped: ['@old'] })
     expect(r[1]).toMatchObject({ all: true, accounts: ['@z'] })
   })
 })

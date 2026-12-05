@@ -154,26 +154,31 @@ describe('scanDrift : liste de ScaleFlow comparée à la dernière lecture iRemo
     expect(r.added).toEqual(['@mia']); expect(r.at).toBe(Date.parse('2026-12-05T00:57:00Z'))
   })
 })
+import { recalSeen, refineDrift } from './irtAccounts'
 
-import { substituteAccount } from './irtAccounts'
-import { relinkFor } from './irtLinks'
-describe('compte prévu absent de l’iPhone → remplacé par un compte de l’iPhone sans rien de prévu', () => {
-  const lu = ['miuzxczenk', 'verobuffune', 'elvieucur', 'lexilunnahk', 'hillaripeniila']
-  const planned = ['@annahmerr', '@hillaripeniila', '@lexilunnahk', '@liahtexxm', '@priambicca']
-  it('le 1er compte lu sans tâche, jamais deux fois le même', () => {
-    expect(substituteAccount('@annahmerr', lu, planned)).toBe('@miuzxczenk')
-    expect(substituteAccount('@liahtexxm', lu, planned, ['@miuzxczenk'])).toBe('@verobuffune')
-    expect(substituteAccount('@priambicca', lu, planned, ['@miuzxczenk', '@verobuffune'])).toBe('@elvieucur')
+describe('noms lus à l’écran recalés sur les comptes connus', () => {
+  it('nom tronqué (« lucia. ») → le compte connu qui commence pareil ; inconnu qui finit par un point → écarté', () => {
+    expect(recalSeen(['lucia.', 'cutiekimza'], ['@lucia.hhjolii', '@cutiekimza'])).toEqual(['lucia.hhjolii', 'cutiekimza'])
+    expect(recalSeen(['lucia.'], ['@autre'])).toEqual([])
+    expect(recalSeen(['nouveau_compte'], ['@autre'])).toEqual(['nouveau_compte'])   // vrai nouveau compte : gardé
   })
-  it('tous les comptes lus ont déjà une tâche : rien (le post est ignoré comme avant)', () => {
-    expect(substituteAccount('@x', ['a', 'b'], ['@a', '@b', '@x'])).toBeNull()
-    expect(substituteAccount('@x', [], ['@x'])).toBeNull()
+  it('début commun à DEUX comptes connus : pas de choix au hasard ; nom trop court : pas recalé', () => {
+    expect(recalSeen(['lina'], ['@lina.rose', '@lina.bleu'])).toEqual(['lina'])
+    expect(recalSeen(['lin.'], ['@lina.rose'])).toEqual([])
   })
-  it('lien de la Story : l’automatique suit le nouveau compte, un lien écrit à la main n’est jamais repris', () => {
-    expect(relinkFor('links.example.com/annahmerr', '@annahmerr', '@miuzxczenk')).toBe('links.example.com/miuzxczenk')
-    expect(relinkFor('https://links.example.com/lina.rose/', '@lina.rose', '@new_one')).toBe('')   // pas le slug auto (point)
-    expect(relinkFor('https://links.example.com/linarose', '@lina.rose', '@new_one')).toBe('https://links.example.com/newone')
-    expect(relinkFor('https://bio.site/promo-noel', '@annahmerr', '@miuzxczenk')).toBe('')
-    expect(relinkFor('', '@a', '@b')).toBe('')
+})
+
+describe('recalage sur iRemoTech affiné par les lectures à l’écran', () => {
+  const dr = { at: 1000, gone: ['@nouveau'], added: ['@ancien'], next: ['@a', '@ancien'] }
+  it('compte VU à l’écran après la lecture iRemoTech : gardé ; compte que l’écran n’a pas trouvé après : pas remis', () => {
+    // « Détecter » à 14 h après le scan de 4 h : @nouveau vu, @ancien manquant → plus rien à recaler
+    expect(refineDrift(['@a', '@nouveau'], dr, a => a === '@nouveau' ? 2000 : 0, a => a === '@ancien' ? 2000 : 0)).toBeNull()
+  })
+  it('rien lu à l’écran depuis : la lecture iRemoTech s’applique en entier', () => {
+    expect(refineDrift(['@a', '@nouveau'], dr, () => 0, () => 0)).toEqual({ at: 1000, gone: ['@nouveau'], added: ['@ancien'], next: ['@a', '@ancien'] })
+  })
+  it('lectures à l’écran plus ANCIENNES que la lecture iRemoTech : ignorées ; application partielle possible', () => {
+    expect(refineDrift(['@a', '@nouveau'], dr, () => 500, () => 500)?.next).toEqual(['@a', '@ancien'])
+    expect(refineDrift(['@a', '@nouveau'], dr, a => a === '@nouveau' ? 2000 : 0, () => 0)).toEqual({ at: 1000, gone: [], added: ['@ancien'], next: ['@a', '@nouveau', '@ancien'] })
   })
 })

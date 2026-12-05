@@ -300,13 +300,43 @@ export async function fetchProfiles(usernames: string[], force = false, apiKey?:
 export const avatarSrc = (u: string | null | undefined, user: string) => !u ? null
   : /\/storage\/v1\/object\/public\/viral\//.test(u) ? u : `${FN_URL}?img=${encodeURIComponent(u)}&user=${encodeURIComponent(user)}`
 
-/** Compte prévu ABSENT de l'iPhone (remplacé, renommé : plan fait sur une liste périmée — Story CTA du 05/12/2026 au
- *  matin, 29 posts ignorés sur 50 alors que les vrais comptes de ces iPhones n'avaient rien de prévu) → un compte LU sur
- *  l'iPhone qui n'a aucune tâche dans cette session et n'a pas déjà servi de remplaçant (ordre de la liste lue).
- *  null = aucun. Pure. */
-export function substituteAccount(missing: string, onPhone: string[], planned: string[], taken: Iterable<string> = []): string | null {
+/** Écart `scanDrift` AFFINÉ compte par compte avec ce qui a été lu À L'ÉCRAN après la lecture iRemoTech (ligne partagée
+ *  `__sf_seen__`) — sans ça, le recalage sur la lecture de la nuit annulait une détection faite en journée (compte ajouté
+ *  à 14 h et lu par « Détecter » → retiré, l'ancien compte remis : audit du 05/12/2026) :
+ *   - un compte « parti » VU à l'écran après la lecture iRemoTech reste dans la liste ;
+ *   - un « nouveau » compte qu'une lecture fiable à l'écran n'a PAS trouvé après la lecture iRemoTech n'est pas ajouté.
+ *  `seenAt` / `missAt` = heure (ms) où le compte a été vu / a manqué sur cet iPhone, 0 si jamais. null = plus rien à
+ *  changer. Pure. */
+export function refineDrift(cur: string[], dr: { at: number; gone: string[]; added: string[]; next: string[] }, seenAt: (acc: string) => number, missAt: (acc: string) => number): { at: number; gone: string[]; added: string[]; next: string[] } | null {
+  const low = (c: string) => c.toLowerCase()
+  const gone = dr.gone.filter(g => !(seenAt(g) > dr.at)), added = dr.added.filter(a => !(missAt(a) > dr.at))
+  if (!gone.length && !added.length) return null
+  const drop = new Set(gone.map(low)), add = new Set(added.map(low))
+  const kept = cur.filter(c => !drop.has(low(c)))
+  const next = [...kept, ...dr.next.filter(c => add.has(low(c)) && !kept.some(k => low(k) === low(c)))]
+  return next.some(c => c.startsWith('@')) ? { at: dr.at, gone, added, next } : null
+}
+
+/** Noms lus dans la feuille des comptes RECALÉS sur les comptes connus de l'iPhone : la lecture à l'écran tronque parfois
+ *  un identifiant (« lucia. » pour « lucia.hhjolii », vu le 05/12/2026 — le compte tronqué entrait dans la liste, son
+ *  lien CTA automatique devenait `domaine/lucia`, un lien mort). Un nom lu qui est le DÉBUT d'un seul compte connu (4
+ *  caractères au moins) devient ce compte ; un nom qui finit par « . » (interdit par Instagram) et ne correspond à rien
+ *  est écarté. Noms sans « @ », en minuscules. Pure. */
+export function recalSeen(seen: string[], known: string[]): string[] {
   const norm = (u: string) => u.replace(/^@/, '').trim().toLowerCase()
-  const busy = new Set([norm(missing), ...planned.map(norm), ...[...taken].map(norm)])
-  const pick = onPhone.map(norm).find(u => u && !busy.has(u) && !isJunkUsername(u))
-  return pick ? '@' + pick : null
+  const kn = [...new Set(known.map(norm).filter(Boolean))]
+  const out: string[] = []
+  for (const raw of seen) {
+    const u = norm(raw)
+    if (!u) continue
+    let pick: string | null = u
+    if (!kn.includes(u)) {
+      const stem = u.replace(/[._]+$/, '')
+      const cands = stem.length >= 4 ? kn.filter(k => k.startsWith(stem) && k.length > stem.length) : []
+      if (cands.length === 1) pick = cands[0]
+      else if (/\.$/.test(u)) pick = null
+    }
+    if (pick && !out.includes(pick)) out.push(pick)
+  }
+  return out
 }

@@ -12,6 +12,7 @@ import { generateMarketCtas } from './lib/ctaMarkets'
 import { onAccountsSeen, sameUsername } from './lib/iremotechVision'
 import { parseSeen, applyRead, devEntries, worthSaving } from './lib/irtSeen'
 import { parseRepostState } from './lib/irtWinnerRepost'
+import { recalSeen } from './lib/irtAccounts'
 import type { IrtJob } from './lib/iremotech'
 
 type Bridge = {
@@ -59,7 +60,8 @@ function noteSeen(dev: string, read: string[], full: boolean, list?: string[]): 
     if (!r) return
     const cur = list ?? r.list ?? []
     const before = parseSeen(r.seen)
-    const out = applyRead(before, dev, cur, read, at, full, sameUsername)
+    // noms tronqués par la lecture à l'écran (« lucia. ») recalés sur les comptes connus de l'iPhone
+    const out = applyRead(before, dev, cur, recalSeen(read, cur), at, full, sameUsername)
     if (out.gone.length && typeof w.waccounts === 'function') {
       void w.wlog(runId, `[${phoneNames.get(dev) ?? dev}] 🧹 ${out.gone.join(', ')} : plus détecté sur cet iPhone depuis 48 h → retiré de la liste des comptes`)
       await w.waccounts(runId, dev, out.list)
@@ -113,6 +115,8 @@ type RoutineBridge = {
   /** lectures iRemoTech des comptes de l'iPhone et enregistrement de la liste recalée (programme serveur VERSION 17+) */
   wrread?: (dev: string) => Promise<IrtJob[] | null>
   wrsetconts?: (dev: string, list: string[]) => Promise<void>
+  /** ligne `__sf_seen__` brute (programme serveur VERSION 18+) */
+  wrseen?: () => Promise<unknown>
   wrteam?: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string; linkDomains?: Partial<Record<'fr' | 'us' | 'de', string>>; linkPhones?: Record<string, string>; raw?: unknown }>
   wrdevices?: () => Promise<{ dev: string; name: string }[]>
   wrbusy?: () => Promise<string[]>
@@ -127,6 +131,7 @@ rb.irtBuildRoutine = async (def: RoutineDef) => {
     bank: f => rb.wrbank!(f), containers: d => rb.wrconts!(d), team: () => rb.wrteam!(), busy: () => rb.wrbusy!(),
     ...(typeof rb.wrdevices === 'function' ? { devices: () => rb.wrdevices!() } : {}),
     ...(typeof rb.wrread === 'function' && typeof rb.wrsetconts === 'function' ? { read: (d: string) => rb.wrread!(d), saveConts: (d: string, l: string[]) => rb.wrsetconts!(d, l) } : {}),
+    ...(typeof rb.wrseen === 'function' ? { seen: () => rb.wrseen!() } : {}),
     ...(typeof rb.wrreposts === 'function' && typeof rb.wrrepostMark === 'function' ? { reposts: async () => parseRepostState(await rb.wrreposts!()), markReposts: (l: { user: string; dev: string; at: number }[]) => rb.wrrepostMark!(l) } : {}),
     city: m => locToServer(pickCity(m)),
     // textes générés avec le prompt gardé dans la routine (posé dans le navigateur du serveur le temps de la génération)

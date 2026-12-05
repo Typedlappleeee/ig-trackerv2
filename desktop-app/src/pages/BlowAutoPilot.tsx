@@ -16,7 +16,7 @@ import type { OrgState } from '@/lib/data'
 import { useIremotech, listDevices, fetchUsage, uploadMedia, lastUploadError, isDeviceOn, deviceLabel, type IrtDevice, type IrtUsage } from '@/lib/iremotech'
 import { POLISH_CSS } from '@/lib/polish'
 import { PHONE_DOWN, NO_PRO } from '@/lib/irtServerSession'
-import { phoneState, onAccountsSeen, lastSeenOnPhone, linkNotAllowed, LINK_NOT_ALLOWED_MSG, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, switchToProByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG } from '@/lib/iremotechVision'
+import { phoneState, onAccountsSeen, linkNotAllowed, LINK_NOT_ALLOWED_MSG, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, switchToProByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG } from '@/lib/iremotechVision'
 import { addCreatedAccount, loadCreatedAccounts, removeCreatedAccount, clearCreatedAccounts, type CreatedAccount } from '@/lib/irtCreatedAccounts'
 import { addWarmupSession } from '@/lib/irtWarmupHistory'
 import { loadContStates, setContState, containersToFill, type ContStateMap } from '@/lib/irtContState'
@@ -32,7 +32,7 @@ import { enqueueServerRun, serversOnline, saveRoutine } from '@/lib/irtServer'
 import { cleanTimes, describeRhythm, type RoutineDef, PARIS, parisInputToUtc, fmtZoned, sameClockAsParis, browserTz, makeSeries, describeSeries, SERIES_MAX } from '@/lib/irtRoutine'
 import { locToServer, planTitle, type ServerPlan } from '@/lib/irtServerSession'
 import { noteSeenRead, pullSeenState } from '@/lib/irtSeenStore'
-import { seenKey, emptySeen, type SeenState } from '@/lib/irtSeen'
+import { seenKey, emptySeen, noteRead, type SeenState } from '@/lib/irtSeen'
 import { pick } from '@/lib/i18n'
 import { proOf, type ProMarks } from '@/lib/irtPro'
 import { updateRepostState, dueToday, findWinner, recordRepost, stopWinner, setRepostEnabled, userOf, COPY_STOCK, WINNERS_ROOT, type RepostState } from '@/lib/irtWinnerRepost'
@@ -40,9 +40,9 @@ import { cachedReposts, pullReposts, saveReposts, readyCopies } from '@/lib/irtR
 import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { prepareTrialFolder } from '@/lib/irtTrialPrep'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
-import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, scanDrift, substituteAccount, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
+import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, scanDrift, refineDrift, recalSeen, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
-import { autoLink, domainFor, hasDomain, relinkFor, type CtaDomain } from '@/lib/irtLinks'
+import { autoLink, domainFor, hasDomain, type CtaDomain } from '@/lib/irtLinks'
 import IrtCtaDomains from '@/components/IrtCtaDomains'
 import { cachedCta, pullCta, saveCta } from '@/lib/irtLinksStore'
 import { mergeStatus, statusFromJobs, statusView, statusLine, STATUS_FAIL, type IgStatusRaw } from '@/lib/irtIgStatus'
@@ -699,7 +699,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (!f) return
     // 3 fois au plus par lecture : si une vieille liste est réécrite ensuite (onglet resté sur une ancienne version), elle est
     // recalée à nouveau, sans se renvoyer la liste sans fin
-    const dr = f.listDrift().filter(d => (autoSynced.current.get(`${d.dev}:${d.at}`) ?? 0) < 3 && !d.gone.some(g => (seenSt.seen[seenKey(d.dev, g)] ?? 0) > d.at))
+    // (ce qui a été lu à l'écran APRÈS la lecture iRemoTech est déjà écarté compte par compte : `refineDrift` dans listDrift)
+    const dr = f.listDrift().filter(d => (autoSynced.current.get(`${d.dev}:${d.at}`) ?? 0) < 3)
     if (!dr.length) return
     for (const d of dr) autoSynced.current.set(`${d.dev}:${d.at}`, (autoSynced.current.get(`${d.dev}:${d.at}`) ?? 0) + 1)
     f.syncListsFromIrt(dr, true)
@@ -881,11 +882,17 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const all = contsRef2.current[dev] ?? []
     const cur = all.filter(c => c.startsWith('@'))
     if (teamRef.current.jb.includes(dev) || phoneKind(contsRef2.current[dev]) === 'jb') return
+    // noms tronqués par la lecture à l'écran (« lucia. » pour « lucia.hhjolii ») recalés sur les comptes connus de
+    // l'iPhone (sa liste + la dernière lecture iRemoTech) : un nom tronqué n'entre plus dans la liste
+    seen = recalSeen(seen, [...cur, ...irtScannedAccounts(jobsRef.current[dev] ?? [])])
+    if (!seen.length) return
+    const full = seen.length >= 2
+    setSeenSt(st => st ? noteRead(st, dev, all, seen, Date.now(), full, sameUsername) : st)   // vu tout de suite par le recalage automatique
     const r = acceptSeenRead(cur, seen, seenPending.current[dev] ?? null)
     seenPending.current[dev] = r.pending
     if (r.apply) saveLiveRead(dev, r.apply)   // → évènement « sf-irt-live » : Comptes IG, Posting, Story… mis à jour
     // compte plus détecté sur cet iPhone depuis 48 h (lectures du PC et du serveur notées au même endroit) → retiré
-    void noteSeenRead(seenScope.current, dev, all, seen, seen.length >= 2, sameUsername).then(async out => {
+    void noteSeenRead(seenScope.current, dev, all, seen, full, sameUsername).then(async out => {
       if (!out?.gone.length) return
       // retrait fait sur la liste EN BASE relue juste avant (pas sur la copie de la page, peut-être périmée)
       const next = await updateDevContainers(dev, cur => { const n = cur.filter(c => !out.gone.includes(c)); return n.length !== cur.length && n.some(c => c.startsWith('@')) ? n : null })
@@ -982,7 +989,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       list = await detectContainersByVision(key, dev, { log, shouldStop: stop })
       if (!list) { log('↪ Pas de sélecteur Crane : iPhone normal → lecture des comptes Instagram connectés…'); list = await readAccounts() }
     }
-    if (list?.length) { saveDevContainers(dev, list); setConts(c => ({ ...c, [dev]: list })); setSelConts(sc => ({ ...sc, [dev]: new Set(list) })) }
+    if (list?.length) {
+      // lecture à l'écran d'un iPhone normal : notée (comptes vus, comptes de l'ancienne liste qui manquent) pour que le
+      // recalage sur la lecture iRemoTech de la nuit n'annule pas cette détection plus récente
+      if (list.every(c => c.startsWith('@'))) {
+        const before = contsRef2.current[dev] ?? [], read = list.map(c => c.slice(1)), at = Date.now()
+        setSeenSt(st => noteRead(noteRead(st ?? emptySeen(), dev, before, read, at, true, sameUsername), dev, list, read, at, true, sameUsername))
+        void noteSeenRead(seenScope.current, dev, [...new Set([...before, ...list])], read, true, sameUsername)
+      }
+      saveDevContainers(dev, list); setConts(c => ({ ...c, [dev]: list })); setSelConts(sc => ({ ...sc, [dev]: new Set(list) }))
+    }
     return list
   }
   const detectOne = async (dev: string) => {
@@ -1373,7 +1389,6 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       const unreachable = new Set<string>() // comptes non atteints : leurs autres posts sont sautés (pas 5 essais inutiles)
       const notFound = new Set<string>()    // comptes ABSENTS de la liste de l'iPhone (déconnectés / bannis) : « introuvable », pas un échec
       const proChecked = new Set<string>(), noPro = new Set<string>()   // Reel d'essai : comptes vérifiés / passage en pro raté
-      const subsTaken = new Set<string>()   // comptes de l'iPhone déjà pris comme remplaçants (compte prévu absent)
       for (const [ji, job] of p.jobs.entries()) {
         if (R.isCancelled()) break
         if (notFound.has(job.container)) { R.skip(); continue }
@@ -1390,7 +1405,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           if ((airplaneOn || kind === 'story') && !await airplaneReset(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() })) {
             // iPhone resté en mode avion : plus aucun post possible → arrêté avec une raison claire (même règle que le serveur)
             phoneDown(p.name, PHONE_DOWN.airplane)
-            for (const j of p.jobs.slice(ji)) { fail(p.dev, j.container); R.tick(false); L.rec(p.dev, p.name, j.container, false, PHONE_DOWN.airplane) }
+            for (const j of p.jobs.slice(ji)) { if (notFound.has(j.container)) { R.skip(); continue } fail(p.dev, j.container); R.tick(false); L.rec(p.dev, p.name, j.container, false, PHONE_DOWN.airplane) }
             break
           }
           // « @nom » = compte d'un iPhone non jailbreaké (bascule de compte) ; sinon container Crane (+ échauffement Edits)
@@ -1398,18 +1413,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           let ok = await openTargetByVision(key, p.dev, job.container, { log: hooks, shouldStop: () => R.isCancelled() })
           // compte non atteint : l'IA remet l'écran au propre, puis 2e essai
           if (!ok && !R.isCancelled() && !targetNotInList(p.dev) && await claudeCleanup(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() })) ok = await openTargetByVision(key, p.dev, job.container, { log: hooks, shouldStop: () => R.isCancelled() })
-          // compte prévu ABSENT de l'iPhone (sélection faite sur une liste périmée) → un compte de l'iPhone sans rien de
-          // prévu (même règle que le serveur, irtServerSession.ts) ; lien automatique de la Story repris pour lui
-          if (!ok && targetNotInList(p.dev) && !R.isCancelled() && job.container.startsWith('@')) {
-            const old = job.container, sub = substituteAccount(old, lastSeenOnPhone(p.dev), p.jobs.map(j => j.container), subsTaken)
-            const relink = kind === 'story' ? relinkFor(job.link, old, sub ?? '') : 'ok'
-            if (sub && relink) {
-              subsTaken.add(sub)
-              push(`${tag} 🔁 « ${old} » n’est plus sur cet iPhone → posté sur « ${sub} » à la place (compte de l’iPhone qui n’avait rien de prévu)`)
-              for (const j of p.jobs.slice(ji)) if (j.container === old) { j.container = sub; if (kind === 'story') j.link = relinkFor(j.link, old, sub) }
-              ok = await openTargetByVision(key, p.dev, sub, { log: hooks, shouldStop: () => R.isCancelled() })
-            } else if (sub && kind === 'story') push(`${tag}    (« ${sub} » n’a rien de prévu, mais le lien de la Story a été écrit à la main pour « ${old} » : pas repris)`)
-          }
+          // compte prévu absent de l'iPhone : IGNORÉ, jamais remplacé par un autre compte (demande du propriétaire,
+          // 05/12/2026 : on ne poste jamais sur un compte qui n'a pas été sélectionné) — même règle que le serveur
           if (!ok && targetNotInList(p.dev) && !R.isCancelled()) {
             const left = p.jobs.slice(ji).filter(j => j.container === job.container).length
             push(`${tag} 🔎 compte « ${job.container} » introuvable sur cet iPhone → ${left} post(s) ignoré(s), pas compté(s) comme échec`)
@@ -2238,8 +2243,12 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Liste des comptes de ScaleFlow comparée à la DERNIÈRE lecture iRemoTech de chaque iPhone normal (demande du
   // propriétaire, 05/12/2026 : « trop de comptes périmés et pas les nouveaux comptes ajoutés ») : bandeau du Suivi des
   // comptes + « Mettre à jour » (la lecture iRemoTech fait foi ; stats des nouveaux comptes lues tout de suite)
+  // Une lecture À L'ÉCRAN plus récente que la lecture iRemoTech passe avant elle, compte par compte (`refineDrift`) : un
+  // compte ajouté en journée et lu par « Détecter » n'est plus retiré, un compte que l'écran n'a pas trouvé n'est pas remis.
   const listDrift = () => devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => {
-    const r = scanDrift(conts[d.public_id] ?? [], irtJobs[d.public_id] ?? [], Date.now())
+    const cur = conts[d.public_id] ?? []
+    const raw = scanDrift(cur, irtJobs[d.public_id] ?? [], Date.now())
+    const r = raw && seenSt ? refineDrift(cur, raw, a => seenSt.seen[seenKey(d.public_id, a)] ?? 0, a => seenSt.miss[seenKey(d.public_id, a)] ?? 0) : raw
     return r ? [{ dev: d.public_id, name: deviceLabel(d), ...r }] : []
   })
   const syncListsFromIrt = (dr: ReturnType<typeof listDrift>, auto = false) => {

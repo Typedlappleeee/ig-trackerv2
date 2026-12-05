@@ -6,8 +6,7 @@
 // être reportée dans l'autre. Ce qui dépend de la session de l'utilisateur (Banque, résultats, réglages d'équipe) passe
 // par les fonctions `ServerHooks`, fournies par le programme serveur.
 import { uploadMedia, lastUploadError, scanAccountsAndWait, listJobs, accountStatusAndWait } from './iremotech'
-import { irtScannedAccounts, reconcileWithIrt, substituteAccount } from './irtAccounts'
-import { relinkFor } from './irtLinks'
+import { irtScannedAccounts, reconcileWithIrt } from './irtAccounts'
 import { fetchIgStats, type IgStat } from './irtStats'
 import { statusFromJobs, statusDue, statusLine, statusView, STATUS_FAIL, type IgStatusRaw } from './irtIgStatus'
 import { createStatusGate, accountLimited, fmtWait, STATUS_AGENCY_PER_HOUR, STATUS_GATE_PER_HOUR } from './irtStatusGate'
@@ -17,7 +16,7 @@ import { isSpoofCopy } from './bankSpaces'
 import {
   recalibrateTouch, disableAutoCorrect, forceCloseForegroundApp, airplaneReset, warmupEditsByVision, openTargetByVision,
   warmupByVision, postReelByVision, postStoryByVision, postCarouselByVision, setupProfileByVision, switchToProByVision, touchBroken, phoneState,
-  claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG, lastSeenOnPhone, linkNotAllowed, LINK_NOT_ALLOWED_MSG, type LocTarget,
+  claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG, linkNotAllowed, LINK_NOT_ALLOWED_MSG, type LocTarget,
 } from './iremotechVision'
 import { generatePfp } from './pfpGenerator'
 import { runImageSpoof, SPOOF_DEVICES } from './studioTools'
@@ -156,7 +155,6 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
   // Reel d'essai avec « passer en pro si besoin » : comptes déjà vérifiés / dont le passage en professionnel a raté
   const proChecked = new Set<string>(), noPro = new Set<string>()
   const proFirst = kind === 'reel' && !!opts.trial && !!opts.proFirst
-  const subsTaken = new Set<string>()   // comptes de l'iPhone déjà pris comme remplaçants dans cette session
   for (const [ji, job] of p.jobs.entries()) {
     if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
     if (notFound.has(job.container)) { h.skip?.(job.container); continue }
@@ -176,22 +174,14 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
         // Story CTA : nouvelle IP avant CHAQUE compte, toujours
         if ((opts.airplaneOn || kind === 'story') && !await airplaneReset(key, p.dev, vh)) {
           // iPhone resté en mode avion : plus aucun post possible → arrêté avec une raison claire
-          for (const [i, j] of p.jobs.entries()) if (i >= ji) { h.tick(false); rec(j.container, false, PHONE_DOWN.airplane, i) }
+          // (les posts d'un compte déjà « introuvable » restent ignorés, pas comptés ratés)
+          for (const [i, j] of p.jobs.entries()) if (i >= ji) { if (notFound.has(j.container)) { h.skip?.(j.container); continue } h.tick(false); rec(j.container, false, PHONE_DOWN.airplane, i) }
           break
         }
         if (!job.container.startsWith('@')) await warmupEditsByVision(key, p.dev, job.container, vh)
-        let r = await reach(key, p.dev, job.container, vh)
-        // compte prévu ABSENT de l'iPhone (plan fait sur une liste périmée) → un compte de l'iPhone sans rien de prévu
-        if (r === 'missing' && job.container.startsWith('@')) {
-          const old = job.container, sub = substituteAccount(old, lastSeenOnPhone(p.dev), p.jobs.map(j => j.container), subsTaken)
-          const link = kind === 'story' ? relinkFor(job.link, old, sub ?? '') : 'ok'
-          if (sub && link) {
-            subsTaken.add(sub)
-            log(`🔁 « ${old} » n’est plus sur cet iPhone → posté sur « ${sub} » à la place (compte de l’iPhone qui n’avait rien de prévu)`)
-            for (const j of p.jobs.slice(ji)) if (j.container === old) { j.container = sub; if (kind === 'story') j.link = relinkFor(j.link, old, sub) }
-            r = await reach(key, p.dev, sub, vh)
-          } else if (sub && kind === 'story') log(`   (« ${sub} » n’a rien de prévu, mais le lien de la Story a été écrit à la main pour « ${old} » : pas repris)`)
-        }
+        // compte prévu absent de l'iPhone : IGNORÉ, jamais remplacé par un autre compte de l'iPhone (demande du
+        // propriétaire, 05/12/2026 : on ne poste jamais sur un compte qui n'a pas été sélectionné)
+        const r = await reach(key, p.dev, job.container, vh)
         if (r === 'missing') {
           const left = p.jobs.slice(ji).filter(j => j.container === job.container).length
           log(`🔎 compte « ${job.container} » introuvable sur cet iPhone → ${left} post(s) ignoré(s), pas compté(s) comme échec`)

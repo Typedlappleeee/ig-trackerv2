@@ -18,6 +18,9 @@ describe('Instagram plus installé / pas à l’écran', () => {
     expect(outsideInstagram([...w('Dow Jones S&P 500', 175), ...w('Turn on App & Website Activity in Screen Time.', 365)], H)).toBe(true)
     expect(outsideInstagram([...w('What’s New in Apple Music', 200), ...w('Listen Radio Browse', 600)], H)).toBe(true)
   })
+  it('écran d’Instagram dont la légende cite des noms d’apps : toujours dans Instagram', () => {
+    expect(outsideInstagram([...w('Reels Following', 40), ...w('mes notes dans mon calendar et maps', 600)], H)).toBe(false)
+  })
   it('fil et profil d’Instagram : dans Instagram', () => {
     expect(outsideInstagram([...w('For you', 40), ...w('Your story', 150)], H)).toBe(false)
     expect(outsideInstagram([...w('12 posts 340 followers 80 following', 160), ...w('Edit profile Share profile', 260)], H)).toBe(false)

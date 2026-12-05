@@ -9,7 +9,8 @@ import { isSpoofCopy } from './bankSpaces'
 import { dueToday, winnerFolder, userOf, type RepostState } from './irtWinnerRepost'
 import { autoLink, domainFor } from './irtLinks'
 import { parseTeam, accountMarket } from './irtTeam'
-import { scanDrift, substituteAccount } from './irtAccounts'
+import { scanDrift, refineDrift, accountAddedAt } from './irtAccounts'
+import { parseSeen, seenKey } from './irtSeen'
 import type { IrtJob } from './iremotech'
 import type { ServerPlan, ServerOpts, ServerJob, ServerVid, ServerLoc } from './irtServerSession'
 
@@ -197,33 +198,40 @@ export function routineFacts(def: RoutineDef): RoutineFacts {
   return { market, text, link, folder: def.folder || null, perAccount: def.kind === 'reel' ? Math.max(1, def.perAcct ?? 1) : def.kind === 'story' ? 1 : 0, options }
 }
 /** Comptes CHOISIS d'une routine recalés sur la liste ACTUELLE de l'iPhone (Story CTA du 05/12/2026 au matin : routine
- *  créée avec des comptes cochés, remplacés depuis sur les iPhones → 29 posts « introuvables » sur 50 pendant que les vrais
- *  comptes n'avaient rien) : un compte encore sur l'iPhone est gardé ; un compte parti est remplacé par un compte de
- *  l'iPhone qui n'est pas dans la routine (`substituteAccount`, ordre de la liste), sinon retiré. Containers d'un
- *  jailbreak (sans « @ ») jamais touchés ; liste actuelle vide, douteuse ou de jailbreak = rien ne change. Pure. */
-export function realignTargets(targets: string[], current: string[]): { list: string[]; swapped: { from: string; to: string }[]; dropped: string[] } {
+ *  créée avec des comptes cochés, remplacés depuis sur les iPhones → 29 posts « introuvables » sur 50) : un compte encore
+ *  sur l'iPhone est gardé, un compte parti est RETIRÉ du passage (`dropped`) — jamais remplacé par un autre compte de
+ *  l'iPhone (demande du propriétaire, 05/12/2026 : on ne poste jamais sur un compte qui n'a pas été sélectionné).
+ *  Containers d'un jailbreak (sans « @ ») jamais touchés ; liste actuelle vide, douteuse ou de jailbreak = rien ne
+ *  change. Pure. */
+export function realignTargets(targets: string[], current: string[]): { list: string[]; dropped: string[] } {
   const norm = (u: string) => u.replace(/^@/, '').trim().toLowerCase()
   const normal = current.length > 0 && current.every(c => c.startsWith('@'))
-  if (!normal) return { list: [...targets], swapped: [], dropped: [] }
+  if (!normal) return { list: [...targets], dropped: [] }
   const onPhone = new Map(current.map(c => [norm(c), c]))
-  const kept = targets.filter(t => !t.startsWith('@') || onPhone.has(norm(t)))
-  const taken: string[] = [], swapped: { from: string; to: string }[] = [], dropped: string[] = [], list: string[] = []
+  const list: string[] = [], dropped: string[] = []
   for (const t of targets) {
-    if (!t.startsWith('@') || onPhone.has(norm(t))) { list.push(t.startsWith('@') ? onPhone.get(norm(t))! : t); continue }
-    const to = substituteAccount(t, current, kept, taken)
-    if (to) { taken.push(to); list.push(onPhone.get(norm(to)) ?? to); swapped.push({ from: t, to: onPhone.get(norm(to)) ?? to }) }
+    if (!t.startsWith('@')) list.push(t)
+    else if (onPhone.has(norm(t))) list.push(onPhone.get(norm(t))!)
     else dropped.push(t)
   }
-  return { list: [...new Set(list)], swapped, dropped }
+  return { list: [...new Set(list)], dropped }
+}
+/** Compte ajouté sur l'iPhone depuis MOINS de 24 h d'après les lectures iRemoTech (1re lecture qui le contient, une plus
+ *  ancienne ne le contenant pas) : une routine « tous les comptes » ne poste pas dessus (demande du propriétaire,
+ *  05/12/2026). Date inconnue = pas considéré comme neuf. Pure. */
+export const NEW_ACCOUNT_MS = 24 * 3600_000
+export function tooNewToPost(jobs: IrtJob[], account: string, now: number): boolean {
+  const at = accountAddedAt(jobs, account)
+  return at != null && now - at < NEW_ACCOUNT_MS
 }
 /** Comptes d'une routine, iPhone par iPhone. `all` = tous les comptes de l'iPhone au moment du passage : ceux de la liste
  *  actuelle (`current`, quand elle est connue) ; comptes choisis = recalés sur la liste actuelle (`realignTargets` : ce que
- *  le prochain passage fera vraiment), `swapped` / `dropped` = comptes de la recette qui ne sont plus sur l'iPhone. Pure. */
-export function routineAccounts(def: RoutineDef, current: Record<string, string[]> = {}): { dev: string; name: string; all: boolean; accounts: string[]; swapped: { from: string; to: string }[]; dropped: string[] }[] {
+ *  le prochain passage fera vraiment), `dropped` = comptes de la recette qui ne sont plus sur l'iPhone (ignorés). Pure. */
+export function routineAccounts(def: RoutineDef, current: Record<string, string[]> = {}): { dev: string; name: string; all: boolean; accounts: string[]; dropped: string[] }[] {
   return def.phones.map(p => {
-    if (p.containers === null) return { dev: p.dev, name: p.name, all: true, accounts: current[p.dev] ?? [], swapped: [], dropped: [] }
+    if (p.containers === null) return { dev: p.dev, name: p.name, all: true, accounts: current[p.dev] ?? [], dropped: [] }
     const r = realignTargets(p.containers, current[p.dev] ?? [])
-    return { dev: p.dev, name: p.name, all: false, accounts: r.list, swapped: r.swapped, dropped: r.dropped }
+    return { dev: p.dev, name: p.name, all: false, accounts: r.list, dropped: r.dropped }
   })
 }
 export const ROUTINE_LABEL: Record<RoutineKind, string> = { reel: 'Reels', story: 'Story CTA', warmup: 'Warm-up', scan: 'Scan des comptes + stats' }
@@ -245,6 +253,9 @@ export interface RoutineEnv {
    *  toute l'équipe — programme serveur VERSION 17+ (sinon absents : la liste enregistrée sert telle quelle) */
   read?: (dev: string) => Promise<IrtJob[] | null>
   saveConts?: (dev: string, list: string[]) => Promise<void>
+  /** ligne partagée `__sf_seen__` brute (comptes vus / manquants à l'écran) — programme serveur VERSION 18+ : le recalage
+   *  n'annule pas ce qui a été lu à l'écran APRÈS la lecture iRemoTech (sans elle : recalage entier, comme la VERSION 17) */
+  seen?: () => Promise<unknown>
   /** vidéos d'origine déjà publiées par compte (`dev::compte` → titres de base) et liens CTA de l'équipe */
   // linkDomain / linkDomains = domaines des liens CTA automatiques, par défaut / par marché (irtLinks.ts) ; raw = réglages
   // d'équipe bruts (marché des iPhones et des comptes) — ces deux derniers : programme serveur VERSION 11+
@@ -324,19 +335,25 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
   // moins de 36 h (comptes partis retirés, nouveaux ajoutés — `scanDrift`, et la liste recalée est enregistrée pour toute
   // l'équipe) ; puis tous ces comptes, ou la sélection gardée dans la recette recalée sur eux (`realignTargets`)
   const jbs = env.read ? new Set((await env.team()).jb ?? []) : new Set<string>()
-  const currentOf = async (dev: string): Promise<string[]> => {
+  const seenSt = env.read && env.seen ? parseSeen(await env.seen().catch(() => null)) : null
+  const now0 = Date.now()
+  const currentOf = async (dev: string): Promise<{ list: string[]; jobs: IrtJob[] }> => {
     const known = (await env.containers(dev)).filter(Boolean)
-    if (!env.read || jbs.has(dev) || !known.length || !known.every(c => c.startsWith('@'))) return known
-    const jobs = await env.read(dev).catch(() => null)
-    const dr = jobs?.length ? scanDrift(known, jobs, Date.now()) : null
-    if (!dr) return known
+    if (!env.read || jbs.has(dev) || !known.length || !known.every(c => c.startsWith('@'))) return { list: known, jobs: [] }
+    const jobs = (await env.read(dev).catch(() => null)) ?? []
+    const raw = jobs.length ? scanDrift(known, jobs, now0) : null
+    // ce qui a été lu à l'écran APRÈS la lecture iRemoTech passe avant elle (compte ajouté / retiré en journée)
+    const dr = raw && seenSt ? refineDrift(known, raw, a => seenSt.seen[seenKey(dev, a)] ?? 0, a => seenSt.miss[seenKey(dev, a)] ?? 0) : raw
+    if (!dr) return { list: known, jobs }
     await env.saveConts?.(dev, dr.next).catch(() => undefined)
-    return dr.next
+    return { list: dr.next, jobs }
   }
   const phones: { dev: string; name: string; targets: string[] }[] = []
   for (const p of def.phones) {
-    const current = await currentOf(p.dev)
-    const targets = p.containers ? realignTargets(p.containers, current).list : current
+    const { list: current, jobs } = await currentOf(p.dev)
+    // comptes cochés : ceux encore sur l'iPhone (jamais un remplaçant) ; « tous les comptes » : sauf ceux ajoutés depuis
+    // moins de 24 h (un compte tout neuf ne poste pas)
+    const targets = p.containers ? realignTargets(p.containers, current).list : current.filter(c => !(c.startsWith('@') && tooNewToPost(jobs, c, now0)))
     const list = [...new Set(targets.filter(Boolean))]
     if (list.length) phones.push({ dev: p.dev, name: p.name, targets: list })
   }

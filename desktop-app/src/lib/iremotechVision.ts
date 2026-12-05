@@ -208,8 +208,12 @@ export function igDownloadPrompt(words: { text: string }[]): boolean {
  *  Réglages…) ou l'alerte de retéléchargement d'Instagram. Taper la barre d'onglets d'Instagram dessus ouvre n'importe
  *  quoi (Apple Music dans le Dock, widgets Temps d'écran / Plans — journal KENZAFR du 05/12/2026). Pure. */
 export function outsideInstagram(words: { text: string; cy: number }[], H: number): boolean {
+  if (igDownloadPrompt(words)) return true
   if (homeFeedShown(words, H) || isProfileScreen(words, H)) return false
-  return homeScreenShown(words) || isTodayView(words) || isAppLibrary(words) || igDownloadPrompt(words) || otherAppOpened(words)
+  // mots propres à Instagram à l'écran (Reel plein écran, liste d'abonnés…) : une légende qui cite « notes » et
+  // « calendar » ne fait pas de l'écran l'accueil d'iOS (le libellé « Instagram » de l'icône, lui, ne prouve rien)
+  if (words.some(o => /^(reels|followers|following|suggested)$/i.test(o.text.replace(/[^a-z]/gi, '')))) return false
+  return homeScreenShown(words) || isTodayView(words) || isAppLibrary(words) || otherAppOpened(words)
 }
 /** Après « écran lisible et déverrouillé » : iPhone resté en MODE AVION (vu le 05/12/2026 sur KENZAFR6 et SEDRA9, toute la
  *  journée : chaque post y ratait) → coupé, sinon 'airplane' ; Instagram en mise à jour sur l'accueil → 'igupdate'. */
@@ -298,10 +302,15 @@ async function settingsAirplane(key: string, deviceId: string, hooks?: VisionHoo
   let scr = await readScreenWords(key, deviceId)
   if (!scr) return null
   const { W, H } = scr
+  // les Réglages ne se sont PAS ouverts (raccourci iRemoTech en panne : l'accueil d'iOS ou Instagram est resté à
+  // l'écran) : rien n'est tapé — la « flèche retour » en haut à gauche tomberait sur la 1re icône de l'accueil
+  const notSettings = (w: { text: string; cx: number; cy: number }[]) => homeScreenShown(w) || isTodayView(w) || isAppLibrary(w) || igDownloadPrompt(w) || homeFeedShown(w, H) || isProfileScreen(w, H)
+  if (notSettings(scr.words)) return null
   // les Réglages rouvrent la DERNIÈRE page vue : flèche retour jusqu'à leur accueil
   for (let i = 0; i < 5 && scr && !airplaneSettingsRow(scr.words, W, H) && !settingsRootShown(scr.words, H); i++) {
     await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.096 * W), y: Math.round(0.064 * H) }); await sleep(1200)
     scr = await readScreenWords(key, deviceId)
+    if (scr && notSettings(scr.words)) return null
   }
   // accueil défilé vers le bas : on remonte une fois
   if (scr && !airplaneSettingsRow(scr.words, W, H)) {
@@ -312,11 +321,20 @@ async function settingsAirplane(key: string, deviceId: string, hooks?: VisionHoo
   if (!scr || !row) { await sendAction(key, deviceId, { type: 'press', name: 'home' }); return null }
   return { scr, row }
 }
-/** Interrupteur « Airplane Mode » relu (true = allumé), après un tap. */
-async function airplaneToggleRead(key: string, deviceId: string, prev: boolean): Promise<boolean> {
+/** Interrupteur iOS d'une ligne des Réglages ALLUMÉ : du VERT lu quelque part sur sa piste (0,745 → 0,96 W). Un seul
+ *  point fixe ne marche pas : sur les iPhones de l'agence (interrupteur large, capture du 01/12/2026) le vert est à
+ *  0,75–0,81 W et le rond blanc couvre 0,82–0,92 W — lu à 0,86 W, un interrupteur ALLUMÉ était toujours « éteint »
+ *  (journal KENZAFR du 05/12/2026 : « Réglages sans résultat » 8 fois sur 8, et un mode avion allumé pris pour coupé) ;
+ *  sur l'ancien interrupteur, étroit, le vert est à 0,82–0,88 W. Éteint = gris / blanc partout. */
+async function rowToggleOn(shot: string, W: number, y: number): Promise<boolean> {
+  for (let fx = 0.745; fx <= 0.96; fx += 0.018) if (iosToggleOn(await pixelRgb(shot, Math.round(fx * W), Math.round(y), 2))) return true
+  return false
+}
+/** Interrupteur « Airplane Mode » relu après un tap : true = allumé, false = éteint, null = ligne pas relue. */
+async function airplaneToggleRead(key: string, deviceId: string): Promise<boolean | null> {
   const again = await readScreenWords(key, deviceId)
   const r2 = again ? airplaneSettingsRow(again.words, again.W, again.H) : null
-  return again && r2 ? iosToggleOn(await pixelRgb(again.shot, Math.round(0.86 * again.W), r2.cy, 3)) : prev
+  return again && r2 ? rowToggleOn(again.shot, again.W, r2.cy) : null
 }
 /** Nouvelle IP par les RÉGLAGES quand le raccourci iOS d'iRemoTech ne marche pas : interrupteur allumé (vérifié vert),
  *  attente, éteint (vérifié gris). false = ligne introuvable ou interrupteur qui ne suit pas (repli Centre de contrôle). */
@@ -325,18 +343,23 @@ async function airplaneCycleBySettings(key: string, deviceId: string, hooks?: Vi
   if (!got) return false
   const { scr, row } = got
   const x = Math.round(0.86 * scr.W)
-  let on = iosToggleOn(await pixelRgb(scr.shot, x, row.cy, 3))
+  let on = await rowToggleOn(scr.shot, scr.W, row.cy)
   if (!on) {
     hooks?.log?.('✈️ Mode avion ON (Réglages)…')
     await sendAction(key, deviceId, { type: 'tap', x, y: row.cy }); await sleep(1600)
-    on = await airplaneToggleRead(key, deviceId, on)
+    let r = await airplaneToggleRead(key, deviceId)
+    // un 2e tap SEULEMENT si l'interrupteur est LU éteint (tap ignoré) ; pas relu → la barre d'état fait foi
+    if (r === false) { await sendAction(key, deviceId, { type: 'tap', x, y: row.cy }); await sleep(1600); r = await airplaneToggleRead(key, deviceId) }
+    on = r ?? (await airplaneOnScreen(key, deviceId) === true)
     if (!on) { await sendAction(key, deviceId, { type: 'press', name: 'home' }); return false }
     await sleep(holdMs)
   }
   for (let k = 0; k < 2 && on; k++) {
     hooks?.log?.('✈️ Mode avion OFF (Réglages)…')
     await sendAction(key, deviceId, { type: 'tap', x, y: row.cy }); await sleep(1600)
-    on = await airplaneToggleRead(key, deviceId, on)
+    // lu éteint, ou pas relu : jamais un 2e tap à l'aveugle (il le rallumerait) — l'état final est revérifié par
+    // `ensureAirplaneOff` (barre d'état, puis cette même ligne des Réglages)
+    if (await airplaneToggleRead(key, deviceId) !== true) on = false
   }
   await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(8000)
   return !on
@@ -346,12 +369,13 @@ async function airplaneOffBySettings(key: string, deviceId: string, hooks?: Visi
   if (!got) return null
   const { scr, row } = got
   const W = scr.W
-  let on = iosToggleOn(await pixelRgb(scr.shot, Math.round(0.86 * W), row.cy, 3))
+  let on = await rowToggleOn(scr.shot, W, row.cy)
   const was = on
   for (let k = 0; k < 2 && on; k++) {
     hooks?.log?.('   ✈️ Réglages : « Airplane Mode » allumé → coupé')
     await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.86 * W), y: row.cy }); await sleep(1600)
-    on = await airplaneToggleRead(key, deviceId, on)
+    // pas relu après le tap : on s'arrête là (un 2e tap à l'aveugle le rallumerait), l'appelant attend le réseau
+    on = await airplaneToggleRead(key, deviceId) === true
   }
   await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(1500)
   return on ? 'stuck' : was ? 'turned' : 'off'
@@ -792,7 +816,7 @@ async function settingsGrantCameraMic(key: string, deviceId: string, hooks?: Vis
     let allOn = true
     for (const row of rows) {
       if (!row) continue
-      const on = iosToggleOn(await pixelRgb(scr.shot, Math.round(0.86 * W), row.cy, 3))
+      const on = await rowToggleOn(scr.shot, W, row.cy)
       if (!on) { allOn = false; await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.86 * W), y: row.cy }); await sleep(1200) }
     }
     if (allOn) {
@@ -4695,9 +4719,11 @@ async function openInstagramApp(key: string, deviceId: string, hooks?: VisionHoo
   // 2. secours : icône trouvée à son nom sur les pages d'accueil
   if (!await tapInstagramIcon(key, deviceId, hooks)) { hooks?.log?.(lastSnapError(deviceId) ? `❌ Icône Instagram introuvable : ${noCapture(deviceId)}` : '❌ Icône Instagram introuvable sur l’accueil.'); return null }
   await sleep(3500)
+  // (jailbreak : le sélecteur de containers Crane s'affiche PAR-DESSUS l'accueil — « Default » / « Container » lus = pas
+  // l'accueil, c'est le test du sélecteur juste après qui tranche)
   // icône d'une app « déchargée » par iOS : le tap propose de la retélécharger → on ne touche à rien (ni « Download » :
   // 357 Mo en 4G/5G, ni « Later on Wi-Fi » : elle ne reviendrait jamais sans Wi-Fi), l'équipe décide sur l'iPhone
-  { const s1 = await readScreenWords(key, deviceId); if (s1 && (igDownloadPrompt(s1.words) || homeScreenShown(s1.words) && !homeFeedShown(s1.words, s1.H))) { hooks?.log?.(igDownloadPrompt(s1.words) ? IG_MISSING_LOG : '❌ Instagram ne s’ouvre pas : toujours l’accueil après le tap sur son icône (app plus installée ?)'); return null } }
+  { const s1 = await readScreenWords(key, deviceId); if (s1 && (igDownloadPrompt(s1.words) || homeScreenShown(s1.words) && !homeFeedShown(s1.words, s1.H) && !s1.words.some(o => /^(default|container)$/i.test(o.text)))) { hooks?.log?.(igDownloadPrompt(s1.words) ? IG_MISSING_LOG : '❌ Instagram ne s’ouvre pas : toujours l’accueil après le tap sur son icône (app plus installée ?)'); return null } }
   await grantPhotoAccessIfAsked(key, deviceId, hooks) // alerte « accès aux photos » restée d'une tentative précédente
   const shot = await snapRetry(key, deviceId)
   if (!shot) return 'app'
@@ -4989,9 +5015,6 @@ export function onAccountsSeen(fn: (deviceId: string, usernames: string[]) => vo
 // certain → pas de remise au propre par l'IA ni de 2e essai (ils relisaient la même liste pour rien, ~1 min perdue)
 const NOT_IN_LIST = new Set<string>()
 export function targetNotInList(deviceId: string): boolean { return NOT_IN_LIST.has(deviceId) }
-// Dernière liste des comptes LUE dans la feuille de bascule de chaque iPhone (remplaçant d'un compte prévu absent)
-const LAST_SEEN = new Map<string, string[]>()
-export function lastSeenOnPhone(deviceId: string): string[] { return LAST_SEEN.get(deviceId) ?? [] }
 export async function switchAccountByVision(key: string, deviceId: string, username: string, hooks?: VisionHooks): Promise<boolean> {
   const u = username.replace(/^@/, '').toLowerCase()
   NOT_IN_LIST.delete(deviceId)
@@ -5005,7 +5028,7 @@ export async function switchAccountByVision(key: string, deviceId: string, usern
     const all = [...exact, ...scr.words]
     const top = addAccountRowY(all) ?? scr.H
     // la liste des comptes est à l'écran : elle est signalée (gratuitement, sans scan) → mise à jour des comptes partout
-    if (k === 0) { const seen = sheetUsernames(all, scr.W, scr.H); if (seen.length) { LAST_SEEN.set(deviceId, seen); for (const fn of accountsSeenListeners) try { fn(deviceId, seen) } catch { /* noop */ } } }
+    if (k === 0) { const seen = sheetUsernames(all, scr.W, scr.H); if (seen.length) for (const fn of accountsSeenListeners) try { fn(deviceId, seen) } catch { /* noop */ } }
     const row = all.find(o => o.cy > scr.H * 0.25 && o.cy < top && sameUsername(u, o.text.toLowerCase().replace(/[^a-z0-9._]/g, '')))
     if (!row) { const lu = sheetUsernames(all, scr.W, scr.H); if (lu.length >= 2) NOT_IN_LIST.add(deviceId); hooks?.log?.(`❌ @${u} n’est pas dans la liste des comptes de cet iPhone (lu : ${lu.map(x => '@' + x).join(', ') || 'rien'})`); if (lu.length >= 2) hooks?.log?.('   → compte déconnecté de cet iPhone (ou banni) : reconnecte-le dans Instagram (retiré de la liste ScaleFlow à la lecture suivante)'); await closeAccountSheet(key, deviceId, scr.W, scr.H); return false }
     const dots = shot ? await findBlueDots(shot, 0.8, 0.95, 0.25, 0.95) : []

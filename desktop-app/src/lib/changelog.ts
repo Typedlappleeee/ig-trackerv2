@@ -12,6 +12,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-05i',
+    date: '2026-12-05',
+    title: { fr: 'iRemoTech : jamais un compte non sélectionné, mode avion fiabilisé', en: 'iRemoTech: never an unselected account, more reliable airplane mode' },
+    items: {
+      fr: [
+        'Un compte prévu qui n’est plus sur l’iPhone est simplement ignoré : ScaleFlow ne poste plus sur un autre compte à sa place.',
+        'Routines « tous les comptes » : un compte ajouté sur l’iPhone depuis moins de 24 h ne reçoit rien.',
+        'Un compte ajouté en journée et lu par « Détecter » n’est plus retiré par la mise à jour automatique de la liste.',
+        'Mode avion par les Réglages : l’interrupteur est maintenant lu correctement (un mode avion allumé pouvait être pris pour coupé), et rien n’est tapé si les Réglages ne se sont pas ouverts.',
+        'Un nom de compte lu à moitié à l’écran n’entre plus dans la liste (son lien de Story aurait été faux).',
+      ],
+      en: [
+        'A planned account that is no longer on the iPhone is simply skipped: ScaleFlow no longer posts on another account instead.',
+        '“All accounts” routines: an account added to the iPhone less than 24 h ago gets nothing.',
+        'An account added during the day and read by “Detect” is no longer removed by the automatic list update.',
+        'Airplane mode through Settings: the switch is now read correctly (airplane mode left on could be taken for off), and nothing is tapped if Settings did not open.',
+        'A half-read account name no longer enters the list (its Story link would have been wrong).',
+      ],
+    },
+  },
+  {
     id: '2026-12-05h',
     date: '2026-12-05',
     title: { fr: 'Routines : les séries terminées disparaissent', en: 'Routines: finished series disappear' },
@@ -533,8 +554,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-02',
     title: { fr: 'Fichiers envoyés sur les iPhones : un nom de vrai iPhone, jamais deux fois le même', en: 'Files sent to iPhones: a real iPhone name, never the same twice' },
     items: {
-      fr: ['Avant, la vidéo ou la photo arrivait sur l’iPhone avec son titre de la Banque (« kenz 127 · v1 · copie 2 »). Maintenant elle s’appelle comme un fichier d’iPhone (IMG_4821.MP4, IMG_0937.JPG), avec un numéro au hasard différent à chaque fois. Les photos d’un même carrousel se suivent, comme une rafale. Vaut pour Reels, carrousels, Story CTA et photos de profil, sur PC et sur le serveur.'],
-      en: ['Before, a video or photo reached the iPhone with its Bank title (“kenz 127 · v1 · copie 2”). It is now named like an iPhone file (IMG_4821.MP4, IMG_0937.JPG), with a different random number every time. Photos of one carousel follow each other, like a burst. Applies to Reels, carousels, Story CTA and profile photos, on PC and on the server.'],
+      fr: ['Avant, la vidéo ou la photo arrivait sur l’iPhone avec son titre de la Banque (« vid 127 · v1 · copie 2 »). Maintenant elle s’appelle comme un fichier d’iPhone (IMG_4821.MP4, IMG_0937.JPG), avec un numéro au hasard différent à chaque fois. Les photos d’un même carrousel se suivent, comme une rafale. Vaut pour Reels, carrousels, Story CTA et photos de profil, sur PC et sur le serveur.'],
+      en: ['Before, a video or photo reached the iPhone with its Bank title (“vid 127 · v1 · copie 2”). It is now named like an iPhone file (IMG_4821.MP4, IMG_0937.JPG), with a different random number every time. Photos of one carousel follow each other, like a burst. Applies to Reels, carousels, Story CTA and profile photos, on PC and on the server.'],
     },
   },
   {
@@ -578,12 +599,12 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: { fr: 'Clavier iOS : correction automatique enfin coupée sur tous les iPhones', en: 'iOS keyboard: auto-correction now turned off on every iPhone' },
     items: {
       fr: [
-        'Le réglage « Keyboards » n’était pas trouvé sur certains iPhones (SEDRA7, LINAGER9…) : la correction automatique restait active et pouvait modifier les légendes.',
-        'ScaleFlow ouvre maintenant les Réglages directement et passe par leur recherche (« Auto-Correction »). Testé en vrai sur KENZAFR1, 4, 6 et 8.',
+        'Le réglage « Keyboards » n’était pas trouvé sur certains iPhones : la correction automatique restait active et pouvait modifier les légendes.',
+        'ScaleFlow ouvre maintenant les Réglages directement et passe par leur recherche (« Auto-Correction »). Testé en vrai sur 4 iPhones.',
       ],
       en: [
-        'The “Keyboards” setting wasn’t found on some iPhones (SEDRA7, LINAGER9…): auto-correction stayed on and could change captions.',
-        'ScaleFlow now opens Settings directly and uses their search (“Auto-Correction”). Tested for real on KENZAFR1, 4, 6 and 8.',
+        'The “Keyboards” setting wasn’t found on some iPhones: auto-correction stayed on and could change captions.',
+        'ScaleFlow now opens Settings directly and uses their search (“Auto-Correction”). Tested for real on 4 iPhones.',
       ],
     },
   },
@@ -1339,12 +1360,12 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: { fr: 'Choix de la modèle et du dossier partout', en: 'Model and folder choice everywhere' },
     items: {
       fr: [
-        'Genjutsu › « Changer » le dossier : la fenêtre s’affichait hors de l’écran (fond assombri seul) — corrigé. Les banques des modèles (Kenza FR, Kenza US…) et leurs dossiers sont listées en premier.',
+        'Genjutsu › « Changer » le dossier : la fenêtre s’affichait hors de l’écran (fond assombri seul) — corrigé. Les banques des modèles (Modèle 1, Modèle 2…) et leurs dossiers sont listées en premier.',
         'Sélecteur de médias de tous les outils : deux menus « Banque » (Banque principale ou une modèle, groupées par marché) puis « Dossier » de cette banque.',
         'Téléchargeur Insta : un lien déjà téléchargé ces 30 derniers jours n’est pas retéléchargé (doublon évité, pour toute l’équipe).',
       ],
       en: [
-        'Genjutsu › “Change” folder: the window opened off screen (dimmed background only) — fixed. Model banks (Kenza FR, Kenza US…) and their folders are listed first.',
+        'Genjutsu › “Change” folder: the window opened off screen (dimmed background only) — fixed. Model banks (Modèle 1, Modèle 2…) and their folders are listed first.',
         'Media picker of every tool: two menus “Bank” (main bank or a model, grouped by market) then “Folder” of that bank.',
         'Insta downloader: a link already downloaded in the last 30 days is not downloaded again (duplicate avoided, for the whole team).',
       ],
@@ -1373,8 +1394,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-25',
     title: { fr: 'Outils : ranger directement dans une modèle', en: 'Tools: save straight into a model' },
     items: {
-      fr: ['Studio, Blowsome, téléchargeur Insta et « Spoofer en copies » : le choix « Enregistrer dans » montre la Banque principale PUIS chaque modèle avec ses dossiers (👤 Kenza › Reels…) : le contenu créé va directement dans la banque de la modèle.', 'Genjutsu : si une modèle de la Banque porte le même nom que la modèle Genjutsu, ses rendus vont automatiquement dans « <Modèle> › Genjutsu » ; dans le choix du dossier, les modèles sont signalées « 👤 modèle ».'],
-      en: ['Studio, Blowsome, Insta downloader and “Spoof into copies”: the “Save to” choice shows the main bank THEN every model with her folders (👤 Kenza › Reels…): created content goes straight into the model’s bank.', 'Genjutsu: if a Bank model has the same name as the Genjutsu model, her renders automatically go to “<Model> › Genjutsu”; in the folder picker, models are marked “👤 model”.'],
+      fr: ['Studio, Blowsome, téléchargeur Insta et « Spoofer en copies » : le choix « Enregistrer dans » montre la Banque principale PUIS chaque modèle avec ses dossiers (👤 Modèle 1 › Reels…) : le contenu créé va directement dans la banque de la modèle.', 'Genjutsu : si une modèle de la Banque porte le même nom que la modèle Genjutsu, ses rendus vont automatiquement dans « <Modèle> › Genjutsu » ; dans le choix du dossier, les modèles sont signalées « 👤 modèle ».'],
+      en: ['Studio, Blowsome, Insta downloader and “Spoof into copies”: the “Save to” choice shows the main bank THEN every model with her folders (👤 Modèle 1 › Reels…): created content goes straight into the model’s bank.', 'Genjutsu: if a Bank model has the same name as the Genjutsu model, her renders automatically go to “<Model> › Genjutsu”; in the folder picker, models are marked “👤 model”.'],
     },
   },
   {
@@ -1511,13 +1532,13 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Sélecteur « Modèle » en haut de la Banque : chaque modèle a son espace avec les mêmes rubriques (Reels / Feed / Stories / Genjutsu), plus un espace « 🌐 Commun » pour le contenu réutilisable par toutes. Partagé avec toute l’équipe.',
         'Copies spoofées EMPILÉES sous leur original (« ⧉ 3 copies », clic pour déplier) : la grille ne montre plus 5 fois la même vidéo.',
         'Médias déjà publiés rangés à part (dossier « Publiés ») : la liste ne montre que ce qui reste à poster.',
-        '« 🧭 Ranger par modèle » : propose de déplacer les dossiers d’après leur nom (« kenz 122 » → Kenza › Reels), à valider avant ; rien n’est supprimé.',
+        '« 🧭 Ranger par modèle » : propose de déplacer les dossiers d’après leur nom (« mod 122 » → Modèle 1 › Reels), à valider avant ; rien n’est supprimé.',
       ],
       en: [
         '“Model” picker at the top of the Bank: each model has her space with the same sections (Reels / Feed / Stories / Genjutsu), plus a “🌐 Shared” space for content every model can use. Shared with the whole team.',
         'Spoofed copies STACKED under their original (“⧉ 3 copies”, click to expand): the grid no longer shows the same video 5 times.',
         'Already-posted media kept apart (“Posted” folder): the list only shows what’s left to post.',
-        '“🧭 Sort by model”: suggests moving folders based on their name (“kenz 122” → Kenza › Reels), to confirm first; nothing is deleted.',
+        '“🧭 Sort by model”: suggests moving folders based on their name (“mod 122” → Model 1 › Reels), to confirm first; nothing is deleted.',
       ],
     },
   },
@@ -1649,12 +1670,12 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: { fr: 'iRemoTech : jamais deux fois la même vidéo', en: 'iRemoTech: never the same video twice' },
     items: {
       fr: [
-        'Reels et carrousels : seules les vidéos jamais publiées sont prises (mode dossier), chacune une seule fois ; un compte ne reçoit jamais deux versions de la même vidéo (« kenz 122 », « kenz 122 · v1 », « · copie 2 »). Pas assez de médias → rien ne part, avec le nombre manquant.',
+        'Reels et carrousels : seules les vidéos jamais publiées sont prises (mode dossier), chacune une seule fois ; un compte ne reçoit jamais deux versions de la même vidéo (« vid 122 », « vid 122 · v1 », « · copie 2 »). Pas assez de médias → rien ne part, avec le nombre manquant.',
         'Nouvelle option « 🗑 Supprimer de la Banque une fois publiée » pour les Reels (décochée par défaut).',
         'Légende validée plus vite (la coche est tapée directement, plus de recherche du mot « OK »).',
       ],
       en: [
-        'Reels and carousels: only never-posted videos are picked (folder mode), each only once; an account never gets two versions of the same video (“kenz 122”, “kenz 122 · v1”, “· copie 2”). Not enough media → nothing starts, with the missing count.',
+        'Reels and carousels: only never-posted videos are picked (folder mode), each only once; an account never gets two versions of the same video (“vid 122”, “vid 122 · v1”, “· copie 2”). Not enough media → nothing starts, with the missing count.',
         'New “🗑 Delete from the Bank once posted” option for Reels (off by default).',
         'Caption confirmed faster (the checkmark is tapped directly, no more searching for the word “OK”).',
       ],
@@ -1666,29 +1687,29 @@ export const CHANGELOG: ChangelogEntry[] = [
     title: { fr: 'iRemoTech : bouton AssistiveTouch et captures refusées gérés', en: 'iRemoTech: AssistiveTouch button and refused captures handled' },
     items: {
       fr: [
-        'Le rond gris AssistiveTouch d’iOS posé sur le « + » d’Instagram ouvrait le sélecteur d’apps (plus aucun post possible, vu en vrai sur STEVIE10) : ScaleFlow le repère et le fait glisser sur le bord droit avant de publier.',
+        'Le rond gris AssistiveTouch d’iOS posé sur le « + » d’Instagram ouvrait le sélecteur d’apps (plus aucun post possible, vu en vrai sur un iPhone) : ScaleFlow le repère et le fait glisser sur le bord droit avant de publier.',
         'Capture d’écran refusée par iRemoTech (beaucoup d’iPhones en même temps) : réessayée partout au lieu d’abandonner le post (« écran illisible »).',
-        'Localisation un peu plus rapide (attentes raccourcies). Testé en vrai sur STEVIE10 jusqu’au bouton Share, sans publier.',
+        'Localisation un peu plus rapide (attentes raccourcies). Testé en vrai sur un iPhone jusqu’au bouton Share, sans publier.',
       ],
       en: [
-        'iOS’s grey AssistiveTouch button sitting on Instagram’s “+” opened the app switcher (no more posting possible, seen live on STEVIE10): ScaleFlow finds it and drags it to the right edge before posting.',
+        'iOS’s grey AssistiveTouch button sitting on Instagram’s “+” opened the app switcher (no more posting possible, seen live on an iPhone): ScaleFlow finds it and drags it to the right edge before posting.',
         'Screen capture refused by iRemoTech (many iPhones at once): retried everywhere instead of dropping the post (“unreadable screen”).',
-        'Slightly faster location (shorter waits). Tested live on STEVIE10 up to the Share button, without posting.',
+        'Slightly faster location (shorter waits). Tested live on an iPhone up to the Share button, without posting.',
       ],
     },
   },
   {
     id: '2026-11-25d',
     date: '2026-11-25',
-    title: { fr: 'iRemoTech : plus de compte « perdu » (STEVIE1)', en: 'iRemoTech: no more “lost” account (STEVIE1)' },
+    title: { fr: 'iRemoTech : plus de compte « perdu »', en: 'iRemoTech: no more “lost” account' },
     items: {
       fr: [
-        'Instagram resté sur le profil d’un autre compte (ouvert par erreur pendant le scroll) : ScaleFlow revient en arrière au lieu de taper sur la grille de vidéos ; la bascule de compte remarche (testé sur STEVIE1 : @kenzliannah, @viktoria.blume, @miyy.asternchen).',
+        'Instagram resté sur le profil d’un autre compte (ouvert par erreur pendant le scroll) : ScaleFlow revient en arrière au lieu de taper sur la grille de vidéos ; la bascule de compte remarche (testé sur un iPhone : @kenzliannah, @viktoria.blume, @miyy.asternchen).',
         'Fermeture complète d’Instagram entre deux comptes plus jamais sautée (capture réessayée) ; si ScaleFlow ne retrouve plus l’accueil ou le profil, Instagram est fermé puis rouvert sur l’accueil.',
         'Scroll : démarre toujours depuis le fil d’accueil ; alerte iOS « Location Services » fermée (Cancel).',
       ],
       en: [
-        'Instagram stuck on another account’s profile (opened by mistake while scrolling): ScaleFlow goes back instead of tapping the video grid; account switching works again (tested on STEVIE1: @kenzliannah, @viktoria.blume, @miyy.asternchen).',
+        'Instagram stuck on another account’s profile (opened by mistake while scrolling): ScaleFlow goes back instead of tapping the video grid; account switching works again (tested on an iPhone: @kenzliannah, @viktoria.blume, @miyy.asternchen).',
         'Full Instagram close between accounts is never skipped anymore (capture retried); if ScaleFlow can’t find home or the profile, Instagram is closed and reopened on home.',
         'Scrolling always starts from the home feed; iOS “Location Services” alert dismissed (Cancel).',
       ],
@@ -1779,8 +1800,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-24',
     title: { fr: 'iRemoTech : bascule de compte réparée', en: 'iRemoTech: account switching fixed' },
     items: {
-      fr: ['Sur certains iPhones, la barre d’onglets flottante est plus étroite : le tap sur « Profil » tombait au bord et la bascule de compte échouait. ScaleFlow vise maintenant l’icône dans les deux barres (testé en vrai sur STEVIE10).', 'Session de posts : sur un compte, post → scroll → retour VÉRIFIÉ au fil d’accueil (le « + ») → post… ; une fois ses posts finis, Instagram est fermé, l’IP change (mode avion) et on passe au compte suivant. Plus de scroll avant le 1er post d’un compte.'],
-      en: ['On some iPhones the floating tab bar is narrower: the “Profile” tap landed on the edge and account switching failed. ScaleFlow now targets the icon in both bars (tested live on STEVIE10).', 'Post sessions: on one account, post → scroll → VERIFIED return to the home feed (the “+”) → post…; once its posts are done, Instagram is closed, the IP changes (airplane mode) and the next account starts. No more scrolling before an account’s first post.'],
+      fr: ['Sur certains iPhones, la barre d’onglets flottante est plus étroite : le tap sur « Profil » tombait au bord et la bascule de compte échouait. ScaleFlow vise maintenant l’icône dans les deux barres (testé en vrai sur un iPhone).', 'Session de posts : sur un compte, post → scroll → retour VÉRIFIÉ au fil d’accueil (le « + ») → post… ; une fois ses posts finis, Instagram est fermé, l’IP change (mode avion) et on passe au compte suivant. Plus de scroll avant le 1er post d’un compte.'],
+      en: ['On some iPhones the floating tab bar is narrower: the “Profile” tap landed on the edge and account switching failed. ScaleFlow now targets the icon in both bars (tested live on an iPhone).', 'Post sessions: on one account, post → scroll → VERIFIED return to the home feed (the “+”) → post…; once its posts are done, Instagram is closed, the IP changes (airplane mode) and the next account starts. No more scrolling before an account’s first post.'],
     },
   },
   {
@@ -1815,8 +1836,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-24',
     title: { fr: 'iRemoTech : légende validée avec la nouvelle coche', en: 'iRemoTech: caption confirmed with the new checkmark' },
     items: {
-      fr: ['Instagram a remplacé le bouton « OK » de l’éditeur de légende par une coche bleue en haut à droite : ScaleFlow la tape et vérifie que l’éditeur est fermé avant de publier (coche repérée à sa couleur, aussi quand la liste des hashtags suggérés est ouverte). Plus de défilement dans cette liste pendant la recherche de « Add location ». Testé en vrai sur STEVIE2 : l’éditeur est reconnu à sa coche bleue (le titre « Caption » sur fond gris n’était pas lu).'],
-      en: ['Instagram replaced the caption editor’s “OK” button with a blue checkmark at the top right: ScaleFlow taps it and checks the editor is closed before posting (checkmark found by its colour, even when the suggested hashtags list is open). No more scrolling in that list while looking for “Add location”. Tested live on STEVIE2: the editor is recognised by its blue checkmark (the “Caption” title on grey wasn’t read).'],
+      fr: ['Instagram a remplacé le bouton « OK » de l’éditeur de légende par une coche bleue en haut à droite : ScaleFlow la tape et vérifie que l’éditeur est fermé avant de publier (coche repérée à sa couleur, aussi quand la liste des hashtags suggérés est ouverte). Plus de défilement dans cette liste pendant la recherche de « Add location ». Testé en vrai sur un iPhone : l’éditeur est reconnu à sa coche bleue (le titre « Caption » sur fond gris n’était pas lu).'],
+      en: ['Instagram replaced the caption editor’s “OK” button with a blue checkmark at the top right: ScaleFlow taps it and checks the editor is closed before posting (checkmark found by its colour, even when the suggested hashtags list is open). No more scrolling in that list while looking for “Add location”. Tested live on an iPhone: the editor is recognised by its blue checkmark (the “Caption” title on grey wasn’t read).'],
     },
   },
   {
@@ -2538,8 +2559,8 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-11-14',
     title: { fr: 'Genjutsu : même rangement des modèles pour toute l’agence', en: 'Genjutsu: same model layout for the whole agency' },
     items: {
-      fr: ['Les mini-dossiers de modèles (« Kenza · 5 »…) et les modèles masquées sont maintenant partagés dans l’espace : tous les membres de l’agence voient le même rangement, mis à jour toutes les minutes. Le rangement déjà fait sur un ordinateur est envoyé à l’espace à la première ouverture.', 'Les liens Instagram collés sans « https:// » (instagram.com/reel/…, www.instagram.com/…, instagr.am/…) sont acceptés.'],
-      en: ['Model folders (“Kenza · 5”…) and hidden models are now shared in the workspace: every member of the agency sees the same layout, refreshed every minute. A layout already made on a computer is sent to the workspace the first time it opens.', 'Instagram links pasted without “https://” (instagram.com/reel/…, www.instagram.com/…, instagr.am/…) are accepted.'],
+      fr: ['Les mini-dossiers de modèles (« Modèle 1 · 5 »…) et les modèles masquées sont maintenant partagés dans l’espace : tous les membres de l’agence voient le même rangement, mis à jour toutes les minutes. Le rangement déjà fait sur un ordinateur est envoyé à l’espace à la première ouverture.', 'Les liens Instagram collés sans « https:// » (instagram.com/reel/…, www.instagram.com/…, instagr.am/…) sont acceptés.'],
+      en: ['Model folders (“Model 1 · 5”…) and hidden models are now shared in the workspace: every member of the agency sees the same layout, refreshed every minute. A layout already made on a computer is sent to the workspace the first time it opens.', 'Instagram links pasted without “https://” (instagram.com/reel/…, www.instagram.com/…, instagr.am/…) are accepted.'],
     },
   },
   {
@@ -2598,14 +2619,14 @@ export const CHANGELOG: ChangelogEntry[] = [
       fr: [
         'Banque : une seule liste « Médias » (vidéos, images et sons ensemble) avec un filtre Tout / Vidéos / Images / Sons et un badge de type sur chaque vignette. Tu peux maintenant importer des sons (mp3, m4a, wav…).',
         'Favoris ★ : étoile sur chaque média (Banque et sélecteurs) et dossier « Favoris » ; clic droit sur un dossier → « Épingler en favori » : il apparaît en premier partout. Partagé avec toute l’équipe.',
-        'Sélecteur de la Banque plus simple : seulement les sous-dossiers du dossier ouvert, un fil « Banque › US › Kenza », et le dernier dossier ouvert est retenu.',
+        'Sélecteur de la Banque plus simple : seulement les sous-dossiers du dossier ouvert, un fil « Banque › US › Modèle 1 », et le dernier dossier ouvert est retenu.',
         'Auto-contenu : nouvelle option « Remplacer le son » — le son d’origine est coupé et remplacé par un son de ta banque (sons choisis ou dossier de sons, aléatoire ou dans l’ordre, volume réglable), un son différent par variante.',
         'Sécurité posting : un sélecteur de vidéos ne propose plus jamais d’images ni de sons (avant, une banque sans vidéo affichait tout).',
       ],
       en: [
         'Library: a single “Media” list (videos, images and sounds together) with an All / Videos / Images / Sounds filter and a type badge on each tile. You can now import sounds (mp3, m4a, wav…).',
         'Favorites ★: a star on every media (Library and pickers) and a “Favorites” folder; right-click a folder → “Pin as favorite”: it shows first everywhere. Shared with the whole team.',
-        'Simpler Library picker: only the subfolders of the open folder, a “Library › US › Kenza” trail, and the last opened folder is remembered.',
+        'Simpler Library picker: only the subfolders of the open folder, a “Library › US › Model 1” trail, and the last opened folder is remembered.',
         'Auto-content: new “Replace the sound” option — the original sound is muted and replaced by a sound from your library (chosen sounds or a sounds folder, random or in order, adjustable volume), a different sound per variant.',
         'Posting safety: a video picker never offers images or sounds anymore (before, a library with no videos showed everything).',
       ],

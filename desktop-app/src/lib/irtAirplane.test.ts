@@ -40,7 +40,9 @@ vi.mock('./ocr', () => ({
   // lecture resserrée (cropY) = seulement la bande demandée, comme le vrai OCR
   ocrWords: async (shot: string, _c: unknown, o?: { invert?: boolean; cropY?: [number, number] }) => o?.invert ? [] : wordsOf(shots.get(shot)!).filter(x => !o?.cropY || (x.cy >= o.cropY[0] * H && x.cy <= o.cropY[1] * H)),
   // interrupteur « Airplane Mode » à 0,86 W : vert s'il est allumé
-  pixelRgb: async (shot: string, _x: number, y: number) => { const s = shots.get(shot)!; return s.screen === 'root' && Math.abs(y - 200) < 15 && s.airplane ? [52, 199, 89] : [200, 200, 205] },
+  // interrupteur LARGE des iPhones de l'agence (capture du 01/12/2026) : allumé = vert à 0,754–0,815 W, rond blanc à droite
+  // (0,82–0,92 W) ; éteint = gris. Lu à 0,86 W (ancien code), un interrupteur allumé paraissait toujours éteint.
+  pixelRgb: async (shot: string, x: number, y: number) => { const s = shots.get(shot)!; return s.screen === 'root' && Math.abs(y - 200) < 15 && s.airplane && x >= 0.754 * W && x <= 0.815 * W ? [52, 199, 89] : [235, 235, 240] },
   findBlueButton: async () => null, findBlueDots: async () => [], findWhiteDisks: async () => [], meanLuma: async () => 0, findAssistiveTouch: async () => null,
 }))
 
