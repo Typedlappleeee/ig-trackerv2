@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-05d',
+    date: '2026-12-05',
+    title: { fr: 'Plus de posts ignorés à cause d’une liste de comptes périmée', en: 'No more posts skipped because of an outdated account list' },
+    items: {
+      fr: [
+        'Quand un compte prévu n’est plus sur l’iPhone (remplacé ou renommé), la session poste maintenant sur un compte de cet iPhone qui n’avait rien de prévu, au lieu d’ignorer le post. Pour une Story, le lien automatique suit le nouveau compte ; un lien écrit à la main n’est jamais repris pour un autre compte.',
+        'Story CTA : quand Instagram refuse le sticker lien sur un compte (« isn’t eligible to add links »), la raison est écrite en clair dans les résultats et ScaleFlow ne refait plus un 2e essai inutile.',
+      ],
+      en: [
+        'When a planned account is no longer on the iPhone (replaced or renamed), the session now posts on an account of that iPhone that had nothing planned, instead of skipping the post. For a Story, the automatic link follows the new account; a link written by hand is never reused for another account.',
+        'Story CTA: when Instagram refuses the link sticker on an account (“isn’t eligible to add links”), the reason is shown clearly in the results and ScaleFlow no longer makes a pointless second attempt.',
+      ],
+    },
+  },
+  {
     id: '2026-12-05c',
     date: '2026-12-05',
     title: { fr: 'Plus jamais d’iPhone bloqué en mode avion', en: 'No more iPhones stuck in airplane mode' },

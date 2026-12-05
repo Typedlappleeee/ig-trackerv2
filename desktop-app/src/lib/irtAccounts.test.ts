@@ -154,3 +154,26 @@ describe('scanDrift : liste de ScaleFlow comparée à la dernière lecture iRemo
     expect(r.added).toEqual(['@mia']); expect(r.at).toBe(Date.parse('2026-12-05T00:57:00Z'))
   })
 })
+
+import { substituteAccount } from './irtAccounts'
+import { relinkFor } from './irtLinks'
+describe('compte prévu absent de l’iPhone → remplacé par un compte de l’iPhone sans rien de prévu', () => {
+  const lu = ['miuzxczenk', 'verobuffune', 'elvieucur', 'lexilunnahk', 'hillaripeniila']
+  const planned = ['@annahmerr', '@hillaripeniila', '@lexilunnahk', '@liahtexxm', '@priambicca']
+  it('le 1er compte lu sans tâche, jamais deux fois le même', () => {
+    expect(substituteAccount('@annahmerr', lu, planned)).toBe('@miuzxczenk')
+    expect(substituteAccount('@liahtexxm', lu, planned, ['@miuzxczenk'])).toBe('@verobuffune')
+    expect(substituteAccount('@priambicca', lu, planned, ['@miuzxczenk', '@verobuffune'])).toBe('@elvieucur')
+  })
+  it('tous les comptes lus ont déjà une tâche : rien (le post est ignoré comme avant)', () => {
+    expect(substituteAccount('@x', ['a', 'b'], ['@a', '@b', '@x'])).toBeNull()
+    expect(substituteAccount('@x', [], ['@x'])).toBeNull()
+  })
+  it('lien de la Story : l’automatique suit le nouveau compte, un lien écrit à la main n’est jamais repris', () => {
+    expect(relinkFor('links.example.com/annahmerr', '@annahmerr', '@miuzxczenk')).toBe('links.example.com/miuzxczenk')
+    expect(relinkFor('https://links.example.com/lina.rose/', '@lina.rose', '@new_one')).toBe('')   // pas le slug auto (point)
+    expect(relinkFor('https://links.example.com/linarose', '@lina.rose', '@new_one')).toBe('https://links.example.com/newone')
+    expect(relinkFor('https://bio.site/promo-noel', '@annahmerr', '@miuzxczenk')).toBe('')
+    expect(relinkFor('', '@a', '@b')).toBe('')
+  })
+})

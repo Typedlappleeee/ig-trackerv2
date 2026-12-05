@@ -66,3 +66,13 @@ export function parseCta(raw: unknown): CtaDomain {
   for (const [k, v] of Object.entries(ph).slice(0, 600)) { const d = cleanDomain(typeof v === 'string' ? v : ''); if (d && k.length <= 80) phones[k] = d }
   return { domain: cleanDomain(typeof o.domain === 'string' ? o.domain : ''), domains, phones, at: Number(o.at) || 0, by: typeof o.by === 'string' ? o.by.slice(0, 60) : null }
 }
+
+/** Lien AUTOMATIQUE d'un compte repris pour un autre compte (compte prévu absent de l'iPhone, remplacé par un compte de
+ *  l'iPhone sans rien de prévu) : `domaine/anciencompte` → `domaine/nouveaucompte`. '' quand le lien n'était pas
+ *  l'automatique (écrit à la main : il appartient à l'ancien compte, jamais repris). Pure. */
+export function relinkFor(link: string | null | undefined, from: string, to: string): string {
+  const l = (link ?? '').trim(), a = linkSlug(from), b = linkSlug(to)
+  if (!l || !a || !b) return ''
+  const m = /^(.*\/)([^/?#]+)\/?$/.exec(l)
+  return m && m[2].toLowerCase() === a ? m[1] + b : ''
+}

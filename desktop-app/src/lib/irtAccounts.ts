@@ -299,3 +299,14 @@ export async function fetchProfiles(usernames: string[], force = false, apiKey?:
 /** Image de profil affichable (proxy de l'edge function si c'est encore un lien Instagram). */
 export const avatarSrc = (u: string | null | undefined, user: string) => !u ? null
   : /\/storage\/v1\/object\/public\/viral\//.test(u) ? u : `${FN_URL}?img=${encodeURIComponent(u)}&user=${encodeURIComponent(user)}`
+
+/** Compte prévu ABSENT de l'iPhone (remplacé, renommé : plan fait sur une liste périmée — Story CTA du 05/12/2026 au
+ *  matin, 29 posts ignorés sur 50 alors que les vrais comptes de ces iPhones n'avaient rien de prévu) → un compte LU sur
+ *  l'iPhone qui n'a aucune tâche dans cette session et n'a pas déjà servi de remplaçant (ordre de la liste lue).
+ *  null = aucun. Pure. */
+export function substituteAccount(missing: string, onPhone: string[], planned: string[], taken: Iterable<string> = []): string | null {
+  const norm = (u: string) => u.replace(/^@/, '').trim().toLowerCase()
+  const busy = new Set([norm(missing), ...planned.map(norm), ...[...taken].map(norm)])
+  const pick = onPhone.map(norm).find(u => u && !busy.has(u) && !isJunkUsername(u))
+  return pick ? '@' + pick : null
+}

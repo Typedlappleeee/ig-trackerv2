@@ -3864,7 +3864,19 @@ const STORY_ANCHORS = {
   shareSheet: { x: 0.5, y: 0.93 },    // bouton « Share » de la feuille de partage (bas, pleine largeur)
 }
 
+/** Message d'Instagram « Your account isn't eligible to add links » (compte trop récent ou restreint : le sticker
+ *  lien est refusé — vu le 05/12/2026 sur abigailkensss). Pure. */
+export function linkNotEligibleShown(words: { text: string }[]): boolean {
+  const t = new Set(words.map(o => o.text.toLowerCase().replace(/[^a-z]/g, '')))
+  return t.has('eligible') && (t.has('links') || t.has('link'))
+}
+export const LINK_NOT_ALLOWED_MSG = 'Instagram n’autorise pas encore les liens en Story sur ce compte (« isn’t eligible to add links ») → aucune Story publiée'
+const LINK_BLOCKED = new Set<string>()
+/** La dernière Story de cet iPhone a échoué parce qu'Instagram refuse le sticker lien sur ce compte (échec certain :
+ *  ni remise au propre par l'IA ni 2e essai). */
+export function linkNotAllowed(deviceId: string): boolean { return LINK_BLOCKED.has(deviceId) }
 export async function postStoryByVision(key: string, deviceId: string, opts: { caption?: string; link?: string; /** type du média envoyé : vérifié sur la case de la galerie avant de la taper */ media?: 'photo' | 'video'; anchors?: typeof STORY_ANCHORS }, hooks?: VisionHooks): Promise<boolean> {
+  LINK_BLOCKED.delete(deviceId)
   const A = opts.anchors ?? STORY_ANCHORS
   const shot0 = await snapRetry(key, deviceId)
   const { w: W, h: H } = shot0 ? await imgSize(shot0) : { w: 0, h: 0 }
@@ -4281,6 +4293,16 @@ async function finishStoryFromEditor(key: string, deviceId: string, W: number, H
     await sleep(2000)
     linkOk = await onAddLink()
     if (!linkOk) { await sleep(1200); linkOk = await onAddLink() }
+    if (!linkOk) {
+      const chk = await readScreenWords(key, deviceId)
+      if (chk && linkNotEligibleShown(chk.words)) {
+        LINK_BLOCKED.add(deviceId)
+        hooks?.log?.(`❌ ${LINK_NOT_ALLOWED_MSG}`)
+        const ok = chk.words.find(o => /^ok$/i.test(o.text))
+        if (ok) await sendAction(key, deviceId, { type: 'tap', x: ok.cx, y: ok.cy })
+        return false
+      }
+    }
   }
   if (!linkOk) linkOk = await rescue(key, deviceId, 'Open the "Add link" screen of the LINK sticker: in the stickers tray search "link" and tap the "Link" sticker (screen with a URL field and "Customize sticker text"). Never type in the search a URL.', onAddLink, hooks)
   if (!linkOk) {
@@ -4933,6 +4955,9 @@ export function onAccountsSeen(fn: (deviceId: string, usernames: string[]) => vo
 // certain → pas de remise au propre par l'IA ni de 2e essai (ils relisaient la même liste pour rien, ~1 min perdue)
 const NOT_IN_LIST = new Set<string>()
 export function targetNotInList(deviceId: string): boolean { return NOT_IN_LIST.has(deviceId) }
+// Dernière liste des comptes LUE dans la feuille de bascule de chaque iPhone (remplaçant d'un compte prévu absent)
+const LAST_SEEN = new Map<string, string[]>()
+export function lastSeenOnPhone(deviceId: string): string[] { return LAST_SEEN.get(deviceId) ?? [] }
 export async function switchAccountByVision(key: string, deviceId: string, username: string, hooks?: VisionHooks): Promise<boolean> {
   const u = username.replace(/^@/, '').toLowerCase()
   NOT_IN_LIST.delete(deviceId)
@@ -4946,7 +4971,7 @@ export async function switchAccountByVision(key: string, deviceId: string, usern
     const all = [...exact, ...scr.words]
     const top = addAccountRowY(all) ?? scr.H
     // la liste des comptes est à l'écran : elle est signalée (gratuitement, sans scan) → mise à jour des comptes partout
-    if (k === 0) { const seen = sheetUsernames(all, scr.W, scr.H); if (seen.length) for (const fn of accountsSeenListeners) try { fn(deviceId, seen) } catch { /* noop */ } }
+    if (k === 0) { const seen = sheetUsernames(all, scr.W, scr.H); if (seen.length) { LAST_SEEN.set(deviceId, seen); for (const fn of accountsSeenListeners) try { fn(deviceId, seen) } catch { /* noop */ } } }
     const row = all.find(o => o.cy > scr.H * 0.25 && o.cy < top && sameUsername(u, o.text.toLowerCase().replace(/[^a-z0-9._]/g, '')))
     if (!row) { const lu = sheetUsernames(all, scr.W, scr.H); if (lu.length >= 2) NOT_IN_LIST.add(deviceId); hooks?.log?.(`❌ @${u} n’est pas dans la liste des comptes de cet iPhone (lu : ${lu.map(x => '@' + x).join(', ') || 'rien'})`); if (lu.length >= 2) hooks?.log?.('   → compte déconnecté de cet iPhone (ou banni) : reconnecte-le dans Instagram (retiré de la liste ScaleFlow à la lecture suivante)'); await closeAccountSheet(key, deviceId, scr.W, scr.H); return false }
     const dots = shot ? await findBlueDots(shot, 0.8, 0.95, 0.25, 0.95) : []

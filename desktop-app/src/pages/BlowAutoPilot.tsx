@@ -16,7 +16,7 @@ import type { OrgState } from '@/lib/data'
 import { useIremotech, listDevices, fetchUsage, uploadMedia, lastUploadError, isDeviceOn, deviceLabel, type IrtDevice, type IrtUsage } from '@/lib/iremotech'
 import { POLISH_CSS } from '@/lib/polish'
 import { PHONE_DOWN, NO_PRO } from '@/lib/irtServerSession'
-import { phoneState, onAccountsSeen, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, switchToProByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG } from '@/lib/iremotechVision'
+import { phoneState, onAccountsSeen, lastSeenOnPhone, linkNotAllowed, LINK_NOT_ALLOWED_MSG, selectContainerByVision, openTargetByVision, detectAccountsByVision, sameUsername, postReelByVision, postStoryByVision, postCarouselByVision, CAROUSEL_MAX, disableAutoCorrect, airplaneReset, warmupEditsByVision, recalibrateTouch, createInstagramAccountByVision, isSignupScreen, detectContainersByVision, enterSmsCodeByVision, warmupByVision, completeSignupByVision, requestSmsIfWhatsApp, forceCloseForegroundApp, logoutToSignupByVision, containerAccountByVision, setupProfileByVision, switchToProByVision, touchBroken, claudeCleanup, resetPublishFlag, publishTapped, targetNotInList, photoBlocked, PHOTO_BLOCKED_MSG } from '@/lib/iremotechVision'
 import { addCreatedAccount, loadCreatedAccounts, removeCreatedAccount, clearCreatedAccounts, type CreatedAccount } from '@/lib/irtCreatedAccounts'
 import { addWarmupSession } from '@/lib/irtWarmupHistory'
 import { loadContStates, setContState, containersToFill, type ContStateMap } from '@/lib/irtContState'
@@ -40,9 +40,9 @@ import { cachedReposts, pullReposts, saveReposts, readyCopies } from '@/lib/irtR
 import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { prepareTrialFolder } from '@/lib/irtTrialPrep'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
-import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, scanDrift, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
+import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, scanDrift, substituteAccount, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
-import { autoLink, domainFor, hasDomain, type CtaDomain } from '@/lib/irtLinks'
+import { autoLink, domainFor, hasDomain, relinkFor, type CtaDomain } from '@/lib/irtLinks'
 import IrtCtaDomains from '@/components/IrtCtaDomains'
 import { cachedCta, pullCta, saveCta } from '@/lib/irtLinksStore'
 import { mergeStatus, statusFromJobs, statusView, statusLine, STATUS_FAIL, type IgStatusRaw } from '@/lib/irtIgStatus'
@@ -1369,6 +1369,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       const unreachable = new Set<string>() // comptes non atteints : leurs autres posts sont sautés (pas 5 essais inutiles)
       const notFound = new Set<string>()    // comptes ABSENTS de la liste de l'iPhone (déconnectés / bannis) : « introuvable », pas un échec
       const proChecked = new Set<string>(), noPro = new Set<string>()   // Reel d'essai : comptes vérifiés / passage en pro raté
+      const subsTaken = new Set<string>()   // comptes de l'iPhone déjà pris comme remplaçants (compte prévu absent)
       for (const [ji, job] of p.jobs.entries()) {
         if (R.isCancelled()) break
         if (notFound.has(job.container)) { R.skip(); continue }
@@ -1393,6 +1394,18 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           let ok = await openTargetByVision(key, p.dev, job.container, { log: hooks, shouldStop: () => R.isCancelled() })
           // compte non atteint : l'IA remet l'écran au propre, puis 2e essai
           if (!ok && !R.isCancelled() && !targetNotInList(p.dev) && await claudeCleanup(key, p.dev, { log: hooks, shouldStop: () => R.isCancelled() })) ok = await openTargetByVision(key, p.dev, job.container, { log: hooks, shouldStop: () => R.isCancelled() })
+          // compte prévu ABSENT de l'iPhone (sélection faite sur une liste périmée) → un compte de l'iPhone sans rien de
+          // prévu (même règle que le serveur, irtServerSession.ts) ; lien automatique de la Story repris pour lui
+          if (!ok && targetNotInList(p.dev) && !R.isCancelled() && job.container.startsWith('@')) {
+            const old = job.container, sub = substituteAccount(old, lastSeenOnPhone(p.dev), p.jobs.map(j => j.container), subsTaken)
+            const relink = kind === 'story' ? relinkFor(job.link, old, sub ?? '') : 'ok'
+            if (sub && relink) {
+              subsTaken.add(sub)
+              push(`${tag} 🔁 « ${old} » n’est plus sur cet iPhone → posté sur « ${sub} » à la place (compte de l’iPhone qui n’avait rien de prévu)`)
+              for (const j of p.jobs.slice(ji)) if (j.container === old) { j.container = sub; if (kind === 'story') j.link = relinkFor(j.link, old, sub) }
+              ok = await openTargetByVision(key, p.dev, sub, { log: hooks, shouldStop: () => R.isCancelled() })
+            } else if (sub && kind === 'story') push(`${tag}    (« ${sub} » n’a rien de prévu, mais le lien de la Story a été écrit à la main pour « ${old} » : pas repris)`)
+          }
           if (!ok && targetNotInList(p.dev) && !R.isCancelled()) {
             const left = p.jobs.slice(ji).filter(j => j.container === job.container).length
             push(`${tag} 🔎 compte « ${job.container} » introuvable sur cet iPhone → ${left} post(s) ignoré(s), pas compté(s) comme échec`)
@@ -1490,7 +1503,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         posted = await doPost()
         // ÉCHEC AVANT le bouton de publication (Share / flèche jamais touchés) : l'IA remet l'écran au propre, on rouvre le
         // compte et on retente UNE fois (la vidéo injectée est toujours la plus récente). Après Share : jamais (double post).
-        if (!posted && !R.isCancelled() && !publishTapped(p.dev) && await claudeCleanup(key, p.dev, vh)) {
+        // (jamais quand Instagram refuse le sticker lien sur ce compte : le 2e essai ratait pareil)
+        if (!posted && !R.isCancelled() && !publishTapped(p.dev) && !(kind === 'story' && linkNotAllowed(p.dev)) && await claudeCleanup(key, p.dev, vh)) {
           push(`${tag} 🔁 2e essai du post (rien n’avait été publié)`)
           if (await openTargetByVision(key, p.dev, job.container, vh)) { await sleep(1200); posted = await doPost() }
         }
@@ -1522,7 +1536,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         // Instagram ne voit pas les photos de l'iPhone (galerie restée vide 2 fois de suite) : chaque post suivant raterait
         // pareil → l'iPhone s'arrête là, avec la raison en clair et l'alerte rouge (même règle que sur le serveur)
         const blocked = !posted && kind !== 'story' && photoBlocked(p.dev)
-        if (!R.isCancelled() || posted) L.rec(p.dev, p.name, job.container, posted, posted ? undefined : blocked ? PHOTO_BLOCKED_MSG : 'publication interrompue')
+        if (!R.isCancelled() || posted) L.rec(p.dev, p.name, job.container, posted, posted ? undefined : blocked ? PHOTO_BLOCKED_MSG : kind === 'story' && linkNotAllowed(p.dev) ? LINK_NOT_ALLOWED_MSG : 'publication interrompue')
         if (blocked && !R.isCancelled()) {
           push(`${tag} 🚨 ${PHOTO_BLOCKED_MSG} → posts suivants de cet iPhone arrêtés`)
           phoneDown(p.name, PHOTO_BLOCKED_MSG)

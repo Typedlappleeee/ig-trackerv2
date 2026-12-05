@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const calls: string[] = []
 const state = { phone: 'ok' as 'ok' | 'offline' | 'locked', open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true as boolean | null, bio: true as boolean | null }, warm: true, pro: 'done' as 'done' | 'already' | 'fail' }
+const gone = new Set<string>(); let seenOnPhone: string[] = []
 vi.stubGlobal('localStorage', { getItem: () => '1', setItem: () => undefined, removeItem: () => undefined })
 const scan = { status: 'completed', accounts: ['a', 'new1'] as string[], recent: false, statsFor: [] as string[],
   // statut Instagram : jobs déjà dans l'historique d'iRemoTech, et réponse de la lecture de chaque compte
@@ -24,7 +25,8 @@ vi.mock('./iremotechVision', () => ({
   recalibrateTouch: async () => { calls.push('recalibrate') }, disableAutoCorrect: async () => true, touchBroken: async () => false, phoneState: async () => state.phone,
   forceCloseForegroundApp: async () => { calls.push('close') }, airplaneReset: async () => { calls.push('airplane'); return true },
   warmupEditsByVision: async () => undefined,
-  openTargetByVision: async (_k: string, _d: string, c: string) => { calls.push(`open ${c}`); return state.open },
+  openTargetByVision: async (_k: string, _d: string, c: string) => { calls.push(`open ${c}`); state.notInList = gone.has(c); return state.notInList ? false : state.open },
+  lastSeenOnPhone: () => seenOnPhone, linkNotAllowed: () => false, LINK_NOT_ALLOWED_MSG: 'lien refusé',
   warmupByVision: async () => { calls.push('warmup'); return { ok: state.warm, reels: 3, likes: 0, comments: 0 } },
   postReelByVision: async (_k: string, _d: string, o: { trial?: boolean }) => { calls.push(o.trial ? 'reel trial' : 'reel'); return state.post },
   postStoryByVision: async (_k: string, _d: string, o: { link?: string }) => { calls.push(`story ${o.link}`); return state.post },
@@ -48,10 +50,27 @@ function hooks() {
     uploadBytes: async () => { out.bytes++; return true },
   } }
 }
-beforeEach(() => { calls.length = 0; Object.assign(state, { phone: 'ok', open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true, bio: true }, warm: true, pro: 'done' }) })
+beforeEach(() => { gone.clear(); seenOnPhone = []; calls.length = 0; Object.assign(state, { phone: 'ok', open: true, notInList: false, post: true, publishTapped: false, setup: { pfp: true, bio: true }, warm: true, pro: 'done' }) })
 vi.stubGlobal('fetch', vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(4) })))
 
 describe('sessions serveur', () => {
+  it('compte prévu ABSENT de l’iPhone (liste périmée) : posté sur un compte de l’iPhone sans rien de prévu, lien automatique repris', async () => {
+    vi.useFakeTimers()
+    const { out, h } = hooks()
+    gone.add('@old1'); gone.add('@old2'); seenOnPhone = ['a', 'new1', 'new2']
+    const jobs = [
+      { container: '@old1', vids: [vid('1', 'p · copie 1')], caption: '', link: 'links.example.com/old1' },
+      { container: '@a', vids: [vid('2', 'p · copie 2')], caption: '', link: 'links.example.com/a' },
+      { container: '@old2', vids: [vid('3', 'p · copie 3')], caption: '', link: 'https://bio.site/promo' },   // lien écrit à la main
+    ]
+    const p = runServerPhone('k', { dev: 'd1', name: 'STEVIE1', jobs }, base, h, 'story')
+    await vi.runAllTimersAsync(); await p
+    vi.useRealTimers()
+    expect(calls.filter(c => c.startsWith('story '))).toEqual(['story links.example.com/new1', 'story links.example.com/a'])
+    expect(out.recs).toEqual(['@new1:true', '@a:true'])
+    expect(out.skips).toBe(1)   // @old2 : lien à la main → ignoré comme avant
+  })
+
   it('Story CTA : un original n’est jamais publié ni supprimé, même avec l’option corbeille', async () => {
     vi.useFakeTimers()
     const { out, h } = hooks()
@@ -86,9 +105,9 @@ describe('sessions serveur', () => {
     expect(out.trash).toEqual(['1', '2'])
     expect(out.posted).toEqual(['d1::@a=kenz 1,kenz 2'])
   })
-  it('compte absent de la liste : retiré du total, pas un échec', async () => {
+  it('compte absent de la liste, aucun compte libre sur l’iPhone : retiré du total, pas un échec', async () => {
     vi.useFakeTimers()
-    state.open = false; state.notInList = true
+    gone.add('@x')   // liste lue vide : aucun remplaçant possible
     const { out, h } = hooks()
     const p = runServerPhone('k', { dev: 'd1', name: 'S', jobs: [{ container: '@x', vids: [vid('1', 'v')], caption: '' }, { container: '@x', vids: [vid('2', 'w')], caption: '' }] }, base, h, 'reel')
     await vi.runAllTimersAsync(); await p
