@@ -7,6 +7,7 @@ import { useOrg, useHubData, firstNameFrom } from '@/lib/data'
 import { useLicense } from '@/lib/license'
 import Shell, { type PageKey } from '@/Shell'
 import Home from '@/pages/Home'
+import { CREATOR_HOME, creatorMode, creatorPage } from '@/lib/teamRoles'
 import { ANYWHERE_PAGES, SPACE_HOME, VIRAL_TABS, isIrtPage, pageFits, spaceFor, viralTabOf, visibleSpaces } from '@/lib/spaces'
 import { IrtVisible } from '@/lib/irtVisible'
 import { setLeaseOwner, runClientWatchguard } from '@/lib/phoneWatch'
@@ -142,27 +143,44 @@ export default function App() {
 export function AppInner({ user, start }: { user: User; /** aperçu local seulement : page et espace d'ouverture */ start?: { page?: PageKey; space?: InfraKey } }) {
   // On ouvre sur l'espace COMMUN ScaleFlow : son accueil mène aux services (GeeLark, iRemoTech…) et aux outils communs.
   const [infra, setInfra] = useState<InfraKey>(start?.space ?? 'scaleflow')
-  const [pageRaw, setPageRaw] = useState<PageKey>(start?.page ?? 'sfHome')
+  // VA création (lib/teamRoles.ts) : gardé dans le navigateur pour ouvrir directement la Banque le temps de lire l'équipe
+  const creatorKey = `sf-creator:${user.id}`
+  const [creatorCache] = useState(() => { try { return localStorage.getItem(creatorKey) === '1' } catch { return false } })
+  const [pageRaw, setPageRaw] = useState<PageKey>(start?.page ?? (creatorCache ? CREATOR_HOME : 'sfHome'))
   // Écran « Nouveautés » : s'ouvre une fois à l'arrivée sur l'accueil, puis via la bannière.
   const [spot, setSpot] = useState(() => !spotlightSeen())
   const org = useOrg(user)
   const license = useLicense(user, org)
   const { data, loading, reload } = useHubData(user, org, infra)
   const theme = themeFor(infra)
+  // VA création : Banque + Genjutsu seulement (menu, pages, raccourcis) ; jamais pour le super-admin
+  const cm = creatorMode(org.myOrgs, org.currentOrg?.id ?? null)
+  const creator = !license.isSuperAdmin && (org.loading ? creatorCache : cm.here)
+  useEffect(() => {
+    if (org.loading) return
+    try { if (creator) localStorage.setItem(creatorKey, '1'); else localStorage.removeItem(creatorKey) } catch { /* plein */ }
+  }, [org.loading, creator, creatorKey])
+  // VA création dans toutes ses agences : jamais dans l'« espace perso » (l'appli entière y serait ouverte)
+  useEffect(() => {
+    if (!org.loading && !license.isSuperAdmin && cm.everywhere && !org.currentOrg && org.myOrgs[0]) org.switchOrg(org.myOrgs[0].org.id)
+  }, [org.loading, license.isSuperAdmin, cm.everywhere, org.currentOrg, org.myOrgs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Espaces ──────────────────────────────────────────────────────────────────────────────────────────────
   // Une page s'ouvre toujours dans SON espace : « Banque » depuis GeeLark ou iRemoTech bascule dans l'espace ScaleFlow,
   // « Publication » depuis l'accueil bascule dans GeeLark (lib/spaces.ts). Revenir dans un espace rouvre sa dernière page.
-  const spaces = visibleSpaces(license.blowsome, license.isSuperAdmin)
+  const spaces: InfraKey[] = creator ? ['scaleflow'] : visibleSpaces(license.blowsome, license.isSuperAdmin)
   const last = useRef<Partial<Record<InfraKey, PageKey>>>({})
-  const page: PageKey = pageFits(pageRaw, infra) ? pageRaw : SPACE_HOME[infra]
+  const page: PageKey = creator ? creatorPage(pageRaw) : pageFits(pageRaw, infra) ? pageRaw : SPACE_HOME[infra]
+  useEffect(() => { if (creator && infra !== 'scaleflow') setInfra('scaleflow') }, [creator, infra])
   const setPage = (p: PageKey, space?: InfraKey) => {
+    if (creator) { setInfra('scaleflow'); setPageRaw(creatorPage(p)); return }
     const s = space && spaces.includes(space) && pageFits(p, space) ? space : spaceFor(p, infra, spaces)
     if (!ANYWHERE_PAGES.includes(p)) last.current[s] = p
     if (s !== infra) setInfra(s)
     setPageRaw(p)
   }
   const goSpace = (s: InfraKey) => {
+    if (creator) { setPageRaw(CREATOR_HOME); return }
     if (s === infra) { last.current[s] = SPACE_HOME[s]; setPageRaw(SPACE_HOME[s]); return }
     setInfra(s); setPageRaw(last.current[s] ?? SPACE_HOME[s])
   }
@@ -177,13 +195,13 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
   // l'app l'éteint elle-même. Le serveur fait la même chose app fermée.
   const { bearer } = useConnections(user, org)
   useEffect(() => {
-    if (!bearer) return
+    if (!bearer || creator) return
     let stop = false
     const tick = () => { if (!stop) void runClientWatchguard({ listPhones: () => fetchAllPhones(bearer), stopPhones: ids => stopPhones(bearer, ids) }).catch(() => {}) }
     const first = setTimeout(tick, 15_000)
     const iv = setInterval(tick, 2 * 60_000)
     return () => { stop = true; clearTimeout(first); clearInterval(iv) }
-  }, [bearer])
+  }, [bearer, creator])
 
   // Garde-fou : si l'accès Blowsome n'est pas (ou plus) accordé, on ne reste jamais
   // sur cette infra VIP — retour GeeLark. (Même logique de porte que le web.)
@@ -211,7 +229,7 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
 
   const userName = firstNameFrom(data?.displayName ?? null, user.email)
   const orgName = org.currentOrg?.name ?? 'Espace perso'
-  const roleLabel = org.role ? org.role.charAt(0).toUpperCase() + org.role.slice(1) : ''
+  const roleLabel = creator ? 'VA création' : org.role ? org.role.charAt(0).toUpperCase() + org.role.slice(1) : ''
 
   const IRT_TAB = { irtHome: 'home', irtSetup: 'setup', irtPhones: 'phones', irtIgAccounts: 'igaccounts', irtPosting: 'posting', irtStory: 'story', irtWarmup: 'warmup', irtAccount: 'account', irtComptes: 'comptes', irtResultats: 'resultats', irtServeur: 'serveur', irtPresets: 'presets' } as const
   const IRT_PAGE = { home: 'irtHome', setup: 'irtSetup', phones: 'irtPhones', igaccounts: 'irtIgAccounts', posting: 'irtPosting', story: 'irtStory', warmup: 'irtWarmup', account: 'irtAccount', comptes: 'irtComptes', resultats: 'irtResultats', serveur: 'irtServeur', presets: 'irtPresets' } as const
@@ -240,7 +258,10 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
     : page === 'links' ? <Links theme={theme} user={user} org={org} />
     : page === 'fbReels' ? <FbComposer theme={theme} user={user} org={org} onBack={() => setPage('sfHome')} />
     : page === 'blowGenjutsu' ? (license.blowsome || license.isSuperAdmin   // Genjutsu (générateur) : accès Blowsome
-      ? <GenjutsuVip user={user} org={org} isSuperAdmin={license.isSuperAdmin} />
+      ? <GenjutsuVip user={user} org={org} isSuperAdmin={license.isSuperAdmin} limited={creator} />
+      : creator ? <ComingSoon theme={theme} icon="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z|M12 8v4|M12 16h.01" badge="Genjutsu" title="Genjutsu n’est pas ouvert pour ton agence"
+          text={<>Demande au responsable de l’agence d’ouvrir l’accès. En attendant, la Banque reste disponible.</>}
+          action={<Btn theme={theme} tone="ghost" label="Aller à la Banque" onClick={() => setPage('bank')} />} />
       : <SfHome theme={theme} user={user} org={org} data={data} spaces={spaces} isAdmin={license.isSuperAdmin} canBlowsome={license.blowsome} onSpace={goSpace} onNavigate={setPage} onOpenTool={openT} />)
     : page === 'genjutsu' ? (license.isSuperAdmin   // ancienne version interne : admins uniquement
       ? <Genjutsu theme={theme} user={user} org={org} onNavigate={nav} />
@@ -293,6 +314,8 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
       currentOrgId={org.currentOrg?.id ?? null}
       onSwitchOrg={org.switchOrg}
       onSignOut={signOut}
+      creator={creator}
+      allowPersonal={license.isSuperAdmin || !cm.everywhere}
     >
       {/* iRemoTech : gardé monté une fois ouvert, caché hors de son espace (voir plus haut). */}
       {irtSeen && irtAllowed && (

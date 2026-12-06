@@ -97,12 +97,16 @@ export async function logCall(s, req, { who, method, route, status, error }) {
 }
 
 // Rôle d'un utilisateur dans une organisation : 'owner' | 'admin' | 'member' | 'viewer' | null.
+// 'creator' = VA création (membre marqué perm_overrides.creator, desktop-app/src/lib/teamRoles.ts) : Banque et Genjutsu
+// seulement — refusé par les relais DuoPlus, Facebook et site partenaire.
 export async function roleIn(s, orgId, userId) {
   const { data: o } = await s.from('organizations').select('owner_id').eq('id', orgId).maybeSingle()
   if (!o) return null
   if (o.owner_id === userId) return 'owner'
-  const { data: m } = await s.from('organization_members').select('role').eq('org_id', orgId).eq('user_id', userId).maybeSingle()
-  return m ? (m.role || 'member') : null
+  const { data: m } = await s.from('organization_members').select('role, perm_overrides').eq('org_id', orgId).eq('user_id', userId).maybeSingle()
+  if (!m) return null
+  const role = m.role || 'member'
+  return role === 'member' && m.perm_overrides && m.perm_overrides.creator === true ? 'creator' : role
 }
 async function isMember(s, orgId, userId) { return !!(await roleIn(s, orgId, userId)) }
 

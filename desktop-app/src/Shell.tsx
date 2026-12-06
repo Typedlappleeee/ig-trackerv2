@@ -168,6 +168,14 @@ export function spaceNav(infra: InfraKey, o: { phoneCount: number | null; videoC
   ]
 }
 
+/** Menu d'un VA création (lib/teamRoles.ts) : la Banque et Genjutsu, rien d'autre. */
+export function creatorNav(videoCount: number | null): NavSection[] {
+  return [{ g: null, items: [
+    { k: 'bank', l: 'Banque', i: IC.bank, n: videoCount ?? undefined },
+    { k: 'blowGenjutsu', l: 'Genjutsu ✦', i: GENJUTSU_ICON },
+  ] }]
+}
+
 /** TÉLÉPHONE (demande du propriétaire, 03/12/2026 : « à mort utilisable sur tel ») : barre d'onglets en bas de l'écran,
  *  les 4 pages les plus utilisées de chaque espace + « Menu » (le tiroir). Libellés courts : 5 onglets sur 390 px. */
 const MOBILE_TABS: Record<InfraKey, PageKey[]> = {
@@ -195,7 +203,7 @@ const TITLES: Record<PageKey, string> = {
 export default function Shell({
   theme, infra, spaces, onSpace, page, setPage,
   userName, orgName, role, balance, phoneCount, videoCount, canBlowsome, isAdmin,
-  orgs, currentOrgId, onSwitchOrg, onSignOut, children,
+  orgs, currentOrgId, onSwitchOrg, onSignOut, children, creator = false, allowPersonal = true,
 }: {
   theme: Theme; infra: InfraKey
   /** espaces visibles pour ce compte (ScaleFlow commun + services), et bascule vers l'un d'eux */
@@ -206,6 +214,10 @@ export default function Shell({
   phoneCount: number | null; videoCount: number | null; canBlowsome: boolean; isAdmin?: boolean
   orgs: { id: string; name: string; guest?: boolean }[]; currentOrgId: string | null; onSwitchOrg: (id: string | null) => void
   onSignOut: () => void; children: ReactNode
+  /** VA création : menu réduit à la Banque et Genjutsu, ni espaces, ni crédits, ni abonnements */
+  creator?: boolean
+  /** false = pas d'« Espace perso » dans le choix de l'organisation (VA création dans toutes ses orgas) */
+  allowPersonal?: boolean
 }) {
   // Petits écrans (téléphone) : le menu est un TIROIR par-dessus la page (fermé d'origine), la page prend toute la
   // largeur, et une barre d'onglets en bas donne les pages les plus utilisées de l'espace.
@@ -241,12 +253,12 @@ export default function Shell({
 
   // Compteurs de nav = vrais counts (téléphones, banque) ; null tant que non chargés.
   const navOpts = { phoneCount, videoCount, canBlowsome, isAdmin: !!isAdmin }
-  const NAV = spaceNav(infra, navOpts)
+  const NAV = creator ? creatorNav(videoCount) : spaceNav(infra, navOpts)
 
   const path = [inf.name, TITLES[page] ?? 'Accueil']
   const open = narrow || navOpen            // contenu du menu déplié (toujours dans le tiroir du téléphone)
   const navW = narrow ? 'min(86vw, 320px)' : navOpen ? 224 : 56
-  const rail = !narrow   // barre des espaces : grands écrans ; sur petit écran, la rangée d'espaces du tiroir la remplace
+  const rail = !narrow && !creator   // barre des espaces : grands écrans ; sur petit écran, la rangée d'espaces du tiroir la remplace
   /** Ouvre une page depuis le menu : sur téléphone, le tiroir se referme. */
   const go = (p: PageKey, s?: InfraKey) => { if (narrow) { setNavOpen(false); setUserMenu(false) } setPage(p, s) }
   const flatNav = NAV.flatMap(sec => sec.items).filter(it => !it.out)
@@ -300,7 +312,7 @@ export default function Shell({
         <span aria-hidden style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 1, background: T.rim, pointerEvents: 'none' }} />
 
         {/* en-tête : l'espace où l'on est (grand écran) ; logo + sélecteur d'espace (petit écran, sans barre des espaces) */}
-        {rail ? (
+        {!narrow ? (
           <div title={inf.desc} style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 10, height: 48, padding: open ? '0 14px' : '0', justifyContent: open ? 'flex-start' : 'center', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
             {infra === 'scaleflow' ? (open ? (
               <>
@@ -338,7 +350,7 @@ export default function Shell({
         )}
 
         {/* espaces (petit écran : la barre de gauche n'y est pas) — une rangée, un appui = on change d'espace */}
-        {!rail && (
+        {narrow && !creator && (
           <div style={{ flexShrink: 0, display: 'flex', gap: 2, padding: '10px 8px 8px', overflowX: 'auto', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
             {spaces.map(k => {
               const o = INFRAS[k], on = infra === k
@@ -406,7 +418,7 @@ export default function Shell({
 
         {/* bas : crédits + user */}
         <div style={{ flexShrink: 0, borderTop: '1px solid rgba(255,255,255,0.05)', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6, position: 'relative' }}>
-          {open && (
+          {open && !creator && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '7px 9px', borderRadius: 8, background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
               <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
                 <span style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
@@ -428,11 +440,11 @@ export default function Shell({
             }}>
               {/* Organisations : espace perso + chaque orga. Clic = bascule. */}
               <div style={{ padding: '10px 12px 4px', fontSize: 12, fontWeight: 500, color: '#8B8B94' }}>Organisation</div>
-              <button onClick={() => { onSwitchOrg(null); setUserMenu(false) }} style={{ ...menuItemStyle, paddingTop: 8, paddingBottom: 8 }}>
+              {allowPersonal && <button onClick={() => { onSwitchOrg(null); setUserMenu(false) }} style={{ ...menuItemStyle, paddingTop: 8, paddingBottom: 8 }}>
                 <span style={{ color: currentOrgId === null ? T.accentText : '#71717A', display: 'flex' }}><Icon d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2|M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" size={14} /></span>
                 <span style={{ flex: 1 }}>Espace perso</span>
                 {currentOrgId === null && <span style={{ color: T.accentText, display: 'flex' }}><Icon d="M20 6L9 17l-5-5" size={13} sw={2.4} /></span>}
-              </button>
+              </button>}
               {/* Liste défilante : le super admin voit TOUTES les organisations. */}
               <div style={{ maxHeight: 300, overflowY: 'auto' }}>
               {orgs.map(o => (
@@ -460,7 +472,7 @@ export default function Shell({
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <LangSwitch theme={T} />
               <span style={{ flex: 1 }} />
-              <button onClick={() => go('pricing')} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 9, border: '1px solid rgba(167,139,250,0.45)', background: 'rgba(167,139,250,0.08)', color: '#C4B5FD', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>✦ Abonnements</button>
+              {!creator && <button onClick={() => go('pricing')} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px', borderRadius: 9, border: '1px solid rgba(167,139,250,0.45)', background: 'rgba(167,139,250,0.08)', color: '#C4B5FD', fontSize: 13, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>✦ Abonnements</button>}
               <button onClick={() => go('settings')} aria-label="Réglages" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 9, background: 'transparent', color: '#A1A1AA', cursor: 'pointer' }}>
                 <Icon d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z|M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V15z" size={16} />
               </button>
@@ -521,7 +533,7 @@ export default function Shell({
             )}
             {!narrow && <UpdateChip theme={T} />}
             {/* pastille de run (visuelle) */}
-            {!narrow && <button onClick={() => setPage('activity')} style={{
+            {!narrow && !creator && <button onClick={() => setPage('activity')} style={{
               position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 8, height: 28, padding: '0 10px',
               border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6, background: page === 'activity' ? 'rgba(255,255,255,0.07)' : 'transparent', color: '#EDEDEF',
               cursor: 'pointer', overflow: 'hidden', flexShrink: 0, transition: 'background .12s ease',
@@ -534,7 +546,7 @@ export default function Shell({
               <span style={{ position: 'relative', fontSize: 12.5, fontWeight: 500, whiteSpace: 'nowrap' }}>Activité</span>
               {live.length > 0 && <span style={{ position: 'relative', fontSize: 11, fontWeight: 700, padding: '0 6px', borderRadius: 99, background: 'rgba(167,139,250,0.2)', color: '#C4B5FD' }}>{live.length}</span>}
             </button>}
-            <span style={{ position: 'relative' }}>
+            {!creator && <span style={{ position: 'relative' }}>
               <button onClick={() => setBellOpen(o => !o)} style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', width: narrow ? 42 : 28, height: narrow ? 42 : 28, border: narrow ? 'none' : '1px solid rgba(255,255,255,0.08)', borderRadius: narrow ? 12 : 6, background: bellOpen ? 'rgba(255,255,255,0.07)' : 'transparent', color: bellOpen ? '#EDEDEF' : narrow ? '#A1A1AA' : '#8B8B94', cursor: 'pointer', transition: 'background .12s ease' }}
                 aria-label="Notifications">
                 {narrow && live.length > 0 && <span aria-hidden style={{ position: 'absolute', top: 9, right: 9, width: 8, height: 8, borderRadius: 99, background: '#A78BFA', border: '2px solid #0A0A0B' }} />}
@@ -557,8 +569,8 @@ export default function Shell({
                   <button onClick={() => { setPage('activity'); setBellOpen(false) }} style={{ ...menuItemStyle, borderTop: '1px solid rgba(255,255,255,0.05)', justifyContent: 'center', color: T.accentText, fontWeight: 600 }}>Voir l'activité</button>
                 </div>
               )}
-            </span>
-            {!narrow && <button onClick={() => setPage('pricing')} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 6, border: '1px solid rgba(167,139,250,0.45)', background: page === 'pricing' ? 'rgba(167,139,250,0.18)' : 'rgba(167,139,250,0.08)', color: '#C4B5FD', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }} aria-label="Abonnements">✦ Abonnements</button>}
+            </span>}
+            {!narrow && !creator && <button onClick={() => setPage('pricing')} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 6, border: '1px solid rgba(167,139,250,0.45)', background: page === 'pricing' ? 'rgba(167,139,250,0.18)' : 'rgba(167,139,250,0.08)', color: '#C4B5FD', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }} aria-label="Abonnements">✦ Abonnements</button>}
             {!narrow && <button onClick={() => setPage('settings')} style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28,
               border: '1px solid rgba(255,255,255,0.08)', borderRadius: 6,
@@ -603,12 +615,13 @@ export default function Shell({
         type Entry = { id: string; l: string; i: string; sub?: string; on: boolean; run: () => void }
         const seen = new Set<string>()
         const pages: Entry[] = [
-          ...[infra, ...spaces.filter(k => k !== infra)].flatMap(k => spaceNav(k, navOpts).flatMap(sec => sec.items.filter(it => !it.out).map(it => ({ it, k })))),
+          ...(creator ? creatorNav(videoCount).flatMap(sec => sec.items.map(it => ({ it, k: infra })))
+            : [infra, ...spaces.filter(k => k !== infra)].flatMap(k => spaceNav(k, navOpts).flatMap(sec => sec.items.filter(it => !it.out).map(it => ({ it, k }))))),
           { it: { k: 'settings' as PageKey, l: 'Réglages', i: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z' }, k: infra },
         ].filter(x => { const id = `${x.k}:${x.it.k}`; if (seen.has(id)) return false; seen.add(id); return true })
           .map(({ it, k }) => ({ id: `p:${k}:${it.k}`, l: it.l, i: it.i, sub: k === infra ? undefined : INFRAS[k].name, on: k === infra && page === it.k, run: () => setPage(it.k, k) }))
         const ql = paletteQ.trim().toLowerCase()
-        const tools: Entry[] = searchTools(visibleTools('scaleflow', !!isAdmin), paletteQ)
+        const tools: Entry[] = creator ? [] : searchTools(visibleTools('scaleflow', !!isAdmin), paletteQ)
           .map(t => ({ id: `t:${t.id}`, l: t.label, i: t.icon, sub: 'Outil', on: false, run: () => openTool(setPage, t.page, t.arg, t.id) }))
         const list = [...(ql ? pages.filter(it => it.l.toLowerCase().includes(ql)) : pages), ...(ql ? tools : tools.slice(0, 8))]
         return (

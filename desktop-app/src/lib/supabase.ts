@@ -42,6 +42,8 @@ export interface OrgMember {
 
 export interface PermOverrides {
   phone_groups?: { mode: 'all' } | { mode: 'allow'; list: string[] }
+  /** VA création : Banque + Genjutsu seulement (lib/teamRoles.ts). */
+  creator?: boolean
 }
 
 export interface ScheduledPost {

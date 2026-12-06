@@ -49,7 +49,7 @@ export default async function handler(req, res) {
     const b = bodyOf(req)
     const orgId = b.org_id && /^[0-9a-f-]{36}$/i.test(String(b.org_id)) ? String(b.org_id) : null
     const role = orgId ? await roleIn(s, orgId, user.id) : 'owner'
-    if (!role) return send(res, { ok: false, error: 'espace non autorisé' })
+    if (!role || role === 'creator') return send(res, { ok: false, error: 'espace non autorisé' })
     const canWrite = role !== 'viewer'
 
     let pq = s.from('sf_link_partners').select('name, base_url, api_key')

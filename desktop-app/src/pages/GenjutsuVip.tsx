@@ -24,7 +24,7 @@ import { folderTree, joinPath, normPath, listBankFolders, loadModelFolders, setM
 import { loadGjLayout, mergeLayout, pushGjLayout, saveGjGroup, hideGjModel } from '@/lib/gjLayout'
 import { listPresets, savePreset, deletePreset, upsertPreset, type PromptPreset } from '@/lib/gjPresets'
 import {
-  MAX_RUNNING, TYPICAL_MS, setRelayPassword, relayReady, listAccounts, readCredits, listAllModels, createModel, deleteModel, uploadLocalVideo, hiddenModels, addHiddenModels, readPromptPresets,
+  MAX_RUNNING, TYPICAL_MS, setRelayPassword, relayReady, listAccounts, readCredits, listRefModels, createModel, deleteModel, uploadLocalVideo, hiddenModels, addHiddenModels, readPromptPresets,
   startAccountLogin, finishAccountLogin, removeAccount, needsReconnect,
   buildPrompt, buildDuoPrompt, buildWanPrompt, ENGINE_LABEL, WAN_MAX_S, estimateCredits, type GjEngine, parseLinks, resolveVideo, cachedSource, isInstagram, enqueue, retryJob, removeJob, clearFinished, respoof,
   getJobs, subscribeJobs, isActive, pump, setJobsSpace, syncJobs, isMine, type HfAccount, type HfModel, type PromptOpts, type GjJob, type SpoofPlan,
@@ -55,7 +55,9 @@ type SrcState = { state: 'checking' | 'ok' | 'error'; user?: string | null; erro
 type Filter = 'all' | 'active' | 'done' | 'failed'
 type CheckState = 'wait' | 'run' | 'ok' | 'fail'
 
-export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; org: OrgState; isSuperAdmin: boolean }) {
+// `limited` = VA création (lib/teamRoles.ts) : lance et range des rendus, crée des modèles, mais n'ajoute / ne reconnecte /
+// ne retire aucun compte Higgsfield et ne supprime aucune modèle.
+export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }: { user: User; org: OrgState; isSuperAdmin: boolean; limited?: boolean }) {
   const orgId = org.currentOrg?.id ?? null
   const narrow = useNarrow(1100)
 
@@ -160,24 +162,26 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
   }, [models, manual])
   const shownGroup = openGroup ? groups.find(g => g.name === openGroup && g.items.length > 1) ?? null : null
   const [creating, setCreating] = useState(false)
-  // Modèles PARTAGÉES : toujours celles du premier compte (références communes à tous les comptes)
-  const refAccount = accounts?.[0]?.name ?? account
+  // Modèles PARTAGÉES : celles du COMPTE 1 (tous les comptes ont les mêmes ; repli sur le suivant s'il est à reconnecter)
+  const [modelsAcc, setModelsAcc] = useState<string | null>(null)
+  const refAccount = modelsAcc ?? accounts?.[0]?.name ?? account
   const setPicked = (ids: string[]) => { setPickedState(ids); writeJson(PICK_KEY, ids) }
-  // Liste TOTALE : modèles de tous les comptes de l'équipe (une modèle créée sur le compte 2 était invisible avant)
   const accNames = (accounts ?? []).map(a => a.name).join('|') || (account ?? '')
   const loadModels = useCallback(async (quiet = false) => {
     const names = accNames.split('|').filter(Boolean)
     if (!names.length) return
     if (!quiet) { setModels(null); setModelsErr(null) }
     const hidden = new Set(hiddenModels())
-    const { models: all, failed } = await listAllModels(names)
+    const { account: from, models: list, failed } = await listRefModels(names)
     for (const f of failed) if (needsReconnect(f.error)) setReco(m => ({ ...m, [f.account]: true }))
-    if (failed.length === names.length) {
+    if (!from) {
       const e = failed[0]?.error
       if (!quiet) { setModelsErr(e instanceof Error ? e.message : String(e)); setModels([]) }
       return
     }
-    const l = all.filter(m => !hidden.has(m.id))
+    setModelsAcc(from)
+    if (failed.length && !quiet) toast(`« ${failed[0].account} » ne répond pas : modèles lues sur « ${from} ». Reconnecte « ${failed[0].account} ».`, 'info', 7000)
+    const l = list.filter(m => !hidden.has(m.id))
     setModels(l)
     setPickedState(p => p.filter(id => l.some(m => m.id === id)))
   }, [accNames])
@@ -493,12 +497,12 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
     <Frame>
       <Header />
 
-      <AccountsBar accounts={accounts ?? []} current={account} credits={credits} reco={reco} canRemove={isSuperAdmin} locked={keyRefused}
+      <AccountsBar accounts={accounts ?? []} current={account} credits={credits} reco={reco} canRemove={isSuperAdmin && !limited} manage={!limited} locked={keyRefused}
         onPick={name => { setAccount(name); void refreshCredits(name) }}
         onAdd={() => setLogin({ name: freeName(), reconnect: false })}
         onReconnect={name => setLogin({ name, reconnect: true })}
         onRemove={name => void dropAccount(name)} />
-      <LocalAccounts />
+      {!limited && <LocalAccounts />}
       {relayErr && keyRefused && (
         <div style={{ ...card, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8, borderColor: 'rgba(251,191,36,0.3)', fontSize: 13, color: '#D4D4D8' }}>
           <span style={{ color: WARN, fontWeight: 700 }}>Comptes de l’équipe bloqués : la clé du générateur est refusée</span>
@@ -606,7 +610,7 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
                       style={{ position: 'absolute', top: 5, right: pos >= 0 ? 29 : 5, width: 20, height: 20, borderRadius: 99, background: 'rgba(0,0,0,.65)', color: '#fff', display: 'grid', placeItems: 'center', cursor: 'zoom-in' }}>
                       <Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z|M20 20l-4.35-4.35|M11 8v6|M8 11h6" size={10} />
                     </span>
-                    <span role="button" title="Supprimer cette modèle" className="gj-del"
+                    {!limited && <span role="button" title="Supprimer cette modèle" className="gj-del"
                       onClick={async e => {
                         e.stopPropagation()
                         if (!await confirmDialog({ title: `Supprimer « ${m.name} » ?`, text: 'Elle disparaît de la liste des modèles. Les vidéos déjà faites restent dans la Banque.', confirmLabel: 'Supprimer', danger: true })) return
@@ -617,7 +621,7 @@ export default function GenjutsuVip({ user, org, isSuperAdmin }: { user: User; o
                       }}
                       style={{ position: 'absolute', top: 5, left: 5, width: 20, height: 20, borderRadius: 99, background: 'rgba(0,0,0,.65)', color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
                       <Icon d="M18 6L6 18|M6 6l12 12" size={10} />
-                    </span>
+                    </span>}
                   </button>
                 )
               })}
@@ -1060,8 +1064,8 @@ function Gate({ phase, denied, email, checks, failure }: { phase: 'checking' | '
 }
 
 /* ── comptes Higgsfield de l'équipe : choisir, ajouter, reconnecter ── */
-function AccountsBar({ accounts, current, credits, reco, canRemove, locked, onPick, onAdd, onReconnect, onRemove }: {
-  accounts: HfAccount[]; current: string; credits: Record<string, number | null>; reco: Record<string, boolean>; canRemove: boolean; locked: boolean
+function AccountsBar({ accounts, current, credits, reco, canRemove, manage, locked, onPick, onAdd, onReconnect, onRemove }: {
+  accounts: HfAccount[]; current: string; credits: Record<string, number | null>; reco: Record<string, boolean>; canRemove: boolean; manage: boolean; locked: boolean
   onPick: (name: string) => void; onAdd: () => void; onReconnect: (name: string) => void; onRemove: (name: string) => void
 }) {
   const mini: CSSProperties = { height: 34, padding: '0 9px', background: 'none', border: 'none', borderLeft: `1px solid ${FIELD_EDGE}`, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12, fontWeight: 600 }
@@ -1078,14 +1082,16 @@ function AccountsBar({ accounts, current, credits, reco, canRemove, locked, onPi
               <span data-no-tr style={{ fontSize: 13, fontWeight: 600 }}>{a.name}</span>
               <span style={{ fontSize: 11.5, color: on ? ACCENT_TXT : MUTED, fontVariantNumeric: 'tabular-nums' }}>{cr != null ? `${Math.round(cr).toLocaleString('fr-FR')} cr.` : '…'}</span>
             </button>
-            {needs && <button type="button" onClick={() => onReconnect(a.name)} title="La connexion de ce compte a expiré" style={{ ...mini, color: WARN }}>↻ Reconnecter</button>}
+            {needs && (manage
+              ? <button type="button" onClick={() => onReconnect(a.name)} title="La connexion de ce compte a expiré" style={{ ...mini, color: WARN }}>↻ Reconnecter</button>
+              : <span title="Le responsable de l’agence doit reconnecter ce compte" style={{ ...mini, cursor: 'default', color: WARN }}>à reconnecter</span>)}
             {canRemove && <button type="button" onClick={() => onRemove(a.name)} title="Retirer ce compte" style={{ ...mini, color: DIM }}><Icon d="M18 6L6 18|M6 6l12 12" size={11} /></button>}
           </div>
         )
       })}
-      <button type="button" onClick={onAdd} disabled={locked} title={locked ? 'Il faut d’abord la clé du générateur (voir ci-dessous)' : undefined}
-        style={{ ...ghostBtn, height: 37, borderStyle: 'dashed', color: ACCENT_TXT, opacity: locked ? 0.45 : 1, cursor: locked ? 'not-allowed' : 'pointer' }}>＋ Ajouter un compte</button>
-      {!accounts.length && !locked && <span style={{ fontSize: 12.5, color: WARN }}>Aucun compte connecté : ajoute un compte Higgsfield pour lancer des Genjutsu.</span>}
+      {manage && <button type="button" onClick={onAdd} disabled={locked} title={locked ? 'Il faut d’abord la clé du générateur (voir ci-dessous)' : undefined}
+        style={{ ...ghostBtn, height: 37, borderStyle: 'dashed', color: ACCENT_TXT, opacity: locked ? 0.45 : 1, cursor: locked ? 'not-allowed' : 'pointer' }}>＋ Ajouter un compte</button>}
+      {!accounts.length && !locked && <span style={{ fontSize: 12.5, color: WARN }}>{manage ? 'Aucun compte connecté : ajoute un compte Higgsfield pour lancer des Genjutsu.' : 'Aucun compte Higgsfield connecté : demande au responsable de l’agence d’en ajouter un.'}</span>}
     </section>
   )
 }

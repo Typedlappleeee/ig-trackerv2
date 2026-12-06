@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-06c',
+    date: '2026-12-06',
+    title: { fr: 'Rôle « VA création » + Genjutsu sur le compte 1', en: '“Content VA” role + Genjutsu on account 1' },
+    items: {
+      fr: [
+        'Nouveau rôle « VA création » (Réglages › Équipe) : la personne ne voit que la Banque et Genjutsu — ni les téléphones, ni iRemoTech, ni les crédits, ni les réglages de l’agence.',
+        'Dans Genjutsu, un VA création lance et range des vidéos et crée des modèles, mais n’ajoute, ne reconnecte et ne supprime aucun compte Higgsfield ni aucune modèle.',
+        'Genjutsu : les modèles viennent de nouveau du compte 1 (tous les comptes ont les mêmes) ; si le compte 1 est à reconnecter, celles du compte suivant sont prises et l’app le dit.',
+      ],
+      en: [
+        'New “Content VA” role (Settings › Team): the person only sees the Library and Genjutsu — no phones, no iRemoTech, no credits, no agency settings.',
+        'In Genjutsu, a Content VA launches and saves videos and creates models, but never adds, reconnects or removes a Higgsfield account or a model.',
+        'Genjutsu: models come from account 1 again (every account has the same ones); if account 1 needs reconnecting, the next account’s are used and the app says so.',
+      ],
+    },
+  },
+  {
     id: '2026-12-06b',
     date: '2026-12-06',
     title: { fr: 'Presets : Trials des meilleures vidéos', en: 'Presets: Trials of the best videos' },

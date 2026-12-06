@@ -93,7 +93,7 @@ async function callback(req, res) {
   if (!code || !st) return res.end(htmlPage(false, 'Lien expiré', 'Relance « Connecter Facebook » depuis ScaleFlow (le lien est valable 15 minutes).'))
   try {
     const s = db()
-    if (st.orgId) { const role = await roleIn(s, st.orgId, st.userId); if (!role || role === 'viewer') return res.end(htmlPage(false, 'Espace non autorisé', 'Ton rôle ne permet pas de connecter des Pages dans cet espace.')) }
+    if (st.orgId) { const role = await roleIn(s, st.orgId, st.userId); if (!role || role === 'viewer' || role === 'creator') return res.end(htmlPage(false, 'Espace non autorisé', 'Ton rôle ne permet pas de connecter des Pages dans cet espace.')) }
     const short = await graph(`${GRAPH}/oauth/access_token?${q({ client_id: appId, client_secret: secret, redirect_uri: redirectUri(), code })}`)
     let userToken = short.access_token
     try { userToken = (await graph(`${GRAPH}/oauth/access_token?${q({ grant_type: 'fb_exchange_token', client_id: appId, client_secret: secret, fb_exchange_token: short.access_token })}`)).access_token || userToken } catch { /* jeton court : les Pages restent utilisables un temps */ }
@@ -145,7 +145,7 @@ export default async function handler(req, res) {
     const b = bodyOf(req)
     const orgId = b.org_id && UUID.test(String(b.org_id)) ? String(b.org_id) : null
     const role = orgId ? await roleIn(s, orgId, user.id) : 'owner'
-    if (!role) return send(res, { ok: false, error: 'espace non autorisé' })
+    if (!role || role === 'creator') return send(res, { ok: false, error: 'espace non autorisé' })
     const canWrite = role !== 'viewer'
     const scope = { orgId, userId: user.id }
     const inSpace = qy => (orgId ? qy.eq('space_org', orgId) : qy.is('space_org', null).eq('owner_id', user.id))

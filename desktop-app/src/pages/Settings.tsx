@@ -8,7 +8,8 @@ import LinkApiPanel from '@/components/LinkApiPanel'
 import { LangSwitch } from '@/components/AppUpdate'
 import type { Theme } from '@/lib/theme'
 import { Btn, Chip, Icon, Panel, PanelHead, PageHead, FIELD, MONO, Skeleton, SkeletonRows, useNarrow, toast, confirmDialog } from '@/lib/ui'
-import { supabase, type OrgRole } from '@/lib/supabase'
+import { supabase, type OrgRole, type PermOverrides } from '@/lib/supabase'
+import { isCreator, roleUpdate, teamRoleOf, type TeamRole } from '@/lib/teamRoles'
 import { fetchBalance, fetchOrgBalance, fmtNumber, type OrgState } from '@/lib/data'
 import { takeOpenArg } from '@/lib/openTool'
 import { useBankUsage, fmtBytes, PLAN_LABEL } from '@/lib/bankStorage'
@@ -35,9 +36,9 @@ function initialTab(): Tab {
   return 'profile'
 }
 
-const ROLE_LABEL: Record<OrgRole, string> = { owner: 'Owner', admin: 'Admin', member: 'Membre', viewer: 'Lecture seule' }
-const ROLE_TONE: Record<OrgRole, 'violet' | 'info' | 'ok' | 'mute'> = { owner: 'violet', admin: 'info', member: 'ok', viewer: 'mute' }
-interface MemberRow { id: string; user_id: string; role: OrgRole; email: string | null; display_name: string | null }
+const ROLE_LABEL: Record<TeamRole, string> = { owner: 'Owner', admin: 'Admin', member: 'Membre', creator: 'VA création', viewer: 'Lecture seule' }
+const ROLE_TONE: Record<TeamRole, 'violet' | 'info' | 'ok' | 'warn' | 'mute'> = { owner: 'violet', admin: 'info', member: 'ok', creator: 'warn', viewer: 'mute' }
+interface MemberRow { id: string; user_id: string; role: OrgRole; perm_overrides: PermOverrides | null; email: string | null; display_name: string | null }
 
 function initialsFrom(name: string | null, email: string | null): string {
   const src = (name?.trim() || email?.split('@')[0] || '?').replace(/[._-]/g, ' ')
@@ -79,14 +80,18 @@ export default function Settings({ theme, user, org, onSignOut }: {
   const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(TAB_KEY, t) } catch { /* ignore */ } }
   const narrow = useNarrow()
   const canManage = org.role === 'owner' || org.role === 'admin' || !org.currentOrg
+  // VA création : seulement son profil (nom, langue, mot de passe, déconnexion)
+  const creator = isCreator(org.role, org.perms)
+  const sections = creator ? SECTIONS.filter(x => x.k === 'profile') : SECTIONS
+  const shown: Tab = creator ? 'profile' : tab
 
   return (
     <div style={{ animation: 'aIn .3s cubic-bezier(0.16,1,0.3,1) both' }}>
-      <PageHead title="Réglages" sub="Ton compte, ton équipe, ta licence et tes intégrations." />
+      <PageHead title="Réglages" sub={creator ? 'Ton nom, ta langue et ton mot de passe.' : 'Ton compte, ton équipe, ta licence et tes intégrations.'} />
       <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0,1fr)' : '240px minmax(0,1fr)', gap: narrow ? 14 : 24, alignItems: 'start' }}>
         <nav style={{ position: narrow ? 'static' : 'sticky', top: 0, display: narrow ? 'grid' : 'flex', gridTemplateColumns: narrow ? 'repeat(2,minmax(0,1fr))' : undefined, flexDirection: 'column', gap: 4 }}>
-          {SECTIONS.map(x => {
-            const on = tab === x.k
+          {sections.map(x => {
+            const on = shown === x.k
             return (
               <button key={x.k} type="button" onClick={() => setTab(x.k)} style={{ display: 'flex', alignItems: 'center', gap: 11, padding: '10px 12px', border: `1px solid ${on ? 'rgba(255,255,255,0.1)' : 'transparent'}`, borderRadius: 10, cursor: 'pointer', textAlign: 'left', background: on ? '#161618' : 'transparent', transition: 'background .12s ease' }}
                 onMouseEnter={e => { if (!on) e.currentTarget.style.background = 'rgba(255,255,255,0.04)' }}
@@ -100,11 +105,11 @@ export default function Settings({ theme, user, org, onSignOut }: {
             )
           })}
         </nav>
-        <div key={tab} style={{ minWidth: 0, animation: 'aIn .25s both' }}>
-          {tab === 'profile' && <ProfileTab theme={theme} user={user} org={org} onSignOut={onSignOut} />}
-          {tab === 'team' && <TeamTab theme={theme} user={user} org={org} />}
-          {tab === 'billing' && <BillingTab theme={theme} user={user} org={org} />}
-          {tab === 'integrations' && <IntegrationsTab theme={theme} user={user} org={org} canManage={canManage} />}
+        <div key={shown} style={{ minWidth: 0, animation: 'aIn .25s both' }}>
+          {shown === 'profile' && <ProfileTab theme={theme} user={user} org={org} onSignOut={onSignOut} />}
+          {shown === 'team' && <TeamTab theme={theme} user={user} org={org} />}
+          {shown === 'billing' && <BillingTab theme={theme} user={user} org={org} />}
+          {shown === 'integrations' && <IntegrationsTab theme={theme} user={user} org={org} canManage={canManage} />}
         </div>
       </div>
     </div>
@@ -146,7 +151,7 @@ function ProfileTab({ theme, user, org, onSignOut }: { theme: Theme; user: User;
           <span data-no-tr style={{ fontSize: 18, fontWeight: 650, color: '#EDEDEF', letterSpacing: '-0.02em' }}>{name === null ? <Skeleton w={120} h={18} /> : (name.trim() || user.email?.split('@')[0])}</span>
           <span data-no-tr style={{ fontSize: 13, color: '#8B8B94' }}>{user.email}</span>
         </span>
-        {org.role && <span style={{ marginLeft: 'auto' }}><Chip text={ROLE_LABEL[org.role]} tone={ROLE_TONE[org.role]} /></span>}
+        {org.role && (() => { const r = teamRoleOf({ role: org.role, perm_overrides: org.perms }); return <span style={{ marginLeft: 'auto' }}><Chip text={ROLE_LABEL[r]} tone={ROLE_TONE[r]} /></span> })()}
       </div>
 
       <Panel theme={theme}>
@@ -187,10 +192,11 @@ function TeamTab({ theme, user, org }: { theme: Theme; user: User; org: OrgState
   const [creating, setCreating] = useState(false)
   const [email, setEmail] = useState('')
   const [inviting, setInviting] = useState(false)
+  const [inviteRole, setInviteRole] = useState<'member' | 'creator'>('member')
 
   const load = useCallback(async () => {
     if (!currentOrg) { setMembers(null); return }
-    const { data: rows, error } = await supabase.from('organization_members').select('id, user_id, role').eq('org_id', currentOrg.id)
+    const { data: rows, error } = await supabase.from('organization_members').select('id, user_id, role, perm_overrides').eq('org_id', currentOrg.id)
     if (error || !rows) { setMembers([]); return }
     const ids = (rows as { user_id: string }[]).map(r => r.user_id)
     const profs: Record<string, { email: string | null; display_name: string | null }> = {}
@@ -198,8 +204,8 @@ function TeamTab({ theme, user, org }: { theme: Theme; user: User; org: OrgState
       const { data } = await supabase.from('profiles').select('id, email, display_name').in('id', ids)
       for (const p of (data as { id: string; email: string | null; display_name: string | null }[]) ?? []) profs[p.id] = p
     }
-    const order: Record<OrgRole, number> = { owner: 0, admin: 1, member: 2, viewer: 3 }
-    setMembers((rows as { id: string; user_id: string; role: OrgRole }[]).map(r => ({ ...r, email: profs[r.user_id]?.email ?? null, display_name: profs[r.user_id]?.display_name ?? null })).sort((a, b) => order[a.role] - order[b.role]))
+    const order: Record<TeamRole, number> = { owner: 0, admin: 1, member: 2, creator: 3, viewer: 4 }
+    setMembers((rows as { id: string; user_id: string; role: OrgRole; perm_overrides: PermOverrides | null }[]).map(r => ({ ...r, email: profs[r.user_id]?.email ?? null, display_name: profs[r.user_id]?.display_name ?? null })).sort((a, b) => order[teamRoleOf(a)] - order[teamRoleOf(b)]))
   }, [currentOrg?.id])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
@@ -229,13 +235,13 @@ function TeamTab({ theme, user, org }: { theme: Theme; user: User; org: OrgState
       if (!prof?.id) { toast('Aucun compte ScaleFlow avec cet email — la personne doit d’abord créer son compte.', 'bad', 6000); return }
       const { data: existing } = await supabase.from('organization_members').select('id').eq('org_id', currentOrg.id).eq('user_id', prof.id).maybeSingle()
       if (existing) { toast('Cette personne est déjà membre.', 'info'); return }
-      const { error } = await supabase.from('organization_members').insert({ org_id: currentOrg.id, user_id: prof.id, role: 'member' })
+      const { error } = await supabase.from('organization_members').insert({ org_id: currentOrg.id, user_id: prof.id, ...roleUpdate(inviteRole, {}) })
       if (error) { toast(`Échec : ${error.message}`, 'bad'); return }
-      toast(`${e} a rejoint l’équipe.`, 'ok'); setEmail(''); void load()
+      toast(inviteRole === 'creator' ? `${e} a rejoint l’équipe en VA création (Banque et Genjutsu seulement).` : `${e} a rejoint l’équipe.`, 'ok'); setEmail(''); void load()
     } finally { setInviting(false) }
   }
-  async function setRole(m: MemberRow, r: OrgRole) {
-    const { error } = await supabase.from('organization_members').update({ role: r }).eq('id', m.id)
+  async function setRole(m: MemberRow, r: TeamRole) {
+    const { error } = await supabase.from('organization_members').update(roleUpdate(r, m.perm_overrides)).eq('id', m.id)
     if (error) toast(`Échec : ${error.message}`, 'bad'); else { toast('Rôle mis à jour.', 'ok'); void load() }
   }
   async function remove(m: MemberRow) {
@@ -299,7 +305,7 @@ function TeamTab({ theme, user, org }: { theme: Theme; user: User; org: OrgState
           <span data-no-tr style={{ fontSize: 16, fontWeight: 650, color: '#EDEDEF' }}>{currentOrg.name}</span>
           <span style={{ fontSize: 12, color: '#8B8B94' }}>{members === null ? '…' : `${list.length} membre(s)`} · crédits partagés {balance === null ? '…' : fmtNumber(balance)}</span>
         </span>
-        {role && <Chip text={ROLE_LABEL[role]} tone={ROLE_TONE[role]} />}
+        {role && (() => { const r = teamRoleOf({ role, perm_overrides: org.perms }); return <Chip text={ROLE_LABEL[r]} tone={ROLE_TONE[r]} /> })()}
         <Btn theme={theme} sm label="Copier l’ID" icon="M9 9h11v11H9z|M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" onClick={() => { void navigator.clipboard.writeText(currentOrg.id).then(() => toast('ID copié.', 'ok'), () => toast('Copie impossible.', 'bad')) }} />
       </div>
 
@@ -308,15 +314,20 @@ function TeamTab({ theme, user, org }: { theme: Theme; user: User; org: OrgState
           <PanelHead title="Inviter quelqu’un" sub="Par l’email de son compte ScaleFlow" />
           <div style={{ display: 'flex', gap: 8, padding: 16, flexWrap: 'wrap' }}>
             <input type="email" value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void invite() }} placeholder="prenom@agence.fr" style={{ ...FIELD, flex: 1, minWidth: 200 }} />
+            <select value={inviteRole} onChange={e => setInviteRole(e.target.value as 'member' | 'creator')} aria-label="Rôle" title="VA création : ne voit que la Banque et Genjutsu" style={{ ...FIELD, width: 'auto', cursor: 'pointer' }}>
+              <option value="member">Membre</option>
+              <option value="creator">VA création (Banque + Genjutsu)</option>
+            </select>
             <Btn theme={theme} tone="primary" label={inviting ? 'Ajout…' : 'Inviter'} disabled={inviting || !email.trim()} icon="M22 2L11 13|M22 2l-7 20-4-9-9-4 20-7z" onClick={() => void invite()} />
           </div>
         </Panel>
       )}
 
       <Panel theme={theme}>
-        <PanelHead title="Membres" sub="Owner : tout · Admin : tout sauf facturation · Membre : publie · Lecture seule : consulte" />
+        <PanelHead title="Membres" sub="Owner : tout · Admin : tout sauf facturation · Membre : publie · VA création : Banque et Genjutsu seulement · Lecture seule : consulte" />
         {members === null ? <SkeletonRows rows={3} avatar /> : list.map((m, i) => {
           const me = m.user_id === user.id
+          const tr = teamRoleOf(m)
           return (
             <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '11px 16px', borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', flexWrap: 'wrap' }}>
               <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: 32, height: 32, borderRadius: 99, flexShrink: 0, background: '#18181B', border: '1px solid rgba(255,255,255,0.08)', color: '#D4D4D8', fontSize: 11.5, fontWeight: 600 }}>{initialsFrom(m.display_name, m.email)}</span>
@@ -326,12 +337,12 @@ function TeamTab({ theme, user, org }: { theme: Theme; user: User; org: OrgState
               </span>
               {canManage && !me && m.role !== 'owner' ? (
                 <span style={{ display: 'flex', gap: 6 }}>
-                  <select value={m.role} onChange={e => void setRole(m, e.target.value as OrgRole)} style={{ ...FIELD, width: 'auto', height: 30, cursor: 'pointer' }}>
-                    {(['admin', 'member', 'viewer'] as OrgRole[]).map(r => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+                  <select value={tr} onChange={e => void setRole(m, e.target.value as TeamRole)} style={{ ...FIELD, width: 'auto', height: 30, cursor: 'pointer' }}>
+                    {(['admin', 'member', 'creator', 'viewer'] as TeamRole[]).map(r => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
                   </select>
                   <Btn theme={theme} sm tone="quiet" label="Retirer" onClick={() => void remove(m)} />
                 </span>
-              ) : <Chip text={ROLE_LABEL[m.role]} tone={ROLE_TONE[m.role]} />}
+              ) : <Chip text={ROLE_LABEL[tr]} tone={ROLE_TONE[tr]} />}
             </div>
           )
         })}

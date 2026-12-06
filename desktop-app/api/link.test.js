@@ -319,6 +319,13 @@ describe('Liaison avec le site staff (/api/link)', () => {
     expect((await V({ op: 'send', ids: [D.t.content_bank[0].id], folder: 'x' })).body.error).toMatch(/lecture seule/)
     expect((await V({ op: 'import', items: [], folder: 'x' })).body.error).toMatch(/lecture seule/)
   })
+  it('VA création : aucun accès au site partenaire', async () => {
+    const va = crypto.randomUUID()
+    D.t.organization_members.push({ org_id: ORG_A, user_id: va, role: 'member', perm_overrides: { creator: true } })
+    D.sessions.set('jwt-va', { id: va })
+    const V = body => call(link, { method: 'POST', body: { org_id: ORG_A, ...body }, auth: 'Bearer jwt-va' })
+    expect((await V({ op: 'folders' })).body.error).toMatch(/non autorisé/)
+  })
   it('adresse du partenaire interne → refusée (pas de SSRF via la liaison)', async () => {
     D.t.sf_link_partners[0].base_url = 'https://evil-dns.test/api'
     expect((await L({ op: 'folders' })).body.error).toMatch(/non autorisé/)

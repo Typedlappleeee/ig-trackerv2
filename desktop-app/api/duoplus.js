@@ -69,6 +69,7 @@ export default async (req, res) => {
     const orgId = b.org_id && UUID.test(String(b.org_id)) ? String(b.org_id) : null
     const role = orgId ? await roleIn(s, orgId, user.id) : 'owner'
     if (!role) return res.status(200).json({ ok: false, error: 'Espace non autorisé' })
+    if (role === 'creator') return res.status(200).json({ ok: false, error: 'Les VA création n’ont accès qu’à la Banque et à Genjutsu' })
     if (!await hasBlowsome(s, user, orgId)) return res.status(200).json({ ok: false, error: 'Réservé à l’accès Blowsome' })
     const space = orgId || `u:${user.id}`
     const manager = role === 'owner' || role === 'admin'
