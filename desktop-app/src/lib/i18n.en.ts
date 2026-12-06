@@ -5247,6 +5247,10 @@ export const EN: Dict = {
     "ScaleFlow, Veille et GeeLark": "ScaleFlow, Watch and GeeLark",
     "Voir l’appli comme…": "View the app as…",
     "Pour vérifier ce que voit chaque rôle. Un bandeau en bas permet de changer de rôle ou de quitter ; les données restent celles de ton compte.": "To check what each role sees. A bar at the bottom lets you switch role or exit; data stays your account’s.",
+    "🌍 Universelle": "🌍 Universal",
+    "🌍 Universelles · tous les marchés": "🌍 Universal · every market",
+    "🌍 Universelle : sur aucun marché en particulier, elle apparaît dans tous les marchés.": "🌍 Universal: on no market in particular, she shows up in every market.",
+    "🌍 Universelle = sur aucun marché en particulier (elle apparaît dans tous les marchés).": "🌍 Universal = on no market in particular (she shows up in every market).",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

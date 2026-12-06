@@ -62,9 +62,25 @@ export function proposeModelMoves(topFolders: string[], models: string[], videoS
 }
 
 // ── Template de dossiers (modifiable, partagé) et marchés des modèles ──────────────────────────────────────
-export type ModelMarket = 'fr' | 'us' | 'de'
-export const MODEL_MARKETS: { k: ModelMarket; label: string }[] = [{ k: 'fr', label: '🇫🇷 France' }, { k: 'us', label: '🇺🇸 USA' }, { k: 'de', label: '🇩🇪 Allemagne' }]
+// « 🌍 Universelle » (demande du propriétaire, 06/12/2026 : « une modèle universelle, qui est sur aucun marché en
+// particulier ») : tag `market:universal`, exclusif avec les pays (`toggleMarket`) ; elle apparaît dans TOUS les marchés
+// (groupe à part en tête du menu, gardée quand on filtre sur un pays — `marketShows`).
+export type ModelMarket = 'fr' | 'us' | 'de' | 'universal'
+export const UNIVERSAL: ModelMarket = 'universal'
+export const MODEL_MARKETS: { k: ModelMarket; label: string; group: string }[] = [
+  { k: 'universal', label: '🌍 Universelle', group: '🌍 Universelles · tous les marchés' },
+  { k: 'fr', label: '🇫🇷 France', group: '🇫🇷 France' }, { k: 'us', label: '🇺🇸 USA', group: '🇺🇸 USA' }, { k: 'de', label: '🇩🇪 Allemagne', group: '🇩🇪 Allemagne' },
+]
 export const marketTag = (m: ModelMarket) => `market:${m}`
+export const marketGroup = (m: ModelMarket) => MODEL_MARKETS.find(x => x.k === m)?.group ?? m
+/** Coche / décoche un marché dans le formulaire : « Universelle » retire les pays, un pays retire « Universelle ». Pure. */
+export function toggleMarket(cur: ModelMarket[], k: ModelMarket): ModelMarket[] {
+  if (cur.includes(k)) return cur.filter(x => x !== k)
+  return k === UNIVERSAL ? [UNIVERSAL] : [...cur.filter(x => x !== UNIVERSAL), k]
+}
+/** Groupe du menu affiché avec le filtre de marché `f` (« all » = tous) : les universelles sont de tous les marchés. Pure. */
+export const marketShows = (groupLabel: string, f: 'all' | ModelMarket) =>
+  f === 'all' || groupLabel === 'Hors modèle' || groupLabel === marketGroup(UNIVERSAL) || groupLabel === marketGroup(f)
 /** Marchés d'une modèle d'après les tags de sa ligne sentinelle. Pure. */
 export const marketsOfTags = (tags: string[] | null | undefined): ModelMarket[] =>
   MODEL_MARKETS.map(m => m.k).filter(k => (tags ?? []).includes(marketTag(k)))
@@ -84,7 +100,7 @@ export const OTHER_TAG = 'bank:other'   // banque « hors modèle » (Telegram, 
 export function groupModelsByMarket(models: string[], marketsOf: (m: string) => ModelMarket[], isOther: (m: string) => boolean = () => false): { label: string; models: string[] }[] {
   const others = models.filter(m => m !== COMMON_SPACE && isOther(m))
   const real = models.filter(m => m !== COMMON_SPACE && !isOther(m))
-  const groups = MODEL_MARKETS.map(mk => ({ label: mk.label, models: real.filter(m => marketsOf(m).includes(mk.k)) }))
+  const groups = MODEL_MARKETS.map(mk => ({ label: mk.group, models: real.filter(m => marketsOf(m).includes(mk.k)) }))
   const none = real.filter(m => !marketsOf(m).length)
   return [...groups, { label: 'Sans marché', models: none }, { label: 'Hors modèle', models: others }].filter(g => g.models.length)
 }

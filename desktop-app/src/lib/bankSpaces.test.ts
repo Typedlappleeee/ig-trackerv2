@@ -60,3 +60,25 @@ describe('banques hors modèle (Telegram…)', () => {
     expect(g).toEqual([{ label: '🇫🇷 France', models: ['Kenza FR'] }, { label: 'Hors modèle', models: ['Telegram'] }])
   })
 })
+
+import { toggleMarket, marketShows } from './bankSpaces'
+describe('modèle universelle (aucun marché en particulier)', () => {
+  it('Universelle et pays s’excluent', () => {
+    expect(toggleMarket(['fr', 'us'], 'universal')).toEqual(['universal'])
+    expect(toggleMarket(['universal'], 'de')).toEqual(['de'])
+    expect(toggleMarket(['universal'], 'universal')).toEqual([])
+    expect(toggleMarket(['fr'], 'us')).toEqual(['fr', 'us'])
+  })
+  it('groupe à part en tête du menu, lu depuis le tag', () => {
+    expect(marketsOfTags(['model', 'market:universal'])).toEqual(['universal'])
+    const g = groupModelsByMarket(['Kenza', 'Mia'], m => (m === 'Mia' ? ['universal'] : ['fr']))
+    expect(g.map(x => x.label)).toEqual(['🌍 Universelles · tous les marchés', '🇫🇷 France'])
+  })
+  it('visible quel que soit le marché filtré', () => {
+    expect(marketShows('🌍 Universelles · tous les marchés', 'de')).toBe(true)
+    expect(marketShows('🇫🇷 France', 'de')).toBe(false)
+    expect(marketShows('🇩🇪 Allemagne', 'de')).toBe(true)
+    expect(marketShows('🇫🇷 France', 'universal')).toBe(false)
+    expect(marketShows('🇫🇷 France', 'all')).toBe(true)
+  })
+})

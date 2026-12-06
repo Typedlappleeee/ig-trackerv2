@@ -21,7 +21,7 @@ import { niceBase, isUglyTitle, allocTitle, prefixFor } from '@/lib/niceTitle'
 import PoolManager, { POOL_PREFIX } from '@/components/PoolManager'
 import { BankFolderOptions } from '@/components/BankFolderOptions'
 import { folderTree, isWithin, parentOf, leafOf, joinPath, normPath, renamedPath, cleanSeg, setFolderFav, setFolderTag, ensureBankFolder } from '@/lib/bankFolders'
-import { OTHER_TAG, MODEL_TAG, COMMON_SPACE, stackCopies, baseTitle, proposeModelMoves, MODEL_MARKETS, marketTag, marketsOfTags, parseTemplate, templatePaths, groupModelsByMarket, type ModelMarket } from '@/lib/bankSpaces'
+import { OTHER_TAG, MODEL_TAG, COMMON_SPACE, stackCopies, baseTitle, proposeModelMoves, MODEL_MARKETS, marketTag, marketsOfTags, parseTemplate, templatePaths, groupModelsByMarket, toggleMarket, marketShows, UNIVERSAL, type ModelMarket } from '@/lib/bankSpaces'
 import { loadTeamCache, pullTeam, updateTeam } from '@/lib/irtTeam'
 import { isCreator } from '@/lib/teamRoles'
 import { mediaKindOf, kindOfFile, extOfPath, isFav, withFav, AUDIO_MIME, AUDIO_EXT, type MediaKind } from '@/lib/mediaKind'
@@ -1922,7 +1922,7 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
                       </div>
                     )}
                     {!real.length && <div style={{ padding: '10px', fontSize: 12.5, color: '#8B8B94' }}>Aucune modèle : crée la première ci-dessous.</div>}
-                    {groups.filter(g => mktF === 'all' || g.label === 'Hors modèle' || g.label === MODEL_MARKETS.find(m => m.k === mktF)?.label).map(g => {
+                    {groups.filter(g => marketShows(g.label, mktF)).map(g => {
                       return (
                         <div key={g.label} style={{ marginTop: 6 }}>
                           <div style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: '#8B8B94' }}>{g.label}</div>
@@ -1968,10 +1968,11 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {MODEL_MARKETS.map(m => {
               const on = modelForm.mkts.includes(m.k)
-              return <button key={m.k} type="button" onClick={() => setModelForm(f => f && { ...f, mkts: on ? f.mkts.filter(x => x !== m.k) : [...f.mkts, m.k] })}
+              return <button key={m.k} type="button" onClick={() => setModelForm(f => f && { ...f, mkts: toggleMarket(f.mkts, m.k) })}
                 style={{ height: 32, padding: '0 12px', borderRadius: 8, cursor: 'pointer', fontSize: 12.5, fontWeight: 600, background: on ? 'rgba(139,124,246,0.16)' : '#161618', color: on ? '#C4B5FD' : '#D4D4D8', border: `1px solid ${on ? 'rgba(139,124,246,0.5)' : 'rgba(255,255,255,0.09)'}` }}>{m.label}</button>
             })}
           </div>
+          <div style={{ fontSize: 12, color: '#6E6E78', marginTop: 8 }}>{modelForm.mkts.includes(UNIVERSAL) ? '🌍 Universelle : sur aucun marché en particulier, elle apparaît dans tous les marchés.' : '🌍 Universelle = sur aucun marché en particulier (elle apparaît dans tous les marchés).'}</div>
           {!modelForm.edit && <div style={{ fontSize: 12, color: '#6E6E78', marginTop: 12 }} data-no-tr>{`📁 ${templatePaths(cleanSeg(modelForm.name) || '…', bankTpl).join(' · ')}`}</div>}
           </> })()}
           {modelForm.other && !modelForm.edit && <div style={{ fontSize: 12, color: '#6E6E78', marginTop: 10 }}>Une banque à part, sans marché ni dossiers imposés (Telegram, contenu générique…).</div>}

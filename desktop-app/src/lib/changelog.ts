@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-06f',
+    date: '2026-12-06',
+    title: { fr: 'Banque : modèle « 🌍 Universelle »', en: 'Library: “🌍 Universal” model' },
+    items: {
+      fr: [
+        'Nouveau choix de marché pour une modèle : « 🌍 Universelle », pour une modèle qui n’est sur aucun marché en particulier.',
+        'Elle a son groupe en tête du menu des modèles et reste visible quel que soit le marché filtré (France, USA ou Allemagne).',
+      ],
+      en: [
+        'New market choice for a model: “🌍 Universal”, for a model that isn’t on any market in particular.',
+        'She has her own group at the top of the models menu and stays visible whatever market is filtered (France, USA or Germany).',
+      ],
+    },
+  },
+  {
     id: '2026-12-06e',
     date: '2026-12-06',
     title: { fr: '« Voir l’appli comme… » un autre rôle', en: '“View the app as…” another role' },
