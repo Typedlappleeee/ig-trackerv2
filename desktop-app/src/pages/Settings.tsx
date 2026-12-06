@@ -10,6 +10,7 @@ import type { Theme } from '@/lib/theme'
 import { Btn, Chip, Icon, Panel, PanelHead, PageHead, FIELD, MONO, Skeleton, SkeletonRows, useNarrow, toast, confirmDialog } from '@/lib/ui'
 import { supabase, type OrgRole, type PermOverrides } from '@/lib/supabase'
 import { isCreator, roleUpdate, teamRoleOf, type TeamRole } from '@/lib/teamRoles'
+import { PREVIEW_ROLES, type PreviewRole } from '@/lib/rolePreview'
 import { fetchBalance, fetchOrgBalance, fmtNumber, type OrgState } from '@/lib/data'
 import { takeOpenArg } from '@/lib/openTool'
 import { useBankUsage, fmtBytes, PLAN_LABEL } from '@/lib/bankStorage'
@@ -73,8 +74,10 @@ function Status({ ok, okText = 'Connecté', koText = 'À configurer' }: { ok: bo
   return <Chip text={ok ? `✓ ${okText}` : koText} tone={ok ? 'ok' : 'warn'} />
 }
 
-export default function Settings({ theme, user, org, onSignOut }: {
+export default function Settings({ theme, user, org, onSignOut, onPreview }: {
   theme: Theme; user: User; org: OrgState; onSignOut: () => void; onNavigate?: (p: string) => void
+  /** « Voir comme… » : ouvre l'aperçu d'un rôle (owner / admin / super-admin seulement) */
+  onPreview?: (r: PreviewRole) => void
 }) {
   const [tab, setTabState] = useState<Tab>(initialTab)
   const setTab = (t: Tab) => { setTabState(t); try { localStorage.setItem(TAB_KEY, t) } catch { /* ignore */ } }
@@ -107,7 +110,7 @@ export default function Settings({ theme, user, org, onSignOut }: {
         </nav>
         <div key={shown} style={{ minWidth: 0, animation: 'aIn .25s both' }}>
           {shown === 'profile' && <ProfileTab theme={theme} user={user} org={org} onSignOut={onSignOut} />}
-          {shown === 'team' && <TeamTab theme={theme} user={user} org={org} />}
+          {shown === 'team' && <TeamTab theme={theme} user={user} org={org} onPreview={onPreview} />}
           {shown === 'billing' && <BillingTab theme={theme} user={user} org={org} />}
           {shown === 'integrations' && <IntegrationsTab theme={theme} user={user} org={org} canManage={canManage} />}
         </div>
@@ -183,7 +186,7 @@ function ProfileTab({ theme, user, org, onSignOut }: { theme: Theme; user: User;
 }
 
 // ══════════ ÉQUIPE ══════════
-function TeamTab({ theme, user, org }: { theme: Theme; user: User; org: OrgState }) {
+function TeamTab({ theme, user, org, onPreview }: { theme: Theme; user: User; org: OrgState; onPreview?: (r: PreviewRole) => void }) {
   const { currentOrg, role } = org
   const canManage = role === 'owner' || role === 'admin'
   const [members, setMembers] = useState<MemberRow[] | null>(null)
@@ -319,6 +322,21 @@ function TeamTab({ theme, user, org }: { theme: Theme; user: User; org: OrgState
               <option value="creator">VA création (Banque + Genjutsu)</option>
             </select>
             <Btn theme={theme} tone="primary" label={inviting ? 'Ajout…' : 'Inviter'} disabled={inviting || !email.trim()} icon="M22 2L11 13|M22 2l-7 20-4-9-9-4 20-7z" onClick={() => void invite()} />
+          </div>
+        </Panel>
+      )}
+
+      {onPreview && (
+        <Panel theme={theme}>
+          <PanelHead title="Voir l’appli comme…" sub="Pour vérifier ce que voit chaque rôle. Un bandeau en bas permet de changer de rôle ou de quitter ; les données restent celles de ton compte." />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))', gap: 8, padding: 16 }}>
+            {PREVIEW_ROLES.map(r => (
+              <button key={r.k} type="button" onClick={() => onPreview(r.k)}
+                style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3, padding: '10px 12px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)', background: '#111113', color: '#EDEDEF', cursor: 'pointer', textAlign: 'left' }}>
+                <span style={{ fontSize: 13, fontWeight: 600 }}>{`👁 ${r.l}`}</span>
+                <span style={{ fontSize: 11.5, color: '#8B8B94' }}>{r.d}</span>
+              </button>
+            ))}
           </div>
         </Panel>
       )}

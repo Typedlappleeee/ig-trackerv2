@@ -8,6 +8,8 @@ import { useLicense } from '@/lib/license'
 import Shell, { type PageKey } from '@/Shell'
 import Home from '@/pages/Home'
 import { CREATOR_HOME, creatorMode, creatorPage } from '@/lib/teamRoles'
+import { PREVIEW_KEY, canPreview, isPreviewRole, previewLicense, previewOrg, previewUsable, previewLabel, type PreviewRole } from '@/lib/rolePreview'
+import RolePreviewBar from '@/components/RolePreviewBar'
 import { ANYWHERE_PAGES, SPACE_HOME, VIRAL_TABS, isIrtPage, pageFits, spaceFor, viralTabOf, visibleSpaces } from '@/lib/spaces'
 import { IrtVisible } from '@/lib/irtVisible'
 import { setLeaseOwner, runClientWatchguard } from '@/lib/phoneWatch'
@@ -21,7 +23,7 @@ import Placeholder, { type PlaceholderSpec } from '@/pages/Placeholder'
 import LicenseGate from '@/pages/LicenseGate'
 import Auth, { type AuthMode } from '@/pages/Auth'
 import ComingSoon from '@/components/ComingSoon'
-import { Btn, Toaster, DialogHost } from '@/lib/ui'
+import { Btn, Toaster, DialogHost, toast } from '@/lib/ui'
 import { isReleased, releaseLabel } from '@/lib/releases'
 import { LangSwitch } from '@/components/AppUpdate'
 
@@ -149,21 +151,29 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
   const [pageRaw, setPageRaw] = useState<PageKey>(start?.page ?? (creatorCache ? CREATOR_HOME : 'sfHome'))
   // Écran « Nouveautés » : s'ouvre une fois à l'arrivée sur l'accueil, puis via la bannière.
   const [spot, setSpot] = useState(() => !spotlightSeen())
-  const org = useOrg(user)
-  const license = useLicense(user, org)
+  const orgReal = useOrg(user)
+  const licReal = useLicense(user, orgReal)
+  // « Voir comme… » (lib/rolePreview.ts) : l'owner / un admin / le super-admin voit l'appli comme un autre rôle.
+  // Tout ce qui suit lit `org` / `license` = ceux de l'aperçu ; les données et les droits de la base restent les siens.
+  const [viewAs, setViewAsState] = useState<PreviewRole | null>(() => { try { const v = sessionStorage.getItem(PREVIEW_KEY); return isPreviewRole(v) ? v : null } catch { return null } })
+  const setViewAs = (r: PreviewRole | null) => { setViewAsState(r); try { if (r) sessionStorage.setItem(PREVIEW_KEY, r); else sessionStorage.removeItem(PREVIEW_KEY) } catch { /* privé */ } }
+  const mayPreview = !orgReal.loading && canPreview(orgReal.role, licReal.isSuperAdmin)
+  const pv = mayPreview && viewAs && previewUsable(viewAs, !!orgReal.currentOrg) ? viewAs : null
+  const org = pv ? previewOrg(orgReal, pv) : orgReal
+  const license = pv ? previewLicense(licReal, pv) : licReal
   const { data, loading, reload } = useHubData(user, org, infra)
   const theme = themeFor(infra)
   // VA création : Banque + Genjutsu seulement (menu, pages, raccourcis) ; jamais pour le super-admin
   const cm = creatorMode(org.myOrgs, org.currentOrg?.id ?? null)
   const creator = !license.isSuperAdmin && (org.loading ? creatorCache : cm.here)
   useEffect(() => {
-    if (org.loading) return
+    if (org.loading || pv) return
     try { if (creator) localStorage.setItem(creatorKey, '1'); else localStorage.removeItem(creatorKey) } catch { /* plein */ }
-  }, [org.loading, creator, creatorKey])
+  }, [org.loading, creator, creatorKey, pv])
   // VA création dans toutes ses agences : jamais dans l'« espace perso » (l'appli entière y serait ouverte)
   useEffect(() => {
-    if (!org.loading && !license.isSuperAdmin && cm.everywhere && !org.currentOrg && org.myOrgs[0]) org.switchOrg(org.myOrgs[0].org.id)
-  }, [org.loading, license.isSuperAdmin, cm.everywhere, org.currentOrg, org.myOrgs]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!pv && !org.loading && !license.isSuperAdmin && cm.everywhere && !org.currentOrg && org.myOrgs[0]) org.switchOrg(org.myOrgs[0].org.id)
+  }, [pv, org.loading, license.isSuperAdmin, cm.everywhere, org.currentOrg, org.myOrgs]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Espaces ──────────────────────────────────────────────────────────────────────────────────────────────
   // Une page s'ouvre toujours dans SON espace : « Banque » depuis GeeLark ou iRemoTech bascule dans l'espace ScaleFlow,
@@ -240,13 +250,14 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
   const [irtSeen, setIrtSeen] = useState(false)
   const [irtPage, setIrtPage] = useState<PageKey>('irtHome')
   useEffect(() => { if (irtShown) { setIrtSeen(true); setIrtPage(page) } }, [irtShown, page])
-  const irtAllowed = license.blowsome || license.isSuperAdmin
+  const irtAllowed = licReal.blowsome || licReal.isSuperAdmin
 
   const home = () => <Home theme={theme} infra={infra} user={user} org={org} data={data} loading={loading} reload={reload} onNavigate={setPage} onOpenTool={openT} isAdmin={license.isSuperAdmin} />
   const nav = (p: string) => setPage(p as PageKey)
   const content = irtShown ? null
     // ── pages sans espace (s'ouvrent là où l'on est) ──
-    : page === 'settings' ? <Settings theme={theme} user={user} org={org} onSignOut={signOut} onNavigate={nav} />
+    : page === 'settings' ? <Settings theme={theme} user={user} org={org} onSignOut={signOut} onNavigate={nav}
+        onPreview={mayPreview && !pv ? (r => { setViewAs(r); setPage(r === 'creator' ? CREATOR_HOME : 'sfHome', 'scaleflow') }) : undefined} />
     : page === 'pricing' ? <Pricing theme={theme} org={org} />
     : page === 'admin' ? (license.isSuperAdmin ? <Admin theme={theme} user={user} org={org} /> : <SfHome theme={theme} user={user} org={org} data={data} spaces={spaces} isAdmin={license.isSuperAdmin} canBlowsome={license.blowsome} onSpace={goSpace} onNavigate={setPage} onOpenTool={openT} />)
     // ── espace commun ScaleFlow ──
@@ -335,6 +346,7 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
       <Suspense fallback={<PageLoader />}><ErrorBoundary key={page} name="Page">{content}</ErrorBoundary></Suspense>
       {spot && (page === 'sfHome' || page === 'hub' || page === 'explore') && <LaunchSpotlight onClose={() => setSpot(false)} onNavigate={p => setPage(p)} />}
       <RunWidget theme={theme} />
+      {pv && <RolePreviewBar role={pv} hasOrg={!!orgReal.currentOrg} onChange={r => setViewAs(r)} onExit={() => { setViewAs(null); toast(`Aperçu « ${previewLabel(pv)} » terminé.`, 'ok') }} />}
       <Toaster />
       <DialogHost theme={theme} />
     </Shell>

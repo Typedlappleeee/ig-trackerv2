@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-06e',
+    date: '2026-12-06',
+    title: { fr: '« Voir l’appli comme… » un autre rôle', en: '“View the app as…” another role' },
+    items: {
+      fr: [
+        'Réglages › Équipe : « Voir l’appli comme… » affiche ScaleFlow exactement comme un Admin, un Membre, un VA création, une Lecture seule ou un client sans accès Blowsome le voit.',
+        'Un bandeau en bas permet de changer de rôle ou de quitter l’aperçu. Rien n’est modifié pour l’équipe, et une automatisation en cours sur ce PC continue.',
+      ],
+      en: [
+        'Settings › Team: “View the app as…” shows ScaleFlow exactly as an Admin, a Member, a Content VA, a Read-only member or a client without Blowsome access sees it.',
+        'A bar at the bottom lets you switch role or exit the preview. Nothing changes for the team, and an automation running on this PC keeps going.',
+      ],
+    },
+  },
+  {
     id: '2026-12-06d',
     date: '2026-12-06',
     title: { fr: 'Genjutsu : les bonnes modèles', en: 'Genjutsu: the right models' },
