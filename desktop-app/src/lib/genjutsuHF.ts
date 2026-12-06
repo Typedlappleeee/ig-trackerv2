@@ -203,21 +203,31 @@ export async function readCredits(account: string): Promise<number | null> {
 }
 
 export interface HfModel { id: string; name: string; photo: string | null; mediaId: string | null; ready: boolean; account?: string }
-/** Modèles du COMPTE 1 (demande du propriétaire, 06/12/2026 : « tous les comptes ont les modèles en commun, prends le 1
- *  par défaut, trop de bugs sinon » — la fusion de tous les comptes, du 29/11, mélangeait des références de comptes
- *  différents). Compte 1 illisible (à reconnecter) → le compte suivant qui répond ; `failed` = comptes essayés avant.
- *  Pure hors réseau : `firstReadable`. */
-export async function firstReadable<T>(accounts: string[], read: (account: string) => Promise<T>): Promise<{ account: string | null; value: T | null; failed: { account: string; error: unknown }[] }> {
+/** Modèles de CHAQUE compte, sans fusion ; `failed` = comptes illisibles (à reconnecter). */
+export async function listEachAccount(accounts: string[]): Promise<{ lists: { account: string; models: HfModel[] }[]; failed: { account: string; error: unknown }[] }> {
   const failed: { account: string; error: unknown }[] = []
-  for (const account of accounts) {
-    try { return { account, value: await read(account), failed } } catch (error) { failed.push({ account, error }) }
-  }
-  return { account: null, value: null, failed }
+  type L = { account: string; models: HfModel[] }
+  const all = await Promise.all(accounts.map(async (account): Promise<L | null> => {
+    try { return { account, models: (await listModels(account)).map(m => ({ ...m, account })) } } catch (error) { failed.push({ account, error }); return null }
+  }))
+  return { lists: all.filter((l): l is L => !!l), failed }
 }
-export async function listRefModels(accounts: string[]): Promise<{ account: string | null; models: HfModel[]; failed: { account: string; error: unknown }[] }> {
-  const r = await firstReadable(accounts, listModels)
-  return { account: r.account, models: (r.value ?? []).map(m => ({ ...m, account: r.account ?? undefined })), failed: r.failed }
+/** Compte dont viennent les modèles (UN seul compte, jamais une fusion — demandes du propriétaire du 06/12/2026 : « tous
+ *  les comptes ont les modèles en commun, prends le 1 par défaut, trop de bugs sinon », puis « pas les bonnes, j'avais
+ *  supprimé Zoe et j'avais Kenza avec plusieurs photos » : le 1er de la liste du relais n'était pas le compte rangé).
+ *  Ordre : compte choisi à la main (s'il répond) → compte qui porte le RANGEMENT de l'équipe (modèles rangées, masquées,
+ *  utilisées dans les rendus, choisies : `weight(id)`) → compte nommé « Compte 1 » → 1er compte qui répond. Pure. */
+export function pickRefAccount(lists: { account: string; models: { id: string }[] }[], weight: (id: string) => number, preferred?: string | null): { account: string; why: 'choice' | 'used' | 'first' } | null {
+  if (!lists.length) return null
+  if (preferred && lists.some(l => l.account === preferred)) return { account: preferred, why: 'choice' }
+  const one = (a: string) => /^compte\s*0*1$/i.test(a.trim())
+  const ordered = [...lists.filter(l => one(l.account)), ...lists.filter(l => !one(l.account))]
+  let best: string | null = null, top = 0
+  for (const l of ordered) { const sc = l.models.reduce((n, m) => n + weight(m.id), 0); if (sc > top) { top = sc; best = l.account } }
+  return best ? { account: best, why: 'used' } : { account: ordered[0].account, why: 'first' }
 }
+/** Ligne du rangement partagé qui garde le compte des modèles choisi à la main (jamais l'id d'une modèle). */
+export const REF_ACCOUNT_ROW = '__ref__'
 export async function listModels(account: string): Promise<HfModel[]> {
   const all: Any[] = []
   let cursor: string | null = null

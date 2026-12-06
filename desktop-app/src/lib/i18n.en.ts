@@ -5234,6 +5234,7 @@ export const EN: Dict = {
     "VA création : ne voit que la Banque et Genjutsu": "Content VA: only sees the Library and Genjutsu",
     "VA création (Banque + Genjutsu)": "Content VA (Library + Genjutsu)",
     "Owner : tout · Admin : tout sauf facturation · Membre : publie · VA création : Banque et Genjutsu seulement · Lecture seule : consulte": "Owner: everything · Admin: everything except billing · Member: posts · Content VA: Library and Genjutsu only · Read-only: views",
+    "Compte Higgsfield dont viennent les modèles (choix gardé pour toute l’équipe)": "Higgsfield account the models come from (choice kept for the whole team)",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -6957,5 +6958,6 @@ export const EN: Dict = {
     ["🧪 {0} compte(s) sans copie de Trial prête (à préparer depuis la page Presets, ScaleFlow ouvert) : {1}", "🧪 {0} account(s) with no Trial copy ready (to prepare from the Presets page, ScaleFlow open): {1}"],
     ["« {0} » ne répond pas : modèles lues sur « {1} ». Reconnecte « {2} ».", "“{0}” isn’t responding: models read from “{1}”. Reconnect “{2}”."],
     ["{0} a rejoint l’équipe en VA création (Banque et Genjutsu seulement).", "{0} joined the team as a Content VA (Library and Genjutsu only)."],
+    ["Modèles : {0} ({1})", "Models: {0} ({1})"],
   ],
 }

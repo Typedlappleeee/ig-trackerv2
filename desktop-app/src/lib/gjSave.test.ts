@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 const mem = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) } })
 vi.mock('./supabase', () => ({ supabase: {} }))
-const { saveJobs, mergeJobs, firstReadable } = await import('./genjutsuHF')
+const { saveJobs, mergeJobs, pickRefAccount } = await import('./genjutsuHF')
 type GjJob = import('./genjutsuHF').GjJob
 
 describe('Genjutsu : stockage plein → les rendus récents restent', () => {
@@ -30,23 +30,25 @@ describe('Genjutsu : liste partagée dans l’agence', () => {
   })
 })
 
-describe('modèles du compte 1', () => {
-  it('prend le 1er compte qui répond, dans l’ordre', async () => {
-    const read = async (a: string) => { if (a === 'Compte 1') throw new Error('HTTP 401'); return [a] }
-    const r = await firstReadable(['Compte 1', 'Compte 2', 'Compte 3'], read)
-    expect(r.account).toBe('Compte 2')
-    expect(r.value).toEqual(['Compte 2'])
-    expect(r.failed.map(f => f.account)).toEqual(['Compte 1'])
+describe('compte des modèles', () => {
+  const L = (account: string, ...ids: string[]) => ({ account, models: ids.map(id => ({ id })) })
+  const none = () => 0
+  it('compte choisi à la main, s’il répond', () => {
+    expect(pickRefAccount([L('Compte 2', 'a'), L('Compte 1', 'b')], none, 'Compte 2')).toEqual({ account: 'Compte 2', why: 'choice' })
+    expect(pickRefAccount([L('Compte 1', 'b')], none, 'Compte 2')?.account).toBe('Compte 1')
   })
-  it('compte 1 lisible : jamais les autres', async () => {
-    const seen: string[] = []
-    const r = await firstReadable(['Compte 1', 'Compte 2'], async a => { seen.push(a); return a })
-    expect(r.account).toBe('Compte 1')
-    expect(seen).toEqual(['Compte 1'])
+  it('le compte qui porte le rangement de l’équipe (Zoe masquée, tenues de Kenza rangées, rendus)', () => {
+    const used = new Set(['k1', 'k2', 'k3', 'zoeHidden'])
+    const w = (id: string) => used.has(id) ? 1 : 0
+    expect(pickRefAccount([L('Compte 1', 'z1', 'z2', 'k9'), L('Compte 3', 'k1', 'k2', 'k3', 'zoeHidden')], w)).toEqual({ account: 'Compte 3', why: 'used' })
   })
-  it('aucun compte lisible', async () => {
-    const r = await firstReadable(['A', 'B'], async () => { throw new Error('x') })
-    expect(r.account).toBeNull()
-    expect(r.failed).toHaveLength(2)
+  it('sans rangement : « Compte 1 » par son nom, même s’il n’est pas 1er de la liste', () => {
+    expect(pickRefAccount([L('Compte 2', 'a'), L('Compte 1', 'b')], none)).toEqual({ account: 'Compte 1', why: 'first' })
+    expect(pickRefAccount([L('Lina', 'a'), L('Mia', 'b')], none)?.account).toBe('Lina')
+  })
+  it('égalité : « Compte 1 » gagne ; aucun compte lisible : rien', () => {
+    const w = () => 1
+    expect(pickRefAccount([L('Compte 2', 'a'), L('Compte 1', 'b')], w)?.account).toBe('Compte 1')
+    expect(pickRefAccount([], w)).toBeNull()
   })
 })

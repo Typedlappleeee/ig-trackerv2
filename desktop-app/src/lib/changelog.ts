@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-06d',
+    date: '2026-12-06',
+    title: { fr: 'Genjutsu : les bonnes modèles', en: 'Genjutsu: the right models' },
+    items: {
+      fr: [
+        'Les modèles viennent du compte Higgsfield qui porte le rangement de l’équipe (modèles rangées, supprimées, utilisées dans les rendus) — plus du premier compte de la liste, qui n’était pas forcément le bon.',
+        'Nouveau menu « Modèles : … » en haut de l’étape 1 pour choisir le compte à la main ; le choix est gardé pour toute l’équipe.',
+      ],
+      en: [
+        'Models now come from the Higgsfield account that holds the team’s layout (grouped, deleted and used models) — no longer the first account in the list, which wasn’t always the right one.',
+        'New “Models: …” menu at the top of step 1 to pick the account by hand; the choice is kept for the whole team.',
+      ],
+    },
+  },
+  {
     id: '2026-12-06c',
     date: '2026-12-06',
     title: { fr: 'Rôle « VA création » + Genjutsu sur le compte 1', en: '“Content VA” role + Genjutsu on account 1' },

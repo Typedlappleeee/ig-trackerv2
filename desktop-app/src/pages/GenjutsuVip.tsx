@@ -24,7 +24,7 @@ import { folderTree, joinPath, normPath, listBankFolders, loadModelFolders, setM
 import { loadGjLayout, mergeLayout, pushGjLayout, saveGjGroup, hideGjModel } from '@/lib/gjLayout'
 import { listPresets, savePreset, deletePreset, upsertPreset, type PromptPreset } from '@/lib/gjPresets'
 import {
-  MAX_RUNNING, TYPICAL_MS, setRelayPassword, relayReady, listAccounts, readCredits, listRefModels, createModel, deleteModel, uploadLocalVideo, hiddenModels, addHiddenModels, readPromptPresets,
+  MAX_RUNNING, TYPICAL_MS, setRelayPassword, relayReady, listAccounts, readCredits, listEachAccount, pickRefAccount, REF_ACCOUNT_ROW, createModel, deleteModel, uploadLocalVideo, hiddenModels, addHiddenModels, readPromptPresets,
   startAccountLogin, finishAccountLogin, removeAccount, needsReconnect,
   buildPrompt, buildDuoPrompt, buildWanPrompt, ENGINE_LABEL, WAN_MAX_S, estimateCredits, type GjEngine, parseLinks, resolveVideo, cachedSource, isInstagram, enqueue, retryJob, removeJob, clearFinished, respoof,
   getJobs, subscribeJobs, isActive, pump, setJobsSpace, syncJobs, isMine, type HfAccount, type HfModel, type PromptOpts, type GjJob, type SpoofPlan,
@@ -162,29 +162,49 @@ export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }
   }, [models, manual])
   const shownGroup = openGroup ? groups.find(g => g.name === openGroup && g.items.length > 1) ?? null : null
   const [creating, setCreating] = useState(false)
-  // Modèles PARTAGÉES : celles du COMPTE 1 (tous les comptes ont les mêmes ; repli sur le suivant s'il est à reconnecter)
-  const [modelsAcc, setModelsAcc] = useState<string | null>(null)
-  const refAccount = modelsAcc ?? accounts?.[0]?.name ?? account
+  // Modèles PARTAGÉES : celles d'UN compte (jamais une fusion) — celui choisi à la main dans le menu « Modèles : … »
+  // (gardé pour toute l'équipe), sinon le compte qui porte le rangement de l'équipe, sinon « Compte 1 » (pickRefAccount)
+  const [acctLists, setAcctLists] = useState<{ account: string; models: HfModel[] }[] | null>(null)
+  const [acctFailed, setAcctFailed] = useState<string[]>([])
+  const refPref = manual[REF_ACCOUNT_ROW] ?? null
+  const refPick = useMemo(() => {
+    if (!acctLists) return null
+    const w = new Map<string, number>()
+    const add = (id: string | undefined | null, n: number) => { if (id) w.set(id, (w.get(id) ?? 0) + n) }
+    for (const id of Object.keys(manual)) add(id, 2)                 // modèles rangées à la main
+    for (const id of hiddenModels()) add(id, 2)                      // modèles masquées / supprimées
+    for (const id of new Set(getJobs().flatMap(j => [j.model?.id, j.model2?.id]))) add(id, 1)   // utilisées dans les rendus
+    for (const id of readJson<string[]>(PICK_KEY, [])) add(id, 1)    // choisies
+    return pickRefAccount(acctLists, id => w.get(id) ?? 0, refPref)
+  }, [acctLists, manual, refPref])
+  const refAccount = refPick?.account ?? accounts?.[0]?.name ?? account
+  useEffect(() => {
+    if (!acctLists || !refPick) return
+    const hidden = new Set(hiddenModels())
+    const l = (acctLists.find(x => x.account === refPick.account)?.models ?? []).filter(m => !hidden.has(m.id))
+    setModels(l)
+    setPickedState(p => p.filter(id => l.some(m => m.id === id)))
+  }, [acctLists, refPick?.account]) // eslint-disable-line react-hooks/exhaustive-deps
   const setPicked = (ids: string[]) => { setPickedState(ids); writeJson(PICK_KEY, ids) }
   const accNames = (accounts ?? []).map(a => a.name).join('|') || (account ?? '')
   const loadModels = useCallback(async (quiet = false) => {
     const names = accNames.split('|').filter(Boolean)
     if (!names.length) return
     if (!quiet) { setModels(null); setModelsErr(null) }
-    const hidden = new Set(hiddenModels())
-    const { account: from, models: list, failed } = await listRefModels(names)
+    const { lists, failed } = await listEachAccount(names)
     for (const f of failed) if (needsReconnect(f.error)) setReco(m => ({ ...m, [f.account]: true }))
-    if (!from) {
+    setAcctFailed(failed.map(f => f.account))
+    if (!lists.length) {
       const e = failed[0]?.error
       if (!quiet) { setModelsErr(e instanceof Error ? e.message : String(e)); setModels([]) }
       return
     }
-    setModelsAcc(from)
-    if (failed.length && !quiet) toast(`« ${failed[0].account} » ne répond pas : modèles lues sur « ${from} ». Reconnecte « ${failed[0].account} ».`, 'info', 7000)
-    const l = list.filter(m => !hidden.has(m.id))
-    setModels(l)
-    setPickedState(p => p.filter(id => l.some(m => m.id === id)))
+    setAcctLists(lists)
   }, [accNames])
+  // le compte choisi à la main ne répond pas : on le dit (les modèles d'un autre compte sont montrées)
+  useEffect(() => {
+    if (refPref && acctFailed.includes(refPref) && refPick && refPick.account !== refPref) toast(`« ${refPref} » ne répond pas : modèles lues sur « ${refPick.account} ». Reconnecte « ${refPref} ».`, 'info', 7000)
+  }, [refPref, acctFailed.join('|'), refPick?.account]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (access !== 'ok' || !accNames) return
     setPickedState(readJson<string[]>(PICK_KEY, readJson<string[]>(`${PICK_KEY}:${refAccount}`, [])))
@@ -527,7 +547,15 @@ export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }
         {/* ── colonne de gauche : les 3 étapes ── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Step n={1} title="La modèle" sub="Sa photo de référence remplace la fille de la vidéo. Plusieurs modèles = une version par modèle."
-            right={<button type="button" onClick={() => void loadModels()} style={{ ...ghostBtn, height: 26, padding: '0 8px' }} title="Actualiser"><Icon d="M21 12a9 9 0 1 1-3-6.7L21 8|M21 3v5h-5" size={12} /></button>}>
+            right={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              {!limited && (acctLists?.length ?? 0) > 1 && (
+                <select value={refAccount} onChange={e => moveTo(REF_ACCOUNT_ROW, e.target.value)} title="Compte Higgsfield dont viennent les modèles (choix gardé pour toute l’équipe)"
+                  style={{ height: 26, maxWidth: 170, padding: '0 6px', borderRadius: 7, border: `1px solid ${FIELD_EDGE}`, background: FIELD_BG, color: INK, fontSize: 12, cursor: 'pointer' }}>
+                  {(acctLists ?? []).map(l => <option key={l.account} value={l.account}>{`Modèles : ${l.account} (${l.models.length})`}</option>)}
+                </select>
+              )}
+              <button type="button" onClick={() => void loadModels()} style={{ ...ghostBtn, height: 26, padding: '0 8px' }} title="Actualiser"><Icon d="M21 12a9 9 0 1 1-3-6.7L21 8|M21 3v5h-5" size={12} /></button>
+            </span>}>
             {modelsErr && <span style={{ fontSize: 12.5, color: BAD }}>{modelsErr}</span>}
             <div style={{ padding: '8px 10px', borderRadius: 10, background: '#0D0D0F', border: `1px solid ${duo ? 'rgba(168,85,247,.45)' : EDGE}` }}>
               <Opt on={duo} onChange={v => { setDuo(v); if (v) setRandomGroups([]) }} label="Duo : 2 filles à l’écran" hint="Choisis 2 modèles : 1 = la fille de gauche, 2 = celle de droite (au début de la vidéo)." />
@@ -617,6 +645,7 @@ export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }
                         const r = await deleteModel(m.account ?? refAccount, m.id)
                         if (sharedRef.current) void hideGjModel(sharedRef.current, m.id).catch(() => undefined)
                         setModels(l => (l ?? []).filter(x => x.id !== m.id)); setPicked(picked.filter(x => x !== m.id))
+                        setAcctLists(ls => ls && ls.map(x => ({ ...x, models: x.models.filter(y => y.id !== m.id) })))
                         toast(r === 'deleted' ? `« ${m.name} » supprimée` : `« ${m.name} » masquée dans ScaleFlow`, 'ok')
                       }}
                       style={{ position: 'absolute', top: 5, left: 5, width: 20, height: 20, borderRadius: 99, background: 'rgba(0,0,0,.65)', color: '#fff', display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
