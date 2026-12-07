@@ -5282,6 +5282,13 @@ export const EN: Dict = {
     "TikTok : serveur injoignable, réessaie": "TikTok: server unreachable, try again",
     "lien non pris en charge (reel Instagram, vidéo TikTok ou fichier .mp4)": "unsupported link (Instagram reel, TikTok video or .mp4 file)",
     "Colle des liens de Reels Instagram ou de vidéos TikTok (un par ligne, liens « Partager » compris), importe des vidéos depuis ton PC ou choisis-les dans la Banque.": "Paste Instagram Reel or TikTok video links (one per line, “Share” links included), import videos from your PC or pick them from the Bank.",
+    "Photo précédente": "Previous photo",
+    "Aperçu indisponible (post supprimé ou compte privé).": "Preview unavailable (post deleted or private account).",
+    "Photo suivante": "Next photo",
+    "Reel : la vidéo se regarde sur Instagram.": "Reel: watch the video on Instagram.",
+    "Ouvrir sur Instagram ↗": "Open on Instagram ↗",
+    "Colle les liens des posts Instagram (photos, carrousels, Reels), un par ligne — Pinterest, Drive… marchent aussi": "Paste Instagram post links (photos, carousels, Reels), one per line — Pinterest, Drive… work too",
+    "Les posts Instagram s’affichent en photos. Rien n’est rangé dans la Banque.": "Instagram posts show as photos. Nothing is stored in the Bank.",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -7025,5 +7032,8 @@ export const EN: Dict = {
     ["TikTok : {0}", "TikTok: {0}"],
     ["TikTok @{0}", "TikTok @{0}"],
     ["TikTok · {0}", "TikTok · {0}"],
+    ["Aperçu indisponible · {0}", "Preview unavailable · {0}"],
+    ["{0} post(s) Instagram{1}", "{0} Instagram post(s){1}"],
+    ["· {0} autre(s) lien(s)", "· {0} other link(s)"],
   ],
 }

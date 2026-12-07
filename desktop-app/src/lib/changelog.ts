@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07f',
+    date: '2026-12-07',
+    title: { fr: 'Références : les posts Instagram en photos', en: 'References: Instagram posts as photos' },
+    items: {
+      fr: [
+        'Les liens de posts Instagram de la page Références s’affichent maintenant en photos, avec un badge pour les carrousels et les Reels.',
+        'Un clic ouvre la visionneuse : toutes les photos du carrousel, flèches ou clavier, et « Ouvrir sur Instagram ». Les autres liens (Pinterest, Drive…) restent dans la liste. Rien n’est rangé dans la Banque.',
+      ],
+      en: [
+        'Instagram post links on the References page now show as photos, with a badge for carousels and Reels.',
+        'A click opens the viewer: every photo of the carousel, arrows or keyboard, and “Open on Instagram”. Other links (Pinterest, Drive…) stay in the list. Nothing is stored in the Bank.',
+      ],
+    },
+  },
+  {
     id: '2026-12-07e',
     date: '2026-12-07',
     title: { fr: 'Genjutsu : liens TikTok', en: 'Genjutsu: TikTok links' },

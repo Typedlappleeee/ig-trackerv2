@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { igCodeFromLink } from './igLink'
+import { igCodeFromLink, toPreview } from './igLink'
 
 describe('lien Instagram → code du post', () => {
   it('Reel, photo, carrousel, TV', () => {
@@ -22,5 +22,18 @@ describe('plusieurs liens collés', () => {
   it('un par ligne, doublons et texte parasite ignorés', () => {
     const t = 'https://www.instagram.com/reel/AAAAA11111/\ninstagram.com/p/BBBBB22222 bonjour https://www.instagram.com/reel/AAAAA11111/?igsh=x'
     expect(igLinksFrom(t)).toEqual(['https://www.instagram.com/reel/AAAAA11111/', 'instagram.com/p/BBBBB22222'])
+  })
+})
+
+describe('aperçu d’un post Instagram (page Références)', () => {
+  it('carrousel : toutes ses photos, la miniature d’abord ; Reel marqué ; réponse vide = null', () => {
+    const c = toPreview({ ok: true, videoUrl: null, thumb: 'https://x.cdninstagram.com/a.jpg', images: ['https://x.cdninstagram.com/1.jpg', 'https://x.cdninstagram.com/2.jpg', 'pas-un-lien'] }, 5)
+    expect(c).toEqual({ thumb: 'https://x.cdninstagram.com/a.jpg', images: ['https://x.cdninstagram.com/1.jpg', 'https://x.cdninstagram.com/2.jpg'], video: false, at: 5 })
+    expect(toPreview({ ok: true, videoUrl: 'https://x.cdninstagram.com/v.mp4', thumb: 'https://x.cdninstagram.com/t.jpg', images: [] }, 1)?.video).toBe(true)
+    // pas de miniature mais des photos : la 1re sert de miniature
+    expect(toPreview({ ok: true, images: ['https://x.cdninstagram.com/1.jpg'] }, 1)?.thumb).toBe('https://x.cdninstagram.com/1.jpg')
+    expect(toPreview({ ok: false }, 1)).toBeNull()
+    expect(toPreview({ ok: true, images: [], thumb: null }, 1)).toBeNull()
+    expect(toPreview(null, 1)).toBeNull()
   })
 })

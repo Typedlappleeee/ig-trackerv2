@@ -1,7 +1,10 @@
 // Page « Références » (espace ScaleFlow, VA création compris — demandes du propriétaire du 07/12/2026) : pour chaque
-// modèle de la Banque, ses comptes Instagram exemples et ses liens photos de référence. Les liens restent des liens :
-// rien n'est téléchargé ni rangé dans la Banque (« met pas dans Banque »). Données : lib/modelRefs.ts.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+// modèle de la Banque, ses comptes Instagram exemples et ses liens photos de référence. Rien n'est rangé dans la
+// Banque (« met pas dans Banque ») ; les liens Instagram (« c'est surtout par Instagram ») s'affichent en PHOTOS
+// (aperçu lu par igPreview, carrousels compris, visionneuse au clic), les autres liens restent une liste.
+// Données : lib/modelRefs.ts.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { User } from '@supabase/supabase-js'
 import type { Theme } from '@/lib/theme'
 import type { OrgState } from '@/lib/data'
@@ -9,7 +12,7 @@ import { Btn, Empty, Panel, PanelHead, FIELD, toast, SkeletonRows } from '@/lib/
 import { PageHeader } from '@/components/Kit'
 import { MODEL_MARKETS, REF_LINKS_MAX, REF_LINK_PREFIX, REF_PREFIX, groupModelsByMarket, igUsernamesFrom, linksFrom } from '@/lib/bankSpaces'
 import { GENERAL_REFS, loadModelRefs, updateModelTags, type ModelRef } from '@/lib/modelRefs'
-import { igCodeFromLink } from '@/lib/igLink'
+import { igCodeFromLink, igPreview, cachedPreview, igImg, type IgPreview } from '@/lib/igLink'
 
 const LAST_KEY = 'sf-refs-model'
 const flag = (m: ModelRef) => m.markets.map(k => MODEL_MARKETS.find(x => x.k === k)?.label.split(' ')[0] ?? '').join('')
@@ -19,6 +22,85 @@ function linkLabel(u: string): { site: string; rest: string } {
   if (code) return { site: 'Instagram', rest: /\/(reels?|tv)\//i.test(u) ? `Reel ${code}` : `post ${code}` }
   try { const x = new URL(u); return { site: x.hostname.replace(/^www\./, ''), rest: decodeURIComponent(x.pathname + x.search).replace(/\/$/, '') || '/' } }
   catch { return { site: u, rest: '' } }
+}
+
+/** Photo d'un lien Instagram : aperçu lu quand la case arrive à l'écran (gardé 2 jours), relu une fois si l'image a
+ *  expiré. Composant à part entière (jamais défini dans la page : il serait recréé à chaque affichage). */
+function RefPhoto({ link, code, busy, onOpen, onRemove }: { link: string; code: string; busy: boolean; onOpen: () => void; onRemove: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [seen, setSeen] = useState(false)
+  const [prev, setPrev] = useState<IgPreview | null | undefined>(() => cachedPreview(code) ?? undefined)
+  const retried = useRef(false)
+  useEffect(() => {
+    const el = box.current; if (!el || seen) return
+    const io = new IntersectionObserver(e => { if (e[0]?.isIntersecting) { setSeen(true); io.disconnect() } }, { rootMargin: '300px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [seen])
+  useEffect(() => {
+    if (!seen || prev !== undefined) return
+    let alive = true
+    igPreview(code).then(p => { if (alive) setPrev(p) }, () => { if (alive) setPrev(null) })
+    return () => { alive = false }
+  }, [seen, code, prev])
+  const onImgError = () => {
+    if (retried.current) { setPrev(null); return }
+    retried.current = true
+    igPreview(code, true).then(p => setPrev(p ?? null), () => setPrev(null))
+  }
+  const n = prev ? Math.max(prev.images.length, 1) : 0
+  const chip = { position: 'absolute' as const, height: 20, padding: '0 7px', display: 'inline-flex', alignItems: 'center', borderRadius: 99, background: 'rgba(10,10,11,0.82)', color: '#fff', fontSize: 11, fontWeight: 650 }
+  return (
+    <div ref={box} style={{ position: 'relative', aspectRatio: '4 / 5', borderRadius: 10, overflow: 'hidden', background: '#141416', border: '1px solid rgba(255,255,255,0.08)' }}>
+      <button type="button" onClick={onOpen} title={link} data-no-tr
+        style={{ position: 'absolute', inset: 0, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
+        {prev?.thumb ? <img src={igImg(prev.thumb)} alt="" loading="lazy" onError={onImgError} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          : prev === null ? <span style={{ padding: 8, fontSize: 11.5, color: '#8B8B94', lineHeight: 1.4, textAlign: 'center' }}>{`Aperçu indisponible · ${code}`}</span>
+          : <span className="sf-skel" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg,#141416,#1c1c20,#141416)' }} />}
+      </button>
+      {prev && n > 1 && <span style={{ ...chip, left: 6, top: 6 }}>{`⧉ ${n}`}</span>}
+      {prev?.video && <span style={{ ...chip, left: 6, top: 6 }}>▶ Reel</span>}
+      <button type="button" disabled={busy} onClick={onRemove} aria-label="Retirer" title="Retirer"
+        style={{ ...chip, right: 6, top: 6, width: 22, padding: 0, justifyContent: 'center', border: 'none', cursor: 'pointer' }}>✕</button>
+    </div>
+  )
+}
+
+/** Visionneuse : toutes les photos du post (carrousel), flèches / clavier, lien vers Instagram. */
+function RefViewer({ link, code, onClose }: { link: string; code: string; onClose: () => void }) {
+  const [prev, setPrev] = useState<IgPreview | null | undefined>(() => cachedPreview(code) ?? undefined)
+  const [i, setI] = useState(0)
+  useEffect(() => { if (prev === undefined) igPreview(code).then(p => setPrev(p), () => setPrev(null)) }, [code, prev])
+  const pics = prev ? (prev.images.length ? prev.images : prev.thumb ? [prev.thumb] : []) : []
+  const go = (d: number) => setI(k => (pics.length ? (k + d + pics.length) % pics.length : 0))
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1) }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  const arrow = (d: number, label: string) => pics.length > 1 && (
+    <button type="button" onClick={e => { e.stopPropagation(); go(d) }} aria-label={label}
+      style={{ width: 40, height: 40, flexShrink: 0, borderRadius: 99, border: '1px solid rgba(255,255,255,0.18)', background: 'rgba(20,20,22,0.85)', color: '#fff', fontSize: 18, cursor: 'pointer' }}>{d < 0 ? '‹' : '›'}</button>
+  )
+  return createPortal(
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(5,5,6,0.88)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16 }}>
+      <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 10, maxWidth: '100%', minHeight: 0 }}>
+        {arrow(-1, 'Photo précédente')}
+        <div style={{ display: 'grid', placeItems: 'center', minWidth: 200, minHeight: 200 }}>
+          {pics[i] ? <img src={igImg(pics[i])} alt="" style={{ maxWidth: 'min(86vw, 640px)', maxHeight: '74dvh', borderRadius: 12, display: 'block' }} />
+            : <span style={{ color: '#A1A1AA', fontSize: 13 }}>{prev === null ? 'Aperçu indisponible (post supprimé ou compte privé).' : 'Chargement…'}</span>}
+        </div>
+        {arrow(1, 'Photo suivante')}
+      </div>
+      <div onClick={e => e.stopPropagation()} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+        {pics.length > 1 && <span style={{ fontSize: 12.5, color: '#A1A1AA' }}>{`${i + 1} / ${pics.length}`}</span>}
+        {prev?.video && <span style={{ fontSize: 12.5, color: '#A1A1AA' }}>Reel : la vidéo se regarde sur Instagram.</span>}
+        <a href={link} target="_blank" rel="noreferrer noopener" style={{ height: 34, padding: '0 14px', display: 'inline-flex', alignItems: 'center', borderRadius: 99, background: '#fff', color: '#0A0A0B', fontSize: 13, fontWeight: 650, textDecoration: 'none' }}>Ouvrir sur Instagram ↗</a>
+        <button type="button" onClick={onClose} style={{ height: 34, padding: '0 14px', borderRadius: 99, border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: '#fff', fontSize: 13, cursor: 'pointer' }}>Fermer</button>
+      </div>
+    </div>,
+    document.body,
+  )
 }
 
 export default function ModelRefsPage({ theme, user, org }: { theme: Theme; user: User; org: OrgState; onNavigate?: (p: string) => void }) {
@@ -40,6 +122,11 @@ export default function ModelRefsPage({ theme, user, org }: { theme: Theme; user
   const [busy, setBusy] = useState(false)
   const newAccs = model ? igUsernamesFrom(acc).filter(n => !model.accounts.includes(n)) : []
   const newLinks = model ? linksFrom(links).filter(l => !model.links.includes(l)) : []
+  const [viewer, setViewer] = useState<{ link: string; code: string } | null>(null)
+  // liens Instagram = photos ; les autres (Pinterest, Drive…) restent une liste
+  const igLinks = model ? [...model.links].reverse().flatMap(u => { const code = igCodeFromLink(u); return code ? [{ u, code }] : [] }) : []
+  const otherLinks = model ? [...model.links].reverse().filter(u => !igCodeFromLink(u)) : []
+  const removeLink = (u: string) => void change([], [REF_LINK_PREFIX + u], m => ({ ...m, links: m.links.filter(x => x !== u) }))
 
   // modification affichée tout de suite, puis écrite (une seule écriture) ; relue en cas d'échec
   async function change(add: string[], remove: string[], local: (m: ModelRef) => ModelRef, ok?: string) {
@@ -85,7 +172,7 @@ export default function ModelRefsPage({ theme, user, org }: { theme: Theme; user
             {isGeneral && <span style={{ fontSize: 12, color: '#7C7C86' }}>Références communes, rattachées à aucune modèle.</span>}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14, alignItems: 'start' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, alignItems: 'start' }}>
             <Panel theme={theme}>
               <PanelHead title="Comptes Instagram exemples" sub={`${model.accounts.length} compte(s)`}
                 right={model.accounts.length > 0 ? <Btn theme={theme} sm tone="ghost" label="Copier la liste" onClick={() => copy(model.accounts.map(a => `https://www.instagram.com/${a}/`).join('\n'), 'Comptes copiés.')} /> : undefined} />
@@ -109,20 +196,26 @@ export default function ModelRefsPage({ theme, user, org }: { theme: Theme; user
               </div>
             </Panel>
 
+            <div style={{ gridColumn: '1 / -1', minWidth: 0 }}>
             <Panel theme={theme}>
-              <PanelHead title="Liens photos de référence" sub={`${model.links.length} lien(s)`}
+              <PanelHead title="Photos de référence" sub={igLinks.length ? `${igLinks.length} post(s) Instagram${otherLinks.length ? ` · ${otherLinks.length} autre(s) lien(s)` : ''}` : `${model.links.length} lien(s)`}
                 right={model.links.length > 0 ? <Btn theme={theme} sm tone="ghost" label="Copier tous les liens" onClick={() => copy(model.links.join('\n'), 'Liens copiés.')} /> : undefined} />
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16 }}>
                 <textarea value={links} onChange={e => setLinks(e.target.value)} rows={3}
-                  placeholder={'Colle les liens (Instagram, Pinterest, Drive…), un par ligne'}
+                  placeholder={'Colle les liens des posts Instagram (photos, carrousels, Reels), un par ligne — Pinterest, Drive… marchent aussi'}
                   style={{ ...FIELD, height: 'auto', minHeight: 76, padding: '9px 11px', resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5 }} />
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 12, color: '#7C7C86' }}>{links.trim() ? `${newLinks.length} nouveau(x) lien(s)` : 'Les liens restent des liens : rien n’est téléchargé.'}</span>
+                  <span style={{ fontSize: 12, color: '#7C7C86' }}>{links.trim() ? `${newLinks.length} nouveau(x) lien(s)` : 'Les posts Instagram s’affichent en photos. Rien n’est rangé dans la Banque.'}</span>
                   <span style={{ marginLeft: 'auto' }}><Btn theme={theme} tone="primary" label="Ajouter les liens" disabled={busy || !newLinks.length} onClick={addLinks} /></span>
                 </div>
-                {model.links.length > 0 && (
+                {igLinks.length > 0 && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(118px, 1fr))', gap: 8 }}>
+                    {igLinks.map(({ u, code }) => <RefPhoto key={u} link={u} code={code} busy={busy} onOpen={() => setViewer({ link: u, code })} onRemove={() => removeLink(u)} />)}
+                  </div>
+                )}
+                {otherLinks.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', borderRadius: 10, border: '1px solid rgba(255,255,255,0.07)', overflow: 'hidden' }}>
-                    {[...model.links].reverse().map((u, i) => {
+                    {otherLinks.map((u, i) => {
                       const l = linkLabel(u)
                       return (
                         <div key={u} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', minWidth: 0 }}>
@@ -131,7 +224,7 @@ export default function ModelRefsPage({ theme, user, org }: { theme: Theme; user
                             <span style={{ fontSize: 12.5, fontWeight: 650, color: '#C4B5FD', whiteSpace: 'nowrap' }}>{l.site}</span>
                             <span style={{ fontSize: 12.5, color: '#D4D4D8', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{`${l.rest} ↗`}</span>
                           </a>
-                          <button type="button" disabled={busy} onClick={() => void change([], [REF_LINK_PREFIX + u], m => ({ ...m, links: m.links.filter(x => x !== u) }))} aria-label="Retirer" title="Retirer"
+                          <button type="button" disabled={busy} onClick={() => removeLink(u)} aria-label="Retirer" title="Retirer"
                             style={{ width: 24, height: 24, flexShrink: 0, border: 'none', borderRadius: 99, background: 'transparent', color: '#8B8B94', cursor: 'pointer', fontSize: 13 }}>✕</button>
                         </div>
                       )
@@ -140,7 +233,9 @@ export default function ModelRefsPage({ theme, user, org }: { theme: Theme; user
                 )}
               </div>
             </Panel>
+            </div>
           </div>
+          {viewer && <RefViewer link={viewer.link} code={viewer.code} onClose={() => setViewer(null)} />}
         </>}
     </div>
   )
