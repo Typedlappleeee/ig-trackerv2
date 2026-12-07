@@ -1,10 +1,10 @@
 // Studio iRemoTech › « Comptes » : tous les comptes Instagram des iPhones, rangés par iPhone, relus depuis iRemoTech
 // (scan des comptes, statut à 6 indicateurs, warm-ups) + profil Instagram (photo, publications, abonnés, abonnements).
 // Actions : scanner un iPhone, vérifier le statut, lancer un warm-up iRemoTech — à l'unité ou en lot.
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { deviceLabel, isDeviceOn, listJobs, launchAutomation, scanAccountsAndWait, queueAccountScan, type IrtDevice, type IrtJob } from '@/lib/iremotech'
 import { switchAccountByVision, detectAccountsByVision, forceCloseForegroundApp, bareLink } from '@/lib/iremotechVision'
-import { deviceAccounts, ago, compactNum, fetchProfiles, loadProfileCache, avatarSrc, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, saveLiveRead, naturalCmp, ageTier, AGE_LABEL, type IgProfile, type AccountView } from '@/lib/irtAccounts'
+import { deviceAccounts, ago, compactNum, fetchProfiles, loadProfileCache, avatarSrc, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, LIVE_KEY, saveLiveRead, naturalCmp, ageTier, AGE_LABEL, type IgProfile, type AccountView } from '@/lib/irtAccounts'
 import { autoLink } from '@/lib/irtLinks'
 import { accountMarket, type IrtTeam } from '@/lib/irtTeam'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
@@ -49,8 +49,9 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
   // lectures faites ailleurs (pendant un posting, une Story…) → liste mise à jour ici aussi
   useEffect(() => {
     const re = () => setLive(loadLiveReads())
-    window.addEventListener('sf-irt-live', re); window.addEventListener('storage', re)
-    return () => { window.removeEventListener('sf-irt-live', re); window.removeEventListener('storage', re) }
+    const onStorage = (e: StorageEvent) => { if (e.key === LIVE_KEY) re() }
+    window.addEventListener('sf-irt-live', re); window.addEventListener('storage', onStorage)
+    return () => { window.removeEventListener('sf-irt-live', re); window.removeEventListener('storage', onStorage) }
   }, [])
   const [devFilter, setDevFilter] = useState('all')
   const [grouped, setGrouped] = useState(true)
@@ -195,6 +196,8 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
   const th: CSSProperties = { fontSize: 11, fontWeight: 500, color: DIM, textTransform: 'uppercase', letterSpacing: '.04em' }
   const Num = ({ n }: { n: number | null | undefined }) => <span style={{ fontSize: 13.5, fontWeight: 600, color: n == null ? DIM : INK, fontVariantNumeric: 'tabular-nums' }}>{compactNum(n ?? null)}</span>
 
+  // Appelées comme des FONCTIONS ({Row({ d, a })}), jamais en <Row /> : définies dans le composant, chaque affichage en
+  // faisait un nouveau type → les 300 lignes (et leurs photos) étaient détruites puis recréées (audit du 07/12/2026)
   const Row = ({ d, a }: { d: IrtDevice; a: AccountView }) => {
     const id = d.public_id, p = profiles[a.username], k = keyOf(id, a.username), on = sel.has(k)
     const pic = avatarSrc(p?.profile_pic, a.username)
@@ -256,7 +259,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
           <span onClick={() => toggle(k)} style={{ display: 'grid', placeItems: 'center', width: 36, height: 36, margin: '-4px -6px -4px -8px', flexShrink: 0 }}>{check}</span>
           <span style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }} data-no-tr>{avatar}{nameBlock}</span>
           <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, flexShrink: 0, fontSize: 11.5, color: DIM }}>
-            {p?.followers != null && <span title="Abonnés">👥 <Num n={p.followers} /></span>}
+            {p?.followers != null && <span title="Abonnés">👥 {Num({ n: p.followers })}</span>}
             {p?.media_count != null && <span title="Publications">{`${compactNum(p.media_count)} posts`}</span>}
           </span>
         </div>
@@ -273,9 +276,9 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
         <span style={cell}>{check}</span>
         <span style={{ ...cell, gap: 10 }} data-no-tr>{avatar}{nameBlock}</span>
         {!grouped && <span style={{ ...cell, fontSize: 12.5, color: MUTED, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} data-no-tr>{deviceLabel(d)}</span>}
-        <span style={cell}><Num n={p?.media_count} /></span>
-        <span style={cell}><Num n={p?.followers} /></span>
-        <span style={cell}><Num n={p?.following} /></span>
+        <span style={cell}>{Num({ n: p?.media_count })}</span>
+        <span style={cell}>{Num({ n: p?.followers })}</span>
+        <span style={cell}>{Num({ n: p?.following })}</span>
         <span style={{ ...cell, flexDirection: 'column', alignItems: 'stretch', gap: 4 }}>{linkInput(26)}{storyLine}</span>
         <span style={{ ...cell, fontSize: 11.5, color: DIM, flexDirection: 'column', alignItems: 'flex-start' }}>{warmInfo}</span>
         <span style={{ ...cell, gap: 6, justifyContent: 'flex-end' }}>{warmBtn}</span>
@@ -335,9 +338,9 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
             ? shown.map(d => {
               const accs = (view[d.public_id]?.accounts ?? []).filter(a => match(a, d))
               if (!accs.length) return null
-              return <div key={d.public_id}><GroupHead d={d} />{!collapsed.has(d.public_id) && accs.map(a => <Row key={a.username} d={d} a={a} />)}</div>
+              return <div key={d.public_id}>{GroupHead({ d })}{!collapsed.has(d.public_id) && accs.map(a => <Fragment key={a.username}>{Row({ d, a })}</Fragment>)}</div>
             })
-            : rows.map(({ d, a }) => <Row key={keyOf(d.public_id, a.username)} d={d} a={a} />)}
+            : rows.map(({ d, a }) => <Fragment key={keyOf(d.public_id, a.username)}>{Row({ d, a })}</Fragment>)}
         </div>
       </div>
 

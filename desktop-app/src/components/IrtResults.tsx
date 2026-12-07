@@ -3,6 +3,7 @@
 // compte par compte, sur la période choisie ; données `post_runs`, irtResults.ts). Les filtres du haut (iPhone, marché,
 // recherche) valent pour les trois.
 import React, { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useIrtVisible } from '@/lib/irtVisible'
 import { aggregateResults, loadIrtResults, startOfToday, IRT_ACTIONS, type IrtAction, type IrtResultEntry, type ActionStat } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
 import { lastStatsError, type IgStat } from '@/lib/irtStats'
@@ -96,11 +97,14 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   const [q, setQ] = useState('')
   const [entries, setEntries] = useState<IrtResultEntry[] | null>(null)
   const [tick, setTick] = useState(0)
+  const shown = useIrtVisible()
+  const shownRef = useRef(shown); shownRef.current = shown
   const since = period === '1' ? startOfToday() : Date.now() - (PERIODS.find(p => p.k === period)?.ms ?? 7 * 864e5)
   useEffect(() => {
     let alive = true
     void loadIrtResults(scope, since).then(e => { if (alive) setEntries(hideDevices?.size ? e.filter(x => !hideDevices.has(x.device)) : e) }, () => { if (alive) setEntries([]) })
-    const t = setInterval(() => setTick(n => n + 1), 30_000) // relu toutes les 30 s (lancements en cours)
+    // relu toutes les 60 s (lancements en cours), pas quand iRemoTech est caché derrière un autre espace
+    const t = setInterval(() => { if (shownRef.current && document.visibilityState === 'visible') setTick(n => n + 1) }, 60_000)
     return () => { alive = false; clearInterval(t) }
   }, [scope.orgId, scope.userId, period, tick]) // eslint-disable-line react-hooks/exhaustive-deps
   const all = useMemo(() => aggregateResults(entries ?? [], since), [entries]) // eslint-disable-line react-hooks/exhaustive-deps

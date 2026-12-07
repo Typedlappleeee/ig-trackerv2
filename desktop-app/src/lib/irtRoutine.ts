@@ -13,6 +13,7 @@ import { scanDrift, refineDrift, accountAddedAt, accountFirstSeenAt } from './ir
 import { parseSeen, seenKey } from './irtSeen'
 import type { IrtJob } from './iremotech'
 import type { ServerPlan, ServerOpts, ServerJob, ServerVid, ServerLoc } from './irtServerSession'
+import { dtf } from './intlCache'
 
 export type RoutineKind = 'reel' | 'story' | 'warmup' | 'scan'
 export interface RoutinePhone { dev: string; name: string; containers: string[] | null }   // null = tous les comptes de l'iPhone au moment du lancement
@@ -48,7 +49,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 /** Décalage (ms) du fuseau `tz` par rapport à UTC à l'instant `at`. */
 function tzOffset(at: number, tz: string): number {
   try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(at)).map(x => [x.type, x.value]))
+    const p = Object.fromEntries(dtf('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(at)).map(x => [x.type, x.value]))
     return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) - Math.floor(at / 1000) * 1000
   } catch { return 0 }
 }
@@ -75,7 +76,7 @@ export function utcToParisInput(at: number): string {
   const d = new Date(at + tzOffset(at, PARIS))
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
 }
-const parts = (at: number, tz: string) => Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: tz, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const parts = (at: number, tz: string) => Object.fromEntries(dtf('fr-FR', { timeZone: tz, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   .formatToParts(new Date(at)).map(x => [x.type, x.value])) as Record<string, string>
 /** « 01/12 14:00 » à l'heure de Paris (ou d'un autre fuseau). Pure. */
 export function fmtZoned(at: number, tz = PARIS, withDay = true): string {

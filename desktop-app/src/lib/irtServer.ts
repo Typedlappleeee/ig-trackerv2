@@ -4,6 +4,7 @@
 import { supabase } from './supabase'
 import { planTotal, planTitle, type ServerPlan } from './irtServerSession'
 import { nextRun, routineTitle, type RoutineDef, type RoutineState } from './irtRoutine'
+import { dtf } from './intlCache'
 
 export type ServerRunStatus = 'scheduled' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 /** Résultat d'une tâche : d = iPhone (id), p = son nom, n = compte, e = erreur, j = n° de la tâche dans le plan de
@@ -417,7 +418,7 @@ export function dayPlan(runs: ServerRun[], routines: Pick<Routine, 'id' | 'def' 
 // bilan, ratés par iPhone, raisons, et seulement les lignes d'erreur du journal (avec la ligne « 📦 compte » qui les
 // précède, pour savoir de quel compte il s'agit). ──────────────────────────────────────────────────────────────────
 const DIAG_BAD = /⚠|❌|⏭|🧹|⛔|🔴|échou|raté|impossible|introuvable|non atteint|refus|erreur|error|timeout|hors ligne|verrouill|bloqu|abandon|interromp/i
-const parisHm = (iso: string | null | undefined) => iso ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—'
+const parisHm = (iso: string | null | undefined) => iso ? dtf('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—'
 /** Texte du diagnostic (à coller à Claude ou à l'équipe). `max` = lignes d'erreur gardées (les dernières). Pure. */
 export function runDiagnostic(r: Pick<ServerRun, 'title' | 'status' | 'progress' | 'created_at' | 'started_at' | 'finished_at' | 'error'>, lines: string[], max = 220): string {
   const res = r.progress?.results ?? []

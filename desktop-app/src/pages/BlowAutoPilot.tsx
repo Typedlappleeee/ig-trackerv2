@@ -41,7 +41,7 @@ import { cachedReposts, pullReposts, saveReposts, readyCopies } from '@/lib/irtR
 import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { prepareTrialFolder } from '@/lib/irtTrialPrep'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
-import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, scanDrift, refineDrift, recalSeen, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
+import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, scanDrift, refineDrift, recalSeen, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, LIVE_KEY, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
 import { autoLink, domainFor, hasDomain, type CtaDomain } from '@/lib/irtLinks'
 import IrtCtaDomains from '@/components/IrtCtaDomains'
@@ -155,6 +155,8 @@ function Toggle({ on, onClick, label, sub }: { on: boolean; onClick: () => void;
   )
 }
 
+/** Même contenu (petits objets : liste des iPhones, comptes, liens). */
+const sameJson = (a: unknown, b: unknown) => { try { return JSON.stringify(a) === JSON.stringify(b) } catch { return false } }
 export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgState; tab?: IrtTab; onTab?: (t: IrtTab) => void }) {
   const { currentOrg } = org
   const irt = useIremotech(user, org)
@@ -262,7 +264,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   useEffect(() => {
     let alive = true
     setTeam(loadTeamCache(teamScope))
-    const pull = () => void pullTeam(teamScope).then(t => { if (!alive) return; if (t) setTeam(t); setTeamReady(true) }, () => { if (alive) setTeamReady(true) })
+    // même objet quand rien n'a changé (sinon tous les calculs des comptes repartaient chaque minute)
+    const pull = () => void pullTeam(teamScope).then(t => { if (!alive) return; if (t) setTeam(cur => sameJson(cur, t) ? cur : t); setTeamReady(true) }, () => { if (alive) setTeamReady(true) })
     pull()
     const t = setInterval(pull, 60_000)
     const slow = setTimeout(() => { if (alive) setTeamReady(true) }, 6_000)   // réseau lent : on n'attend pas sans fin
@@ -273,7 +276,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [cta, setCta] = useState(() => cachedCta(teamScope))
   useEffect(() => {
     let alive = true
-    const pull = () => void pullCta(teamScope).then(c => { if (alive && c) setCta(c) }, () => undefined)
+    const pull = () => void pullCta(teamScope).then(c => { if (alive && c) setCta(cur => sameJson(cur, c) ? cur : c) }, () => undefined)
     pull(); const t = setInterval(pull, 60_000)
     return () => { alive = false; clearInterval(t) }
   }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -313,7 +316,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       if (Object.keys(missing).length) void saveIgStats(teamScope, missing).then(merge)
       else merge(st)
     }, () => { if (alive) setStatsReady(true) })
-    pull(); const t = setInterval(pull, 2 * 60_000)
+    // relue toutes les 5 min, et seulement quand iRemoTech est à l'écran (ligne de 1 à 2 Mo) ; aussitôt au retour
+    pull(); const t = setInterval(() => { if (onScreenRef.current && document.visibilityState === 'visible') pull() }, 5 * 60_000)
     // réseau lent : au bout de 6 s on affiche ce qu'on a (cache du navigateur) plutôt qu'un chargement sans fin
     const slow = setTimeout(() => { if (alive) setStatsReady(true) }, 6_000)
     return () => { alive = false; clearInterval(t); clearTimeout(slow) }
@@ -362,12 +366,21 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     statsBusy.current = true
     let done = 0
     setStatsProg({ done: 0, total: todo.length })
+    // enregistrées par paquets de 40 comptes (avant : la ligne partagée entière — 1 à 2 Mo — relue et réécrite tous les
+    // 8 comptes, ~38 fois pour 300 comptes — audit du 07/12/2026)
+    let pending: Record<string, IgStat> = {}, nb = 0
+    const flush = () => {
+      if (!Object.keys(pending).length) return
+      const b = pending; pending = {}
+      void saveIgStats(teamScope, b).then(st => setIgstats(cur => mergeStats(cur, st)))
+    }
     try {
       await fetchIgStats(irt.key, todo, batch => {
         done = Math.min(todo.length, done + 8); setStatsProg({ done, total: todo.length })
-        setIgstats(cur => mergeStats(cur, batch)); void saveIgStats(teamScope, batch).then(st => setIgstats(cur => mergeStats(cur, st)))
+        setIgstats(cur => mergeStats(cur, batch))
+        Object.assign(pending, batch); if (++nb % 5 === 0) flush()
       })
-    } finally { statsBusy.current = false; setStatsProg(null) }
+    } finally { flush(); statsBusy.current = false; setStatsProg(null) }
     return todo.length
   }
   const contsCount = Object.values(conts).flat().filter(c => c.startsWith('@')).length
@@ -383,7 +396,19 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // iRemoTech (list_accounts : 1re lecture qui le contient) et création par ScaleFlow (comptes créés, containers compris)
   // Depuis combien de jours le compte est connecté : date exacte (création ScaleFlow / apparition entre deux lectures /
   // 1re apparition suivie) sinon minimum (plus ancienne lecture iRemoTech qui le contient, gardé pour l'agence)
-  const connOf = (dev: string, c: string) => {
+  // Résultats GARDÉS (audit du 07/12/2026) : ces fonctions étaient appelées ~10 fois par compte à chaque affichage
+  // (300 comptes → ~3000 recherches dans les comptes créés et les lectures iRemoTech, 100 à 400 ms par affichage).
+  // Le cache repart à zéro quand une de leurs données change, et toutes les 10 min (les « jours » avancent).
+  const ageMemo = useRef<{ deps: unknown[]; map: Map<string, unknown> }>({ deps: [], map: new Map() })
+  const memoAcct = <T,>(k: string, f: () => T): T => {
+    const deps = [createdAccts, irtJobs, team, capMarket, Math.floor(Date.now() / 600_000)]
+    const m = ageMemo.current
+    if (deps.some((d, i) => d !== m.deps[i])) { m.deps = deps; m.map = new Map() }
+    if (m.map.has(k)) return m.map.get(k) as T
+    const v = f(); m.map.set(k, v); return v
+  }
+  const connOf = (dev: string, c: string) => memoAcct(`c\u0000${dev}\u0000${c}`, () => connRaw(dev, c))
+  const connRaw = (dev: string, c: string) => {
     if (c.startsWith('@')) {
       const u = c.slice(1).toLowerCase(), k = `${dev}::@${u}`
       // EXACT seulement : créé par ScaleFlow, ou apparu entre deux lectures iRemoTech. La 1re fois que ScaleFlow le voit
@@ -396,7 +421,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const made = createdAccts.filter(a => a.ok && a.device === dev && a.container === c).reduce((m, a) => Math.max(m, a.at), 0)
     return connectedFor(made || null, null)
   }
-  const ageOf = (dev: string, c: string): AgeTier | null => {
+  const ageOf = (dev: string, c: string): AgeTier | null => memoAcct(`a\u0000${dev}\u0000${c}`, () => ageRaw(dev, c))
+  const ageRaw = (dev: string, c: string): AgeTier | null => {
     if (c.startsWith('@')) {
       // badge d'âge (🆕 < 1 j…) : d'après le nombre de jours affiché (date exacte, sinon 1re fois vu sur le téléphone) ;
       // jamais pour un compte marqué « déjà là avant » par l'équipe
@@ -409,7 +435,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   }
 
   // marché de chaque compte (`${dev}::${cible}`) ; absent = marché de l'iPhone, sinon marché par défaut (capMarket)
-  const marketOf = (dev: string, c: string): Market => team.acctMarkets[`${dev}::${c}`] ?? loadTargetMarket(dev, c) ?? teamMarketOf(team, dev, c, capMarket)
+  const marketOf = (dev: string, c: string): Market => memoAcct(`m\u0000${dev}\u0000${c}`, () => team.acctMarkets[`${dev}::${c}`] ?? loadTargetMarket(dev, c) ?? teamMarketOf(team, dev, c, capMarket))
   const setTargetMarket = (dev: string, c: string, m: Market | null) => { saveTargetMarket(dev, c, m); editTeam(t => { if (m) t.acctMarkets[`${dev}::${c}`] = m; else delete t.acctMarkets[`${dev}::${c}`] }) }
   const setPhoneMarket = (dev: string, m: Market | null) => editTeam(t => { if (m) t.markets[dev] = m; else delete t.markets[dev] })
   const setPhoneJb = (dev: string, on: boolean) => editTeam(t => { t.jb = on ? [...new Set([...t.jb, dev])] : t.jb.filter(x => x !== dev) })
@@ -672,8 +698,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [resReady, setResReady] = useState(false)
   useEffect(() => {
     let alive = true
-    const load = () => void loadIrtResults(teamScope, Date.now() - 90 * 864e5).then(e => { if (alive) { setResEntries(e); setResReady(true) } }, () => { if (alive) setResReady(true) })
-    load(); const t = setInterval(load, 60_000)
+    // 90 jours de résultats : relus toutes les 3 min quand iRemoTech est à l'écran (avant : chaque minute, même caché),
+    // et le même tableau gardé quand rien n'a changé
+    const load = () => void loadIrtResults(teamScope, Date.now() - 90 * 864e5).then(e => { if (alive) { setResEntries(cur => sameJson(cur, e) ? cur : e); setResReady(true) } }, () => { if (alive) setResReady(true) })
+    load(); const t = setInterval(() => { if (onScreenRef.current && document.visibilityState === 'visible') load() }, 3 * 60_000)
     const slow = setTimeout(() => { if (alive) setResReady(true) }, 6_000)   // réseau lent : on n'attend pas sans fin
     return () => { alive = false; clearInterval(t); clearTimeout(slow) }
   }, [teamScope.orgId, user.id, running]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -712,7 +740,28 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const resOf = (dev: string, c: string) => ({ all: res90.get(`${dev}::${c.toLowerCase()}`), day: res24.get(`${dev}::${c.toLowerCase()}`) })
   const [runId, setRunId] = useState<string | null>(null)
   // Journal de la dernière session GARDÉ dans le navigateur (relu après un rafraîchissement → « 📋 Copier le journal »)
-  const [logs, setLogs] = useState<string[]>(() => { try { const a = JSON.parse(localStorage.getItem('sf-irt-last-log') ?? '[]'); return Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string') : [] } catch { return [] } })
+  const [logs, setLogsRaw] = useState<string[]>(() => { try { const a = JSON.parse(localStorage.getItem('sf-irt-last-log') ?? '[]'); return Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string') : [] } catch { return [] } })
+  // JOURNAL REGROUPÉ (audit du 07/12/2026 : « beaucoup de crash / la page ne répond pas ») : chaque ligne de chaque iPhone
+  // refaisait tout l'affichage de l'espace (300 comptes, même caché derrière une autre page) → navigateur saturé pendant
+  // les automatisations. Les lignes s'accumulent et s'affichent par paquets : 0,7 s quand iRemoTech est à l'écran, 4 s
+  // sinon. `setLogs` garde l'ordre : un remplacement efface les lignes en attente, un ajout passe après elles.
+  const irtOnScreen = useIrtVisible()
+  const onScreenRef = useRef(irtOnScreen); onScreenRef.current = irtOnScreen
+  const logBuf = useRef<string[]>([])
+  const logTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const flushLogs = useCallback(() => {
+    if (logTimer.current) { clearTimeout(logTimer.current); logTimer.current = null }
+    const add = logBuf.current
+    if (!add.length) return
+    logBuf.current = []
+    setLogsRaw(l => { const n = l.concat(add); return n.length > 1500 ? n.slice(-1500) : n })
+  }, [])
+  const setLogs = useCallback((v: string[] | ((l: string[]) => string[])) => {
+    if (typeof v === 'function') { flushLogs(); setLogsRaw(v) }
+    else { logBuf.current = []; if (logTimer.current) { clearTimeout(logTimer.current); logTimer.current = null } setLogsRaw(v) }
+  }, [flushLogs])
+  useEffect(() => { if (irtOnScreen) flushLogs() }, [irtOnScreen, flushLogs])
+  useEffect(() => () => { if (logTimer.current) clearTimeout(logTimer.current) }, [])
   useEffect(() => {
     const t = setTimeout(() => { try { localStorage.setItem('sf-irt-last-log', JSON.stringify(logs.slice(-1500))) } catch { /* plein */ } }, 1500)
     return () => clearTimeout(t)
@@ -727,7 +776,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     Promise.all([listDevices(irt.key), quiet ? Promise.resolve(undefined) : fetchUsage(irt.key)])
       .then(async ([d, u]) => {
         d = [...d].sort((a, b) => naturalCmp(deviceLabel(a), deviceLabel(b))) // STEVIE1, STEVIE2… STEVIE10 partout
-        setDevices(d); if (u !== undefined) setUsage(u)
+        // mêmes objets quand rien n'a changé : sinon chaque relecture (15 s) relançait les calculs et minuteries qui en
+        // dépendent (le scan automatique des comptes n'arrivait jamais à son 1er passage — audit du 07/12/2026)
+        setDevices(prev => sameJson(prev, d) ? prev : d); if (u !== undefined) setUsage(u)
         const remote = await pullContainers(d.map(x => x.public_id)).catch(() => null)
         setSyncOff(remote === null)
         const c: Record<string, string[]> = {}
@@ -737,7 +788,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           c[dev.public_id] = list
           for (const name of list) { const v = loadStoryLink(dev.public_id, name); if (v) sl[`${dev.public_id}::${name}`] = v }
         }
-        setConts(c); setStoryLinks(prev => quiet ? { ...sl, ...prev } : sl)
+        setConts(prev => sameJson(prev, c) ? prev : c)
+        setStoryLinks(prev => { const n = quiet ? { ...sl, ...prev } : sl; return sameJson(prev, n) ? prev : n })
         setContsReady(true)
       })
       .catch(e => { setContsReady(true); if (!quiet) setErr(e instanceof Error ? e.message : 'Connexion iRemoTech échouée') })
@@ -750,9 +802,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // l'onglet — en pause pendant une automatisation (débit iRemoTech réservé aux actions).
   const runningRef = useRef(false)
   runningRef.current = running
+  useEffect(() => { if (irtOnScreen && irt.key && !runningRef.current) load(true) }, [irtOnScreen]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!irt.key) return
-    const tick = () => { if (document.visibilityState === 'visible' && !runningRef.current) load(true) }
+    // pas quand iRemoTech est caché derrière un autre espace : relu dès qu'il revient à l'écran
+    const tick = () => { if (document.visibilityState === 'visible' && onScreenRef.current && !runningRef.current) load(true) }
     const t = setInterval(tick, 15_000)
     window.addEventListener('focus', tick)
     return () => { clearInterval(t); window.removeEventListener('focus', tick) }
@@ -904,9 +958,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     })
   }), [])
   useEffect(() => {
+    // seulement la clé des lectures à l'écran (avant : TOUTE écriture d'un autre onglet refaisait la page entière)
     const bump = () => setLiveTick(n => n + 1)
-    window.addEventListener('sf-irt-live', bump); window.addEventListener('storage', bump)
-    return () => { window.removeEventListener('sf-irt-live', bump); window.removeEventListener('storage', bump) }
+    const onStorage = (e: StorageEvent) => { if (e.key === LIVE_KEY) bump() }
+    window.addEventListener('sf-irt-live', bump); window.addEventListener('storage', onStorage)
+    return () => { window.removeEventListener('sf-irt-live', bump); window.removeEventListener('storage', onStorage) }
   }, [])
   useEffect(() => {
     const live = loadLiveReads()
@@ -967,7 +1023,18 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (!irt.key || !devices.length) return
     let alive = true
     const key = irt.key
-    const pull = async () => { for (const d of devices) { if (!alive) return; const j = await listJobs(key, d.public_id, 100); if (alive) setIrtJobs(m => ({ ...m, [d.public_id]: j })); await sleep(150) } }
+    // tout est relu PUIS appliqué en une fois, et seulement si quelque chose a changé (avant : un affichage complet de
+    // la page par iPhone, ~60 de suite toutes les 2 min — audit du 07/12/2026)
+    const sig = (l: IrtJob[] | undefined) => (l ?? []).map(x => `${x.job_id}:${x.status}`).join(',')
+    const pull = async () => {
+      const got: Record<string, IrtJob[]> = {}
+      for (const d of devices) { if (!alive) return; got[d.public_id] = await listJobs(key, d.public_id, 100); await sleep(150) }
+      if (!alive) return
+      setIrtJobs(m => {
+        const changed = Object.entries(got).filter(([dev, l]) => sig(l) !== sig(m[dev]))
+        return changed.length ? { ...m, ...Object.fromEntries(changed) } : m
+      })
+    }
     void pull()
     const t = setInterval(() => void pull(), 120_000)
     return () => { alive = false; clearInterval(t) }
@@ -1136,7 +1203,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     : { sel: selAll, selConts: selContsAll }
   const failMap = (f: Record<string, Set<string>>) => Object.fromEntries(Object.entries(f).filter(([, v]) => v.size).map(([d, v]) => [d, [...v]]))
   const captions = captionPool.split('\n').map(s => s.trim()).filter(Boolean)
-  const push = (m: string) => setLogs(l => [...l.slice(-1500), m])
+  const push = (m: string) => {
+    logBuf.current.push(m)
+    if (!logTimer.current) logTimer.current = setTimeout(flushLogs, onScreenRef.current ? 700 : 4000)
+  }
   const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
   // ── Posting (Reel) / Story — flow unifié ────────────────────────────────────
@@ -1948,9 +2018,12 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // (AVANT tout retour anticipé : un hook placé après faisait planter la page — écran noir — au chargement de la clé)
   // fin d'un lancement → journal complet enregistré (titre = 1re ligne utile)
   useEffect(() => {
-    if (wasRunning.current && !running && logs.length) {
-      const title = (logs.find(l => /^▶|^✍️|^🔍|^🔎/.test(l.trim())) ?? logs[0] ?? 'Lancement').trim().slice(0, 90)
-      const entry = { at: Date.now(), title, logs: logs.slice(-800) }
+    // + les lignes encore en attente d'affichage (journal regroupé) : la dernière ligne « terminé » en fait partie
+    const all = logBuf.current.length ? logs.concat(logBuf.current) : logs
+    if (!running) flushLogs()
+    if (wasRunning.current && !running && all.length) {
+      const title = (all.find(l => /^▶|^✍️|^🔍|^🔎/.test(l.trim())) ?? all[0] ?? 'Lancement').trim().slice(0, 90)
+      const entry = { at: Date.now(), title, logs: all.slice(-800) }
       setRunHistory(h => { const n = [entry, ...h].slice(0, 20); try { localStorage.setItem('sf-irt-run-logs', JSON.stringify(n)) } catch { try { localStorage.setItem('sf-irt-run-logs', JSON.stringify(n.slice(0, 5))) } catch { /* plein */ } } return n })
     }
     wasRunning.current = running

@@ -706,13 +706,21 @@ export function saveJobs(list: GjJob[], set: (k: string, v: string) => void = (k
   }
   return false
 }
-function commit(next: GjJob[]): void {
-  jobs = next
+function persistJobs(): void {
+  saveTimer = null
   if (!saveJobs(jobs)) {
     // toujours plein : on libère les caches de Genjutsu (reconstruits à la demande) puis on réessaie
     for (const k of [SRC_KEY, IMPORT_KEY, 'sf-gj-refs', 'sf-gj-trims']) { try { localStorage.removeItem(k) } catch { /* noop */ } }
     saveJobs(jobs)
   }
+}
+// Écriture dans le navigateur REGROUPÉE (1,5 s) : avant, chaque avancement d'un rendu réécrivait les 500 rendus d'un
+// coup (jusqu'à 12 fois quand le stockage était plein) — audit du 07/12/2026. Écrit aussi en quittant la page.
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); persistJobs() } })
+function commit(next: GjJob[]): void {
+  jobs = next
+  if (!saveTimer) saveTimer = setTimeout(persistJobs, 1500)
   schedulePush()
   subs.forEach(f => f())
 }

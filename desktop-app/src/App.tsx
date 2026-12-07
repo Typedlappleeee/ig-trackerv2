@@ -1,5 +1,5 @@
 import '@/lib/mobile'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { themeFor, type InfraKey } from '@/lib/theme'
@@ -160,8 +160,11 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
   const setViewAs = (r: PreviewRole | null) => { setViewAsState(r); try { if (r) sessionStorage.setItem(PREVIEW_KEY, r); else sessionStorage.removeItem(PREVIEW_KEY) } catch { /* privé */ } }
   const mayPreview = !orgReal.loading && canPreview(orgReal.role, licReal.isSuperAdmin)
   const pv = mayPreview && viewAs && previewUsable(viewAs, !!orgReal.currentOrg) ? viewAs : null
-  const org = pv ? previewOrg(orgReal, pv) : orgReal
-  const license = pv ? previewLicense(licReal, pv) : licReal
+  // Mémorisés : un nouvel objet à chaque affichage relançait les chargements qui en dépendent (useHubData, Téléphones)
+  // en boucle, de plus en plus nombreux, tant que l'aperçu était ouvert (audit du 07/12/2026).
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- useOrg renvoie un objet neuf à chaque affichage : on suit ses champs
+  const org = useMemo(() => (pv ? previewOrg(orgReal, pv) : orgReal), [pv, orgReal.currentOrg, orgReal.myOrgs, orgReal.perms, orgReal.role, orgReal.loading])
+  const license = useMemo(() => (pv ? previewLicense(licReal, pv) : licReal), [pv, licReal])
   const { data, loading, reload } = useHubData(user, org, infra)
   const theme = themeFor(infra)
   // VA création : Banque + Genjutsu seulement (menu, pages, raccourcis) ; jamais pour le super-admin

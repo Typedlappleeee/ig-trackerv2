@@ -18,6 +18,7 @@
 // Rangement pour tout l'espace : ligne sentinelle `__sf_reposts__` de `iremotech_device_meta` (colonne `accounts`,
 // aucun SQL). Copies : dossier de la Banque « Winners/<code> » (préparées par irtTrialPrep.ts).
 import type { IgStat, RecentReel } from './irtStats'
+import { dtf } from './intlCache'
 
 export const REPOST_ROW = '__sf_reposts__'
 export const WINNERS_ROOT = 'Winners'
@@ -59,7 +60,7 @@ export function median(nums: number[]): number {
 }
 /** Jour de Paris (« 2026-12-04 »). Pure. */
 export function parisDay(at: number): string {
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at)) } catch { return new Date(at).toISOString().slice(0, 10) }
+  try { return dtf('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at)) } catch { return new Date(at).toISOString().slice(0, 10) }
 }
 
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }

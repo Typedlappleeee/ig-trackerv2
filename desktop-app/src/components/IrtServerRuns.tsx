@@ -3,7 +3,8 @@
 //  · page « Serveur » (`full`) : état et charge des serveurs, chiffres du jour, toutes les sessions avec filtres,
 //    résultats compte par compte, relance des tâches ratées, sessions programmées (lancer maintenant / annuler).
 // Visible par toute l'agence. Les résultats par compte vont aussi dans la page Résultats.
-import React, { useEffect, useRef, useState, type CSSProperties } from 'react'
+import React, { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useIrtVisible } from '@/lib/irtVisible'
 import {
   listServerRuns, fetchServerLogs, cancelServerRun, startServerRunNow, rescheduleServerRun, relaunchFailed, resumeInterrupted, deleteServerRun, listWorkers, phoneProgress, failedJobs, runStats, ignoredOf, listDrift, phoneCounts, plannedOf,
   listRoutines, setRoutineEnabled, setRoutineOpt, setRoutineTime, fireRoutineNow, deleteRoutine, saveRoutine, phoneAlerts,
@@ -57,6 +58,8 @@ const inFilter = (r: ServerRun, f: Filter) => f === 'all' ? true : f === 'live' 
 /** Série (« toutes les 3 h, 5 fois ») dont le dernier passage est parti : plus rien ne se lancera. */
 const seriesEnded = (r: Routine): boolean => !!r.def.every && nextRun(r.def, Date.now()) == null && !(r.state.next && Date.parse(r.state.next) > Date.now() - 3 * 3600_000)
 
+/** Même contenu (listes de sessions / serveurs / routines relues toutes les quelques secondes). */
+const sameRuns = (a: unknown, b: unknown) => { try { return JSON.stringify(a) === JSON.stringify(b) } catch { return false } }
 export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = false, byName = null, onOpenServer, onNewRoutine }: {
   scope: { orgId: string | null; userId: string }; refreshKey: number; limit?: number
   full?: boolean                    // page « Serveur » complète
@@ -81,27 +84,35 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
   const [tickN, setTickN] = useState(0)
   const lastId = useRef(0)
   const allLines = useRef<string[]>([])   // journal ENTIER de la session ouverte (les lignes affichées sont limitées aux 3 000 dernières)
-  const [, setLogN] = useState(0)
+  const [logN, setLogN] = useState(0)
   const box = useRef<HTMLDivElement>(null)
+  // iRemoTech caché derrière un autre espace, ou onglet en arrière-plan : on ne relit rien (audit du 07/12/2026)
+  const irtShown = useIrtVisible()
+  const shownRef = useRef(irtShown); shownRef.current = irtShown
+  const awake = () => shownRef.current && document.visibilityState === 'visible'
+  const anyLive = !!runs?.some(x => x.status === 'running' || x.status === 'queued')
 
   useEffect(() => {
-    let alive = true
-    const tick = () => {
+    let alive = true, busy = false
+    const tick = (force = false) => {
+      if (busy || (!force && !awake())) return
+      busy = true
       void listServerRuns(scope, full ? 60 : limit).then(r => {
         if (!alive) return
-        setRuns(r)
+        setRuns(cur => sameRuns(cur, r) ? cur : r)
         // ouverture auto de la session en cours la plus récente (sinon la dernière lancée il y a moins d'1 h)
         if (full && !picked.current && r?.length) {
           const live = r.find(x => x.status === 'running' || x.status === 'queued') ?? r.find(x => x.status !== 'scheduled' && Date.now() - Date.parse(x.created_at) < 3600_000)
           if (live) setOpen(o => o ?? live.id)
         }
-      })
-      if (full) { void listWorkers().then(w => { if (alive) setWorkers(w) }); void listRoutines(scope).then(r => { if (alive) setRoutines(r) }, () => undefined) }
+      }).finally(() => { busy = false })
+      if (full) { void listWorkers().then(w => { if (alive) setWorkers(cur => sameRuns(cur, w) ? cur : w) }); void listRoutines(scope).then(r => { if (alive) setRoutines(cur => sameRuns(cur, r) ? cur : r) }, () => undefined) }
     }
-    tick()
-    const t = setInterval(tick, 4000)
+    tick(true)
+    // toutes les 4 s pendant qu'une session tourne, sinon toutes les 20 s
+    const t = setInterval(() => tick(), anyLive ? 4000 : 20_000)
     return () => { alive = false; clearInterval(t) }
-  }, [scope.orgId, scope.userId, refreshKey, limit, full, tickN]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scope.orgId, scope.userId, refreshKey, limit, full, tickN, anyLive, irtShown]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // journal de la session ouverte, en direct (toutes les 3 s)
   useEffect(() => {
@@ -111,25 +122,32 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
     // TOUT le journal est lu d'un trait à l'ouverture (500 lignes par appel), puis seulement les nouvelles lignes : les
     // pastilles par iPhone et les comptes ignorés se comptent sur le journal entier (`allLines`), pas sur ce qui est affiché
     let pulling = false
-    const pull = async () => {
-      if (pulling) return
+    const pull = async (force = false) => {
+      if (pulling || (!force && !awake())) return
       pulling = true
+      // lignes ajoutées en UNE fois à la fin (avant : un affichage par page de 500 lignes, chacun relisant tout le journal)
+      const got: ServerLog[] = []
       try {
         for (let k = 0; k < 80 && alive; k++) {
           const rows = await fetchServerLogs(open, lastId.current)
           if (!alive || !rows.length) break
           lastId.current = rows[rows.length - 1].id
-          allLines.current.push(...rows.map(r => r.line))
-          setLogs(l => [...l, ...rows].slice(-3000)); setLogN(allLines.current.length)
+          for (const r of rows) { got.push(r); allLines.current.push(r.line) }
           if (rows.length < 500) break
         }
       } finally { pulling = false }
+      if (!alive || !got.length) return
+      setLogs(l => l.concat(got).slice(-3000)); setLogN(allLines.current.length)
       requestAnimationFrame(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight })
     }
-    void pull()
+    void pull(true)
     const t = setInterval(() => void pull(), 3000)
     return () => { alive = false; clearInterval(t) }
   }, [open])
+
+  // analyses du journal ENTIER refaites seulement quand des lignes arrivent (avant : à chaque affichage, toutes les 3-4 s)
+  const openPhones = useMemo(() => (open ? phoneProgress(allLines.current) : []), [open, logN])
+  const openDrift = useMemo(() => (open ? listDrift(allLines.current) : []), [open, logN])
 
   if (runs === undefined) return full ? <div style={{ padding: 22, color: MUTED, fontSize: 13 }}>Chargement…</div> : null
   if (runs === null) return full ? <div style={{ padding: 22, borderRadius: 14, border: `1px dashed rgba(255,255,255,0.12)`, color: MUTED, fontSize: 13 }}>Les tables du serveur ne sont pas encore créées dans Supabase (SQL 20261125_irt_server.sql).</div> : null
@@ -151,10 +169,10 @@ export default function IrtServerRuns({ scope, refreshKey, limit = 6, full = fal
     const isOpen = open === r.id
     // réussis / ratés par iPhone : d'après les résultats par tâche quand ils sont complets (exacts tout de suite), sinon le journal
     const exact = (p.results?.length ?? 0) >= done && done > 0 ? phoneCounts(p.results) : null
-    const phones = isOpen ? phoneProgress(allLines.current).map(ph => { const c = exact?.get(ph.phone); return c ? { ...ph, ok: c.ok, fail: c.fail } : ph }) : []
+    const phones = isOpen ? openPhones.map(ph => { const c = exact?.get(ph.phone); return c ? { ...ph, ok: c.ok, fail: c.fail } : ph }) : []
     // posts ignorés : compte prévu introuvable sur l'iPhone (le total baisse, le titre garde le nombre prévu)
     const ignored = ignoredOf(r)
-    const drift = isOpen ? listDrift(allLines.current) : []
+    const drift = isOpen ? openDrift : []
     const missing = p.skipped?.length ? p.skipped : drift.flatMap(d => d.missing.map(x => ({ p: d.phone, n: x.n, c: x.c })))
     const extra = drift.flatMap(d => d.extra.map(n => ({ p: d.phone, n })))
     const { retry, check } = failedJobs(p.results)

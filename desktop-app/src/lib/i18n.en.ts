@@ -5276,6 +5276,7 @@ export const EN: Dict = {
     "Aucun compte ScaleFlow avec cet email — vérifie l’orthographe, ou la personne doit d’abord créer son compte.": "No ScaleFlow account with this email — check the spelling, or the person must create their account first.",
     "seuls le propriétaire et les admins peuvent inviter.": "only the owner and admins can invite.",
     "Compte introuvable : colle d’abord le SQL « 20261207_invite_member.sql » dans Supabase (sans lui, un compte qui n’est dans aucune de tes agences reste invisible).": "Account not found: first paste the SQL “20261207_invite_member.sql” in Supabase (without it, an account that isn’t in any of your agencies stays invisible).",
+    "PNG impossible": "PNG failed",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -7014,5 +7015,6 @@ export const EN: Dict = {
     ["{0} · {1} compte(s) · {2} lien(s)", "{0} · {1} account(s) · {2} link(s)"],
     ["{0} lien(s)", "{0} link(s)"],
     ["{0} nouveau(x) lien(s)", "{0} new link(s)"],
+    ["Voir plus ({0})", "Show more ({0})"],
   ],
 }

@@ -150,11 +150,17 @@ export function parseStats(raw: unknown): Record<string, IgStat> {
   const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
   return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, compactStat(v)] as const).filter((e): e is [string, IgStat] => !!e[1]).slice(-600))
 }
-/** Fusion : pour chaque compte, la lecture la plus récente gagne. Pure. */
+/** Fusion : pour chaque compte, la lecture la plus récente gagne (à égalité : `b`). Renvoie `a` LUI-MÊME quand rien ne
+ *  change — sinon chaque relecture (même identique) refaisait tous les calculs des pages iRemoTech. Pure. */
 export function mergeStats(a: Record<string, IgStat>, b: Record<string, IgStat>): Record<string, IgStat> {
-  const out = { ...a }
-  for (const [k, v] of Object.entries(b)) if (!out[k] || Date.parse(v.at) >= Date.parse(out[k].at)) out[k] = v
-  return out
+  let out: Record<string, IgStat> | null = null
+  for (const [k, v] of Object.entries(b)) {
+    const cur = (out ?? a)[k]
+    if (cur === v) continue
+    const tv = Date.parse(v.at), tc = cur ? Date.parse(cur.at) : NaN
+    if (!cur || tv > tc || (tv === tc && JSON.stringify(v) !== JSON.stringify(cur))) (out ??= { ...a })[k] = v
+  }
+  return out ?? a
 }
 /** Stats sans les miniatures des Reels : c'est ce qui est gardé dans le navigateur (liens de ~500 caractères × 12 Reels ×
  *  des centaines de comptes rempliraient son petit stockage) ; la version partagée, relue à l'ouverture, les garde. Pure. */

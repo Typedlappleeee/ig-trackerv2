@@ -9,8 +9,8 @@
 // gardé en mémoire seulement).
 import { POLISH_CSS } from '@/lib/polish'
 import { createPortal } from 'react-dom'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { CSSProperties, ReactNode, RefObject } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import BankPicker, { type PickerResult } from '@/components/BankPicker'
@@ -451,15 +451,17 @@ export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }
     failed: jobs.filter(j => j.status === 'failed').length,
   }
   const shown = jobs.filter(j => filter === 'all' ? true : filter === 'active' ? (isActive(j.status) || j.status === 'waiting') : j.status === filter)
+  // Cartes affichées par paquets (avant : jusqu'à 500 cartes, chacune avec sa vidéo — audit du 07/12/2026)
+  const [jobLimit, setJobLimit] = useState(JOB_PAGE)
+  useEffect(() => { setJobLimit(JOB_PAGE) }, [filter])
+  // poignée STABLE pour les cartes (mémorisées) ; elle appelle toujours la dernière version de planFor
+  const respoofRef = useRef<(j: GjJob) => void>(() => undefined)
+  const onRespoof = useCallback((j: GjJob) => respoofRef.current(j), [])
+  respoofRef.current = (j: GjJob) => respoof(j.id, planFor(j.model, true))
 
   // ── vérification de l'accès au démarrage (accès Blowsome → générateur → modèles) ──
   const [t0] = useState(() => Date.now())
   const [clock, setClock] = useState(() => Date.now())
-  useEffect(() => {
-    if (gate !== 'on') return
-    const t = setInterval(() => setClock(Date.now()), 120)
-    return () => clearInterval(t)
-  }, [gate])
   const elapsed = clock - t0
   const raw: CheckState[] = [
     access === 'ok' ? 'ok' : access === 'loading' ? 'run' : 'fail',
@@ -471,6 +473,13 @@ export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }
   const shownChecks = raw.map((st, i) => st === 'ok' && elapsed < 450 * (i + 1) ? 'run' : st)
   const blocked = raw.includes('fail')
   const allOk = shownChecks.every(x => x === 'ok')
+  // horloge de l'animation : arrêtée dès qu'une étape échoue et au plus tard après 15 s (avant : 8 affichages / s
+  // de toute la page jusqu'à la fermeture de l'onglet quand la vérification échouait — audit du 07/12/2026)
+  useEffect(() => {
+    if (gate !== 'on' || blocked) return
+    const t = setInterval(() => { if (Date.now() - t0 > 15_000) clearInterval(t); setClock(Date.now()) }, 120)
+    return () => clearInterval(t)
+  }, [gate, blocked, t0])
   useEffect(() => { if (gate === 'on' && allOk) setGate('granted') }, [gate, allOk])
   useEffect(() => {
     if (gate !== 'granted') return
@@ -809,7 +818,12 @@ export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(178px, 1fr))', gap: 12 }}>
-              {shown.map(j => <JobCard key={j.id} job={j} now={now} onRespoof={() => respoof(j.id, planFor(j.model, true))} />)}
+              {shown.slice(0, jobLimit).map(j => <JobCard key={j.id} job={j} now={isActive(j.status) || j.status === 'waiting' ? now : 0} onRespoof={onRespoof} />)}
+              {shown.length > jobLimit && (
+                <button type="button" onClick={() => setJobLimit(n => n + JOB_PAGE)} style={{ ...ghostBtn, gridColumn: '1 / -1', justifySelf: 'center', height: 32, fontSize: 12.5 }}>
+                  {`Voir plus (${shown.length - jobLimit})`}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -918,8 +932,23 @@ function statusLine(j: GjJob, now: number): { text: string; color: string; progr
   }
 }
 
-function JobCard({ job: j, now, onRespoof }: { job: GjJob; now: number; onRespoof: () => void }) {
+const JOB_PAGE = 36
+/** Visible (ou presque) à l'écran : la vidéo d'une carte n'est montée que là (au-delà de ~75 vidéos, Chrome sature). */
+function useOnScreen(ref: RefObject<HTMLElement | null>, rootMargin = '300px'): boolean {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    const el = ref.current; if (!el) return
+    const io = new IntersectionObserver(e => setOn(!!e[0]?.isIntersecting), { rootMargin })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [ref, rootMargin])
+  return on
+}
+const JobCard = memo(JobCardInner)
+function JobCardInner({ job: j, now, onRespoof }: { job: GjJob; now: number; onRespoof: (j: GjJob) => void }) {
   const v = useRef<HTMLVideoElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const onScreen = useOnScreen(box)
   const st = statusLine(j, now)
   const done = j.status === 'done' && !!j.resultUrl
   const media = done ? j.resultUrl : j.sourceUrl ? `${j.sourceUrl}#t=0.5` : null
@@ -928,10 +957,10 @@ function JobCard({ job: j, now, onRespoof }: { job: GjJob; now: number; onRespoo
   const live = j.status === 'running' || j.status === 'preparing' || j.status === 'saving' || j.status === 'spoofing'
   return (
     <div className="gj-job" style={{ display: 'flex', flexDirection: 'column', borderRadius: 14, overflow: 'hidden', background: '#0D0D0F', border: `1px solid ${j.status === 'failed' ? 'rgba(252,165,165,.28)' : live ? 'rgba(168,85,247,.3)' : EDGE}` }}>
-      <div style={{ position: 'relative', aspectRatio: '9 / 16', background: '#0A0A0B', overflow: 'hidden' }}
+      <div ref={box} style={{ position: 'relative', aspectRatio: '9 / 16', background: '#0A0A0B', overflow: 'hidden' }}
         onMouseEnter={() => { if (done) void v.current?.play().catch(() => undefined) }} onMouseLeave={() => { if (done && v.current) { v.current.pause() } }}>
         {!done && j.model.photo && <img src={j.model.photo} alt="" style={{ position: 'absolute', inset: -12, width: 'calc(100% + 24px)', height: 'calc(100% + 24px)', objectFit: 'cover', filter: 'blur(14px) brightness(.35)' }} />}
-        {media && <video ref={v} src={media} muted loop playsInline preload="metadata"
+        {media && onScreen && <video ref={v} src={media} muted loop playsInline preload="metadata"
           style={{ position: 'relative', width: '100%', height: '100%', objectFit: 'cover', display: 'block', filter: done ? 'none' : 'blur(5px) brightness(.45)', mixBlendMode: done ? 'normal' : 'luminosity' }} />}
         {/* en-tête : modèle (nom entier) puis « par X · moteur · résolution » dessous, sur un dégradé pour rester lisible */}
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '9px 10px 22px', background: 'linear-gradient(180deg, rgba(0,0,0,.72) 0%, rgba(0,0,0,0) 100%)' }}>
@@ -973,7 +1002,7 @@ function JobCard({ job: j, now, onRespoof }: { job: GjJob; now: number; onRespoo
             {j.sourceUser ? `@${j.sourceUser}` : j.label ?? reelLabel(j.source)}
           </a>
           {done && <IconBtn title="Ouvrir la vidéo" href={j.resultUrl!} d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6|M15 3h6v6|M10 14L21 3" />}
-          {canRespoof && <IconBtn title="Spoofer (versions dans la Banque)" onClick={onRespoof} d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z" />}
+          {canRespoof && <IconBtn title="Spoofer (versions dans la Banque)" onClick={() => onRespoof(j)} d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z" />}
           {j.status === 'failed' && <IconBtn title="Relancer" onClick={() => retryJob(j.id)} d="M21 12a9 9 0 1 1-3-6.7L21 8|M21 3v5h-5" />}
           {!isActive(j.status) && <IconBtn title="Retirer" onClick={() => removeJob(j.id)} d="M18 6L6 18|M6 6l12 12" />}
         </div>

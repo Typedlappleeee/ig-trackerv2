@@ -167,7 +167,9 @@ let observer: MutationObserver | null = null
 function startObserver(): void {
   if (observer || typeof MutationObserver === 'undefined') return
   observer = new MutationObserver(recs => {
-    if (applying) return
+    // en français, rien à traduire : on ne parcourt pas chaque élément ajouté (gros affichages = travail inutile, audit du
+    // 07/12/2026) ; le passage en anglais parcourt toute la page (setLang → walk)
+    if (applying || lang !== 'en') return
     applying = true
     try {
       for (const r of recs) {

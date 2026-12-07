@@ -12,6 +12,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07d',
+    date: '2026-12-07',
+    title: { fr: 'ScaleFlow plus léger : moins de plantages et de « la page ne répond pas »', en: 'Lighter ScaleFlow: fewer crashes and “page unresponsive”' },
+    items: {
+      fr: [
+        'Pendant une automatisation iRemoTech, chaque ligne du journal de chaque iPhone redessinait tout l’espace, même caché derrière une autre page : le navigateur saturait. Le journal s’affiche maintenant par paquets.',
+        'Les relectures automatiques (comptes, stats, résultats, page Serveur) ne refont plus rien quand rien n’a changé, et s’arrêtent quand iRemoTech n’est pas à l’écran.',
+        'Lecture de l’écran des iPhones bien plus légère pour le navigateur, page Comptes Instagram ~20× plus rapide, Genjutsu n’affiche plus 500 vidéos d’un coup.',
+        'Pense à recharger ScaleFlow sur chaque PC quand aucune automatisation ne tourne.',
+      ],
+      en: [
+        'During an iRemoTech automation, every log line from every iPhone redrew the whole space, even when hidden behind another page: the browser got overloaded. The log now updates in batches.',
+        'Automatic refreshes (accounts, stats, results, Server page) no longer redo anything when nothing changed, and pause when iRemoTech isn’t on screen.',
+        'Reading the iPhones’ screens is much lighter for the browser, the Instagram accounts page is ~20× faster, Genjutsu no longer shows 500 videos at once.',
+        'Remember to reload ScaleFlow on every PC when no automation is running.',
+      ],
+    },
+  },
+  {
     id: '2026-12-07b',
     date: '2026-12-07',
     title: { fr: 'iRemoTech : plus de post sur le mauvais compte', en: 'iRemoTech: no more posts on the wrong account' },

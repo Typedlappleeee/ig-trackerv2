@@ -9,6 +9,7 @@ import {
 import type { InfraKey } from './theme'
 import { cachedSigned, signPaths } from './signedUrls'
 import { isSuperAdminEmail } from './license'
+import { nf } from './intlCache'
 
 // ── Séparation des infrastructures ───────────────────────────────────────────
 // Les deux infras sont distinctes niveau données. Discriminateur : la colonne
@@ -278,7 +279,7 @@ export function fmtNumber(n: number): string {
 }
 /** Nombre court pour les gros chiffres d'affichage : 1,6 M · 84 k. */
 export function compact(n: number): string {
-  return new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+  return nf('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 }
 
 // Libellé d'affichage d'un téléphone : le NOM GeeLark d'abord (beaucoup de comptes

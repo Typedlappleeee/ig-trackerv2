@@ -20,17 +20,21 @@ function store(): Record<string, Entry> {
   }
   return mem!
 }
+// Gardés en MÉMOIRE sans limite de session ; dans le navigateur, seulement les 1 500 plus récents, écrits au plus toutes
+// les 5 s (avant : jusqu'à 6 000 liens ≈ la moitié du stockage du site, réécrits 400 ms après chaque lot — le stockage
+// plein faisait échouer les autres enregistrements, audit du 07/12/2026).
 let saveT: ReturnType<typeof setTimeout> | null = null
+const KEEP = 1500
 function save() {
   if (saveT) return
   saveT = setTimeout(() => {
     saveT = null
     try {
       const m = store(), keys = Object.keys(m)
-      if (keys.length > 6000) for (const k of keys.slice(0, keys.length - 6000)) delete m[k]
-      localStorage.setItem(KEY, JSON.stringify(m))
+      const keep = keys.length > KEEP ? Object.fromEntries(keys.slice(-KEEP).map(k => [k, m[k]])) : m
+      localStorage.setItem(KEY, JSON.stringify(keep))
     } catch { /* stockage plein : on garde en mémoire seulement */ }
-  }, 400)
+  }, 5000)
 }
 
 /** Lien déjà signé et encore valable (null sinon). */

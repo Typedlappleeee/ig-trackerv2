@@ -38,11 +38,54 @@ function loadImg(src: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src })
 }
 
+// CAPTURE DÉCODÉE UNE SEULE FOIS (audit du 07/12/2026 : « beaucoup de crash / la page ne répond pas ») : chaque fonction
+// ci-dessous redécodait la capture et créait une toile pleine taille à CHAQUE appel (jusqu'à 12 fois pour lire un seul
+// interrupteur), sur le fil principal du navigateur, multiplié par le nombre d'iPhones en parallèle. Les dernières
+// captures décodées sont gardées (pixels lus une fois, toile côté processeur `willReadFrequently`).
+interface Decoded { img: HTMLImageElement; W: number; H: number; data: Uint8ClampedArray }
+const DECODED = new Map<string, Promise<Decoded>>()
+const DECODED_MAX = 16
+function decoded(image: string): Promise<Decoded> {
+  const hit = DECODED.get(image)
+  if (hit) { DECODED.delete(image); DECODED.set(image, hit); return hit }   // le plus récent en dernier
+  const p = loadImg(image).then(img => {
+    const W = img.naturalWidth, H = img.naturalHeight
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H
+    const ctx = cv.getContext('2d', { willReadFrequently: true })!
+    ctx.drawImage(img, 0, 0)
+    const data = ctx.getImageData(0, 0, W, H).data
+    cv.width = cv.height = 0
+    return { img, W, H, data }
+  })
+  DECODED.set(image, p)
+  p.catch(() => { DECODED.delete(image) })
+  while (DECODED.size > DECODED_MAX) DECODED.delete(DECODED.keys().next().value as string)
+  return p
+}
+/** Comme `getImageData(x, y, w, h).data` (hors image = 0), lu dans la capture décodée. Le tableau entier quand la zone
+ *  est l'image complète (lecture seule). */
+function rect(d: Decoded, x: number, y: number, w: number, h: number): Uint8ClampedArray {
+  x = Math.round(x); y = Math.round(y); w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h))
+  if (x === 0 && y === 0 && w === d.W && h === d.H) return d.data
+  const out = new Uint8ClampedArray(w * h * 4)
+  for (let yy = 0; yy < h; yy++) {
+    const sy = y + yy
+    if (sy < 0 || sy >= d.H) continue
+    const xa = Math.max(0, x), xb = Math.min(d.W, x + w)
+    if (xb <= xa) continue
+    out.set(d.data.subarray((sy * d.W + xa) * 4, (sy * d.W + xb) * 4), (yy * w + (xa - x)) * 4)
+  }
+  return out
+}
+
 // Agrandit + met en niveaux de gris + binarise (chiffres foncés → noir sur blanc).
 // Améliore énormément la lecture de chiffres clairs/peu contrastés (sélecteur Crane).
 // Retourne l'image prétraitée + l'offset vertical (px, espace d'origine) dû au recadrage.
-async function preprocess(image: string, scale: number, threshold: number | null, invert: boolean, cropY?: [number, number], whiteText = false, cropX?: [number, number]): Promise<{ url: string; offY: number; offX: number }> {
-  const img = await loadImg(image)
+// L'image préparée part en PNG encodé EN ARRIÈRE-PLAN (`toBlob`) : avant, `toDataURL` encodait sur le fil principal et
+// Tesseract redécoupait ensuite le texte base64 caractère par caractère (des millions d'éléments à chaque lecture).
+const toPng = (cv: HTMLCanvasElement): Promise<Blob> => new Promise((res, rej) => cv.toBlob(b => { cv.width = cv.height = 0; if (b) res(b); else rej(new Error('PNG impossible')) }, 'image/png'))
+async function preprocess(image: string, scale: number, threshold: number | null, invert: boolean, cropY?: [number, number], whiteText = false, cropX?: [number, number]): Promise<{ url: Blob; offY: number; offX: number }> {
+  const { img } = await decoded(image)
   const oW = img.naturalWidth, oH = img.naturalHeight
   const y0 = cropY ? Math.max(0, Math.round(cropY[0] * oH)) : 0
   const y1 = cropY ? Math.min(oH, Math.round(cropY[1] * oH)) : oH
@@ -51,11 +94,11 @@ async function preprocess(image: string, scale: number, threshold: number | null
   const srcH = Math.max(1, y1 - y0), srcW = Math.max(1, x1 - x0)
   const W = Math.max(1, Math.round(srcW * scale)), H = Math.max(1, Math.round(srcH * scale))
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H
-  const ctx = cv.getContext('2d')!
+  const ctx = cv.getContext('2d', { willReadFrequently: true })!
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(img, x0, y0, srcW, srcH, 0, 0, W, H)
   const d = ctx.getImageData(0, 0, W, H); const p = d.data
-  if (whiteText) { whiteTextMask(p, W, H, scale); ctx.putImageData(d, 0, 0); return { url: cv.toDataURL('image/png'), offY: y0, offX: x0 } }
+  if (whiteText) { whiteTextMask(p, W, H, scale); ctx.putImageData(d, 0, 0); return { url: await toPng(cv), offY: y0, offX: x0 } }
   for (let i = 0; i < p.length; i += 4) {
     let g = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]
     if (invert) g = 255 - g
@@ -63,7 +106,7 @@ async function preprocess(image: string, scale: number, threshold: number | null
     p[i] = p[i + 1] = p[i + 2] = v
   }
   ctx.putImageData(d, 0, 0)
-  return { url: cv.toDataURL('image/png'), offY: y0, offX: x0 }
+  return { url: await toPng(cv), offY: y0, offX: x0 }
 }
 
 // Libellés d'icônes iOS : texte BLANC (avec une légère ombre). Un pixel est du texte s'il est
@@ -104,8 +147,22 @@ function whiteTextMask(p: Uint8ClampedArray, W: number, H: number, scale: number
 // concurrentes (ex. 2 iPhones en parallèle) se télescoperaient. Le mutex garde les
 // taps/attentes/uploads parallèles et ne sérialise QUE la reconnaissance.
 let ocrMutex: Promise<unknown> = Promise.resolve()
+let lastParams = ''   // réglages posés sur le worker (liste de caractères + mode) : reposés seulement s'ils changent
+// Le worker Tesseract (mémoire WASM qui ne fait que grossir) est RECRÉÉ toutes les 400 lectures et libéré après 2 min
+// sans lecture (fin des automatisations) — avant, il gardait sa taille maximale jusqu'à la fermeture de l'onglet.
+let ocrUses = 0, ocrBusy = false
+let idleTimer: ReturnType<typeof setTimeout> | null = null
 export async function ocrWords(image: string, whitelist?: string, opts?: OcrOpts): Promise<OcrWord[]> {
-  const run = () => ocrWordsInner(image, whitelist, opts)
+  const run = async () => {
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null }
+    if (ocrUses >= 400) { ocrUses = 0; await terminateOcr() }
+    ocrBusy = true
+    try { return await ocrWordsInner(image, whitelist, opts) }
+    finally {
+      ocrBusy = false
+      idleTimer = setTimeout(() => { idleTimer = null; if (!ocrBusy) void terminateOcr() }, 120_000)
+    }
+  }
   const p = ocrMutex.then(run, run)
   ocrMutex = p.then(() => undefined, () => undefined)
   return p
@@ -125,8 +182,10 @@ async function ocrWordsInner(image: string, whitelist?: string, opts?: OcrOpts):
   for (const psm of psms) {
     // On (re)définit TOUJOURS la whitelist : sinon un filtre chiffres posé à un appel
     // précédent resterait actif et empêcherait de relire des lettres (ex. « Instagram »).
-    await w.setParameters({ tessedit_char_whitelist: whitelist ?? '', tessedit_pageseg_mode: psm } as never)
+    const params = `${whitelist ?? ''}\u0000${psm}`
+    if (params !== lastParams) { await w.setParameters({ tessedit_char_whitelist: whitelist ?? '', tessedit_pageseg_mode: psm } as never); lastParams = params }
     const { data } = await w.recognize(src, undefined, { blocks: true })
+    ocrUses++
     type AnyWord = { text?: string; confidence?: number; bbox?: { x0: number; y0: number; x1: number; y1: number } }
     const blocks = (data as { blocks?: unknown[] }).blocks ?? []
     for (const block of blocks as Array<{ paragraphs?: unknown[] }>) {
@@ -155,17 +214,14 @@ async function ocrWordsInner(image: string, whitelist?: string, opts?: OcrOpts):
 // dans une bande verticale [yMin,yMax]. Les outils (Overlay, Captions…) sont gris → ignorés.
 // Renvoie le centre du plus gros amas bleu, en coordonnées de l'image d'origine. null si absent.
 export async function findBlueButton(image: string, yMin = 0.55, yMax = 1, xMin = 0, xMax = 1): Promise<{ cx: number; cy: number } | null> {
-  const img = await loadImg(image)
-  const W = img.naturalWidth, H = img.naturalHeight
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H
-  const ctx = cv.getContext('2d')!
-  ctx.drawImage(img, 0, 0)
+  const px = await decoded(image)
+  const W = px.W, H = px.H
   const y0 = Math.max(0, Math.round(yMin * H)), y1 = Math.min(H, Math.round(yMax * H))
   // Bande horizontale optionnelle : pour un bouton connu à droite (Next/Share), on
   // ignore le reste → évite qu'un amas bleu à gauche décale le centre (ex. « First draft »).
   const x0 = Math.max(0, Math.round(xMin * W)), x1 = Math.min(W, Math.round(xMax * W))
   const rows = Math.max(1, y1 - y0)
-  const data = ctx.getImageData(0, y0, W, rows).data
+  const data = rect(px, 0, y0, W, rows)
   let sx = 0, sy = 0, n = 0
   let minX = W, maxX = 0, minY = rows, maxY = 0
   for (let yy = 0; yy < rows; yy++) {
@@ -188,13 +244,10 @@ export async function findBlueButton(image: string, yMin = 0.55, yMax = 1, xMin 
 /** Pastilles bleues cochées (une par ligne de liste) dans une colonne : centres verticaux de chaque amas bleu
  *  (« Follow 5 or more people » : comptes pré-cochés à décocher). */
 export async function findBlueDots(image: string, xMin: number, xMax: number, yMin: number, yMax: number): Promise<{ cx: number; cy: number }[]> {
-  const img = await loadImg(image)
-  const W = img.naturalWidth, H = img.naturalHeight
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H
-  const ctx = cv.getContext('2d')!
-  ctx.drawImage(img, 0, 0)
+  const px = await decoded(image)
+  const W = px.W, H = px.H
   const x0 = Math.round(xMin * W), x1 = Math.round(xMax * W), y0 = Math.round(yMin * H), y1 = Math.round(yMax * H)
-  const data = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data
+  const data = rect(px, x0, y0, x1 - x0, y1 - y0)
   const bw = x1 - x0
   const out: { cx: number; cy: number }[] = []
   let start = -1, sx = 0, n = 0
@@ -218,13 +271,10 @@ export async function findBlueDots(image: string, xMin: number, xMax: number, yM
  *  multiple) dans la bande [yMin,yMax] : diamètre 4–8 % de la largeur, rempli, entouré de pixels NON blancs
  *  (une photo blanche sous un rond translucide ne compte pas). Centres en pixels de l'image d'origine. */
 export async function findWhiteDisks(image: string, yMin: number, yMax: number): Promise<{ cx: number; cy: number }[]> {
-  const img = await loadImg(image)
-  const W = img.naturalWidth, H = img.naturalHeight
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H
-  const ctx = cv.getContext('2d')!
-  ctx.drawImage(img, 0, 0)
+  const px = await decoded(image)
+  const W = px.W, H = px.H
   const y0 = Math.max(0, Math.round(yMin * H)), y1 = Math.min(H, Math.round(yMax * H)), rows = Math.max(1, y1 - y0)
-  const data = ctx.getImageData(0, y0, W, rows).data
+  const data = rect(px, 0, y0, W, rows)
   const white = (x: number, y: number) => { const i = (y * W + x) * 4; return data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240 }
   return whiteDisksIn(white, W, rows).map(d => ({ cx: d.cx, cy: d.cy + y0 }))
 }
@@ -269,12 +319,9 @@ export function whiteDisksIn(white: (x: number, y: number) => boolean, W: number
  *  couvrir un bouton d'Instagram (vu en vrai sur STEVIE10 : posé sur le « + », chaque tap ouvrait le sélecteur
  *  d'apps). Renvoie son centre en pixels, ou null. */
 export async function findAssistiveTouch(image: string): Promise<{ cx: number; cy: number } | null> {
-  const img = await loadImg(image)
-  const W = img.naturalWidth, H = img.naturalHeight
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H
-  const ctx = cv.getContext('2d')!
-  ctx.drawImage(img, 0, 0)
-  const data = ctx.getImageData(0, 0, W, H).data
+  const px = await decoded(image)
+  const W = px.W, H = px.H
+  const data = px.data
   return assistiveTouchIn((x, y) => { const i = (y * W + x) * 4; return [data[i], data[i + 1], data[i + 2]] }, W, H)
 }
 
@@ -318,11 +365,8 @@ export function assistiveTouchIn(rgb: (x: number, y: number) => [number, number,
 
 /** Couleur moyenne [r,g,b] d'un petit carré (rayon `r` px) autour d'un point en pixels. */
 export async function pixelRgb(image: string, x: number, y: number, r = 2): Promise<[number, number, number]> {
-  const img = await loadImg(image)
-  const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight
-  const ctx = cv.getContext('2d')!
-  ctx.drawImage(img, 0, 0)
-  const d = ctx.getImageData(Math.max(0, x - r), Math.max(0, y - r), 2 * r + 1, 2 * r + 1).data
+  const px = await decoded(image)
+  const d = rect(px, Math.max(0, x - r), Math.max(0, y - r), 2 * r + 1, 2 * r + 1)
   let R = 0, G = 0, B = 0, n = 0
   for (let i = 0; i < d.length; i += 4) { R += d[i]; G += d[i + 1]; B += d[i + 2]; n++ }
   return [R / n, G / n, B / n]
@@ -330,13 +374,10 @@ export async function pixelRgb(image: string, x: number, y: number, r = 2): Prom
 
 /** Luminance moyenne d'une zone (fractions de l'image) : case « appareil photo » de la galerie = sombre. */
 export async function meanLuma(image: string, x0: number, y0: number, x1: number, y1: number): Promise<number> {
-  const img = await loadImg(image)
-  const W = img.naturalWidth, H = img.naturalHeight
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H
-  const ctx = cv.getContext('2d')!
-  ctx.drawImage(img, 0, 0)
+  const px = await decoded(image)
+  const W = px.W, H = px.H
   const ax = Math.round(x0 * W), ay = Math.round(y0 * H), bw = Math.max(1, Math.round((x1 - x0) * W)), bh = Math.max(1, Math.round((y1 - y0) * H))
-  const d = ctx.getImageData(ax, ay, bw, bh).data
+  const d = rect(px, ax, ay, bw, bh)
   let s = 0
   for (let i = 0; i < d.length; i += 4) s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]
   return s / (d.length / 4)
@@ -344,6 +385,7 @@ export async function meanLuma(image: string, x0: number, y0: number, x1: number
 
 export async function terminateOcr(): Promise<void> {
   if (!workerP) return
-  try { const w = await workerP; await w.terminate() } catch { /* noop */ }
-  workerP = null
+  const wp = workerP
+  workerP = null; lastParams = ''   // un nouveau worker repart avec ses réglages par défaut
+  try { const w = await wp; await w.terminate() } catch { /* noop */ }
 }

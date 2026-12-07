@@ -2,6 +2,7 @@
 // setup / warm-up réussi ou raté est enregistré dans `post_runs` (une ligne par lancement, `type` = irt_<action>,
 // `details` = une entrée par compte traité) — table existante, aucun SQL. Partagé dans l'agence (RLS de post_runs).
 import { supabase } from './supabase'
+import { nf } from './intlCache'
 
 export type IrtAction = 'reel' | 'story' | 'carousel' | 'setup' | 'warmup'
 export const IRT_ACTIONS: IrtAction[] = ['reel', 'story', 'carousel', 'setup', 'warmup']
@@ -64,7 +65,7 @@ export function shortNum(n: number | null | undefined): string {
   if (n == null) return '—'
   if (n >= 999_500) return `${(n / 1e6).toFixed(n >= 99_950_000 ? 0 : 1).replace(/\.0$/, '')}M`
   if (n >= 10_000) return `${(n / 1000).toFixed(n >= 99_950 ? 0 : 1).replace(/\.0$/, '')}k`
-  return n.toLocaleString('fr-FR')
+  return nf('fr-FR').format(n)
 }
 /** Regroupe les entrées par compte (iPhone + compte), depuis `since` (ms). Pure. */
 export function aggregateResults(entries: IrtResultEntry[], since = 0): AccountResults[] {

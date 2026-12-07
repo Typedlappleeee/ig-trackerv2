@@ -215,7 +215,7 @@ function Tile({ item, type, thumb, media, on, theme, onToggle, onOpen, onDragSta
       {fresh && (
         <span style={{
           position: 'absolute', top: 8, left: 8, display: 'inline-flex', alignItems: 'center', height: 20, padding: '0 8px', boxSizing: 'border-box', borderRadius: 99,
-          background: 'rgba(10,10,11,0.7)', backdropFilter: 'blur(6px)', border: '1px solid rgba(74,222,128,0.35)', color: '#4ADE80', fontSize: 10.5, fontWeight: 750, letterSpacing: '.04em',
+          background: 'rgba(10,10,11,0.86)', border: '1px solid rgba(74,222,128,0.35)', color: '#4ADE80', fontSize: 10.5, fontWeight: 750, letterSpacing: '.04em',
         }}>NEUF</span>
       )}
 
@@ -2206,7 +2206,9 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
               gap: 12, padding: 16, WebkitUserSelect: 'none', userSelect: 'none',
             }}>
               {rendered.map((i, idx) => (
-                <div key={i.id} style={{ position: 'relative', minWidth: 0, display: 'grid' }}>
+                // tuiles hors écran ni dessinées ni mises en page (la grille grandit au défilement : des milliers de
+                // tuiles en fin de journée) — audit du 07/12/2026
+                <div key={i.id} style={{ position: 'relative', minWidth: 0, display: 'grid', contentVisibility: 'auto', containIntrinsicSize: 'auto 300px' }}>
                 <Tile
                   key={i.id} idx={idx} selecting={selecting} item={i} type={inferType(i)} showKind={kindF === 'all'} onFav={() => void toggleFav(i)} thumb={thumbFor(i)} media={mediaFor(i)} broken={isBroken(i)}
                   on={sel.has(i.id)} theme={theme} onToggle={(e) => toggleAt(idx, i.id, e.shiftKey)}

@@ -14,6 +14,7 @@ import { recentTools } from '@/lib/openTool'
 import ToolArt, { AutoContentArt } from '@/components/ToolArt'
 import { SPOT_KEYFRAMES } from '@/components/LaunchSpotlight'
 import { useTopReels, useFeedPhotos, sharpest, type TopReel } from '@/components/CineHero'
+import { nf } from '../lib/intlCache'
 
 const FAV_KEY = 'sf-fav-tools'
 function loadFavs(): string[] { try { const v = JSON.parse(localStorage.getItem(FAV_KEY) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
@@ -80,7 +81,7 @@ export function ReelsArt({ reels, n = 3, offset = 0 }: { reels: TopReel[]; n?: n
     </span>
   )
 }
-const compactFr = (n: number) => new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+const compactFr = (n: number) => nf('fr-FR', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 
 // ── Carte d'outil : aperçu animé arrondi, texte dessous (sans cadre autour) ──────
 export function ToolCard({ t, fav, onFav, onOpen, i, pick, art }: { t: Tool; fav: boolean; onFav?: () => void; onOpen: () => void; i: number; pick: (k: number) => string | null; art?: ReactNode }) {

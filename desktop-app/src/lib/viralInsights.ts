@@ -5,6 +5,7 @@
 //   • hashtags qui reviennent, avec leur ×normale moyenne.
 // « ×normale » = vues du Reel / vues habituelles du compte (score). Une médiane sur peu de Reels ne veut rien dire :
 // chaque résultat porte son nombre de Reels (`n`) et les « meilleurs » demandent un minimum. Fonctions pures + tests.
+import { dtf } from './intlCache'
 
 export interface InsightReel {
   views: number; likes: number; score: number; taken_at: string | null
@@ -26,7 +27,7 @@ export function median(v: number[]): number {
 export function parisDayHour(iso: string): { day: number; hour: number } | null {
   const t = Date.parse(iso)
   if (!Number.isFinite(t)) return null
-  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', weekday: 'short', hour: '2-digit', hour12: false }).formatToParts(new Date(t))
+  const p = dtf('en-GB', { timeZone: 'Europe/Paris', weekday: 'short', hour: '2-digit', hour12: false }).formatToParts(new Date(t))
   const wd = p.find(x => x.type === 'weekday')?.value ?? '', h = Number(p.find(x => x.type === 'hour')?.value ?? '0') % 24
   const day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(wd)
   return day < 0 ? null : { day, hour: h }

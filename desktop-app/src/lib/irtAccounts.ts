@@ -65,7 +65,7 @@ export function deviceAccounts(jobs: IrtJob[], known: string[] = [], live?: { at
 // ── Lectures des comptes faites À L'ÉCRAN de l'iPhone par ScaleFlow (quand iRemoTech refuse un scan trop rapproché) ──
 // Gardées dans ce navigateur et SIGNALÉES à toute l'appli (évènement « sf-irt-live ») : l'onglet Comptes, le Posting, la
 // Story, le warm-up… affichent tous la même liste, celle de la lecture la plus récente.
-const LIVE_KEY = 'sf-irt-live-accounts'
+export const LIVE_KEY = 'sf-irt-live-accounts'
 export type LiveRead = { at: number; accounts: string[] }
 export function loadLiveReads(): Record<string, LiveRead> { try { return JSON.parse(localStorage.getItem(LIVE_KEY) || '{}') } catch { return {} } }
 export function saveLiveRead(dev: string, accounts: string[]): Record<string, LiveRead> {
