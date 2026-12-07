@@ -7,8 +7,8 @@
 import type { OrgRole, PermOverrides } from './supabase'
 
 export type TeamRole = OrgRole | 'creator'
-/** Les seules pages d'un VA création (Banque, Genjutsu, Réglages réduits au profil). */
-export const CREATOR_PAGES = ['bank', 'blowGenjutsu', 'settings'] as const
+/** Les seules pages d'un VA création (Banque, Références des modèles, Genjutsu, Réglages réduits au profil). */
+export const CREATOR_PAGES = ['bank', 'refs', 'blowGenjutsu', 'settings'] as const
 export type CreatorPage = (typeof CREATOR_PAGES)[number]
 export const CREATOR_HOME: CreatorPage = 'bank'
 

@@ -19,8 +19,9 @@ describe('rôle VA création', () => {
     expect(roleUpdate('admin', { ...pg, creator: true })).toEqual({ role: 'admin', perm_overrides: pg })
     expect(roleUpdate('member', null)).toEqual({ role: 'member', perm_overrides: {} })
   })
-  it('pages permises : Banque, Genjutsu, Réglages ; le reste → Banque', () => {
+  it('pages permises : Banque, Références, Genjutsu, Réglages ; le reste → Banque', () => {
     expect(creatorPage('blowGenjutsu')).toBe('blowGenjutsu')
+    expect(creatorPage('refs')).toBe('refs')
     expect(creatorPage('settings')).toBe('settings')
     expect(creatorPage('irtPosting')).toBe('bank')
     expect(creatorPage('sfHome')).toBe('bank')

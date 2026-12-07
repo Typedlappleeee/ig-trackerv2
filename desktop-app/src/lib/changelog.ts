@@ -14,17 +14,17 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     id: '2026-12-07a',
     date: '2026-12-07',
-    title: { fr: 'Banque : références de chaque modèle', en: 'Library: references for each model' },
+    title: { fr: 'Nouvelle page « Références »', en: 'New “References” page' },
     items: {
       fr: [
-        'Banque › Modèles : nouveau bloc « 📌 Références » sur la modèle ouverte, avec ses comptes Instagram de référence (cliquables, partagés avec toute l’équipe).',
-        'Colle des liens Instagram de photos ou de Reels : ils sont téléchargés directement dans le dossier « Références » de la modèle. Un post déjà rangé n’est pas repris.',
-        'Disponible aussi pour les VA création.',
+        'Nouvelle page « Références » dans le menu (à côté de la Banque) : pour chaque modèle, ses comptes Instagram exemples et ses liens photos de référence.',
+        'Les comptes s’ouvrent d’un clic sur Instagram ; les liens (Instagram, Pinterest, Drive…) restent des liens, rien n’est téléchargé dans la Banque. Boutons pour copier la liste.',
+        'Partagée avec toute l’équipe, VA création compris.',
       ],
       en: [
-        'Library › Models: new “📌 References” block on the open model, with her reference Instagram accounts (clickable, shared with the whole team).',
-        'Paste Instagram links to photos or Reels: they are downloaded straight into the model’s “Références” folder. A post already saved there isn’t taken again.',
-        'Also available to Content VAs.',
+        'New “References” page in the menu (next to the Library): for each model, her example Instagram accounts and reference photo links.',
+        'Accounts open on Instagram in one click; links (Instagram, Pinterest, Drive…) stay links, nothing is downloaded into the Library. Buttons to copy the list.',
+        'Shared with the whole team, Content VAs included.',
       ],
     },
   },

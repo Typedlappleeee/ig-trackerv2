@@ -42,6 +42,7 @@ import ErrorBoundary from '@/components/ErrorBoundary'
 const BlowAutoPilot = lazy(() => import('@/pages/BlowAutoPilot').then(m => ({ default: m.BlowAutoPilot })))
 const Phones = lazy(() => import('@/pages/Phones'))
 const Bank = lazy(() => import('@/pages/Bank'))
+const ModelRefsPage = lazy(() => import('@/pages/ModelRefs'))
 const Proxies = lazy(() => import('@/pages/Proxies'))
 const Activity = lazy(() => import('@/pages/Activity'))
 const Health = lazy(() => import('@/pages/Health'))
@@ -264,6 +265,7 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
     : page === 'sfHome' ? <SfHome theme={theme} user={user} org={org} data={data} spaces={spaces} isAdmin={license.isSuperAdmin} canBlowsome={license.blowsome} onSpace={goSpace} onNavigate={setPage} onOpenTool={openT} />
     : page === 'explore' ? <Explore theme={theme} infra={infra} isAdmin={license.isSuperAdmin} onOpen={openT} user={user} org={org} />
     : page === 'bank' ? <Bank theme={theme} infra={infra} user={user} org={org} onNavigate={nav} />
+    : page === 'refs' ? <ModelRefsPage theme={theme} user={user} org={org} onNavigate={nav} />
     : page === 'studio' || page === 'blowTools' ? <Studio theme={theme} infra={infra} user={user} org={org} onNavigate={nav} />
     : page === 'blowContent' ? <BlowContent user={user} org={org} onNavigate={nav} />
     : page === 'links' ? <Links theme={theme} user={user} org={org} />

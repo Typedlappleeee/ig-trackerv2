@@ -83,15 +83,22 @@ describe('modèle universelle (aucun marché en particulier)', () => {
   })
 })
 
-import { igUsernamesFrom, refAccountsOfTags, refFolder } from './bankSpaces'
+import { igUsernamesFrom, refAccountsOfTags, refLinksOfTags, linksFrom } from './bankSpaces'
 describe('références d’une modèle', () => {
   it('comptes collés : @nom, nom, lien de profil ; jamais un lien de post', () => {
     expect(igUsernamesFrom('@Lina.Rose kenza_fr https://www.instagram.com/mia.demo/?igsh=abc instagram.com/zoe.x')).toEqual(['lina.rose', 'kenza_fr', 'mia.demo', 'zoe.x'])
     expect(igUsernamesFrom('https://www.instagram.com/reel/ABC123/ instagram.com/p/XYZ987 https://pinterest.com/x')).toEqual([])
     expect(igUsernamesFrom('@lina, @LINA')).toEqual(['lina'])
   })
-  it('lus depuis les tags de la modèle, dossier Références', () => {
-    expect(refAccountsOfTags(['model', 'market:fr', 'ref:lina', 'ref:mia'])).toEqual(['lina', 'mia'])
-    expect(refFolder('Kenza')).toBe('Kenza/Références')
+  it('liens de photos : https ajouté, suivi d’Instagram retiré, sans doublon', () => {
+    expect(linksFrom('instagram.com/p/ABC123/?igsh=xyz\nhttps://www.pinterest.com/pin/42/ texte https://www.instagram.com/p/ABC123/')).toEqual([
+      'https://instagram.com/p/ABC123/', 'https://www.pinterest.com/pin/42/', 'https://www.instagram.com/p/ABC123/',
+    ])
+    expect(linksFrom('pas un lien, juste du texte')).toEqual([])
+  })
+  it('lus depuis les tags de la modèle', () => {
+    const tags = ['model', 'market:fr', 'ref:lina', 'reflink:https://x.com/a', 'ref:mia']
+    expect(refAccountsOfTags(tags)).toEqual(['lina', 'mia'])
+    expect(refLinksOfTags(tags)).toEqual(['https://x.com/a'])
   })
 })

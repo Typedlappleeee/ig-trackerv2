@@ -16,7 +16,7 @@ export const SPACE_HOME: Record<InfraKey, PageKey> = { scaleflow: 'sfHome', veil
 const VIP: InfraKey[] = ['iremotech', 'blowsome', 'cloud']
 
 /** Pages communes : elles vivent dans l'espace ScaleFlow, quel que soit l'endroit d'où on les ouvre. */
-export const COMMON_PAGES: PageKey[] = ['sfHome', 'explore', 'bank', 'studio', 'blowTools', 'blowContent', 'blowGenjutsu', 'genjutsu', 'links', 'fbReels']
+export const COMMON_PAGES: PageKey[] = ['sfHome', 'explore', 'bank', 'refs', 'studio', 'blowTools', 'blowContent', 'blowGenjutsu', 'genjutsu', 'links', 'fbReels']
 /** Pages sans espace : elles s'ouvrent là où on est (réglages, abonnements, admin). */
 export const ANYWHERE_PAGES: PageKey[] = ['settings', 'pricing', 'admin']
 /** Pages propres à un ou plusieurs services (le 1er de la liste = celui où on va par défaut). */

@@ -116,16 +116,20 @@ export function groupFolders(folders: string[], models: string[]): { label: stri
 }
 
 
-// ── Références d'une modèle (demande du propriétaire, 07/12/2026 : « un endroit pour mettre les comptes exemple par
-// modèle, directement les IG référence » + « les liens de référence des photos, mais que ça aille dans la banque
-// référence d'une modèle précise ») : comptes Instagram de référence = tags `ref:<compte>` sur la ligne sentinelle de
-// la modèle (aucun SQL, partagés dans l'agence) ; photos de référence = dossier `<modèle>/Références`. ──
+// ── RÉFÉRENCES d'une modèle (page « Références », demandes du propriétaire du 07/12/2026 : « un endroit pour mettre
+// les comptes exemple par modèle, directement les IG référence » + « l'espace pour mettre les liens de référence des
+// photos », puis « met pas dans Banque » → page à part, les liens restent des liens). Rangées en tags sur la ligne
+// sentinelle de la modèle (aucun SQL, partagées dans l'agence, modifiables par un VA création) :
+// `ref:<compte>` = compte Instagram exemple, `reflink:<lien>` = lien de photo de référence. ──
 export const REF_PREFIX = 'ref:'
-export const REF_SUB = 'Références'
-export const refFolder = (model: string) => `${model}/${REF_SUB}`
+export const REF_LINK_PREFIX = 'reflink:'
+export const REF_LINKS_MAX = 300
 /** Comptes de référence d'une modèle, dans l'ordre d'ajout. Pure. */
 export const refAccountsOfTags = (tags: string[] | null | undefined): string[] =>
   (tags ?? []).filter(t => t.startsWith(REF_PREFIX)).map(t => t.slice(REF_PREFIX.length)).filter(Boolean)
+/** Liens de photos de référence d'une modèle, dans l'ordre d'ajout. Pure. */
+export const refLinksOfTags = (tags: string[] | null | undefined): string[] =>
+  (tags ?? []).filter(t => t.startsWith(REF_LINK_PREFIX)).map(t => t.slice(REF_LINK_PREFIX.length)).filter(Boolean)
 const IG_PATHS = new Set(['p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts', 'direct', 'share'])
 /** Comptes Instagram dans un texte collé : « @nom », « nom », lien de profil (avec ou sans https://, paramètres
  *  compris) ; un lien de post / Reel n'est pas un compte. Minuscules, sans doublon. Pure. */
@@ -140,6 +144,22 @@ export function igUsernamesFrom(text: string): string[] {
     else if (!/[/:]/.test(part)) { const m = part.replace(/^@/, '').match(/^[A-Za-z0-9._]{1,30}$/); name = m ? m[0] : null }
     const n = name?.toLowerCase().replace(/^\.+|\.+$/g, '')
     if (n && !out.includes(n)) out.push(n)
+  }
+  return out
+}
+/** Liens dans un texte collé (un par ligne, ou séparés par des espaces) : http(s)://… ou « site.com/… » sans
+ *  https:// (ajouté) ; paramètres de suivi d'Instagram (`igsh`, `utm_…`) retirés ; sans doublon. Pure. */
+export function linksFrom(text: string): string[] {
+  const out: string[] = []
+  for (const raw of text.split(/\s+/)) {
+    let part = raw.trim().replace(/[),.;]+$/, '')
+    if (!part) continue
+    if (!/^https?:\/\//i.test(part)) { if (!/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/\S*$/i.test(part)) continue; part = `https://${part}` }
+    let u: URL
+    try { u = new URL(part) } catch { continue }
+    for (const k of [...u.searchParams.keys()]) if (k === 'igsh' || k === 'igshid' || k.startsWith('utm_')) u.searchParams.delete(k)
+    const s = u.toString()
+    if (s.length <= 500 && !out.includes(s)) out.push(s)
   }
   return out
 }

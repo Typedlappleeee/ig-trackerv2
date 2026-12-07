@@ -21,10 +21,9 @@ import { niceBase, isUglyTitle, allocTitle, prefixFor } from '@/lib/niceTitle'
 import PoolManager, { POOL_PREFIX } from '@/components/PoolManager'
 import { BankFolderOptions } from '@/components/BankFolderOptions'
 import { folderTree, isWithin, parentOf, leafOf, joinPath, normPath, renamedPath, cleanSeg, setFolderFav, setFolderTag, ensureBankFolder } from '@/lib/bankFolders'
-import { OTHER_TAG, MODEL_TAG, COMMON_SPACE, stackCopies, baseTitle, proposeModelMoves, MODEL_MARKETS, marketTag, marketsOfTags, parseTemplate, templatePaths, groupModelsByMarket, toggleMarket, marketShows, UNIVERSAL, REF_PREFIX, refAccountsOfTags, refFolder, type ModelMarket } from '@/lib/bankSpaces'
+import { OTHER_TAG, MODEL_TAG, COMMON_SPACE, stackCopies, baseTitle, proposeModelMoves, MODEL_MARKETS, marketTag, marketsOfTags, parseTemplate, templatePaths, groupModelsByMarket, toggleMarket, marketShows, UNIVERSAL, type ModelMarket } from '@/lib/bankSpaces'
 import { loadTeamCache, pullTeam, updateTeam } from '@/lib/irtTeam'
 import { isCreator } from '@/lib/teamRoles'
-import ModelRefs from '@/components/ModelRefs'
 import { mediaKindOf, kindOfFile, extOfPath, isFav, withFav, AUDIO_MIME, AUDIO_EXT, type MediaKind } from '@/lib/mediaKind'
 
 // File System Access API (Chrome/Edge) — type minimal pour l'écriture streaming du ZIP.
@@ -257,7 +256,6 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
   const [openStacks, setOpenStacks] = useState<Set<string>>(new Set())
   const [arrange, setArrange] = useState<{ src: string; model: string; dest: string; on: boolean }[] | null>(null)
   const [modelMkts, setModelMkts] = useState<Record<string, ModelMarket[]>>({})
-  const [modelRefs, setModelRefs] = useState<Record<string, string[]>>({})   // comptes Instagram de référence (tags ref:)
   const [otherBanks, setOtherBanks] = useState<Set<string>>(new Set())
   // Logo (photo de profil) de chaque dossier / modèle / banque : image dans le stockage, chemin sur sa ligne sentinelle
   const [folderLogos, setFolderLogos] = useState<Record<string, string>>({})
@@ -339,7 +337,6 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
     }
     setOtherBanks(new Set(rows.filter(r => isSentinel(r) && (r.tags ?? []).includes(OTHER_TAG) && r.folder).map(r => normPath(r.folder as string))))
     setModelMkts(Object.fromEntries(rows.filter(r => isSentinel(r) && (r.tags ?? []).includes(MODEL_TAG) && r.folder).map(r => [normPath(r.folder as string), marketsOfTags(r.tags)])))
-    setModelRefs(Object.fromEntries(rows.filter(r => isSentinel(r) && (r.tags ?? []).includes(MODEL_TAG) && r.folder).map(r => [normPath(r.folder as string), refAccountsOfTags(r.tags)])))
     setModels([...new Set(rows.filter(r => isSentinel(r) && (r.tags ?? []).includes(MODEL_TAG) && r.folder).map(r => normPath(r.folder as string)))].sort((a, b) => a === COMMON_SPACE ? 1 : b === COMMON_SPACE ? -1 : a.localeCompare(b, 'fr', { sensitivity: 'base' })))
     // Médias en corbeille (deleted_at) exclus de la banque, listés à part (restaurable 7 j).
     setItems(rows.filter(r => !isSentinel(r) && !r.deleted_at))
@@ -1201,17 +1198,6 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
     setBankModeState('models'); try { localStorage.setItem('sf-bank-mode', 'models') } catch { /* noop */ }
     await load(); setSpace(p); setFolder('Tous')
   }
-  // Références d'une modèle : comptes Instagram = tags « ref:<compte> » de sa ligne sentinelle (partagés dans l'agence)
-  async function addModelRefs(model: string, names: string[]) {
-    setModelRefs(m => ({ ...m, [model]: [...(m[model] ?? []), ...names.filter(n => !(m[model] ?? []).includes(n))] }))
-    try { for (const n of names) await setFolderTag(bankScope, model, `${REF_PREFIX}${n}`, true); toast(names.length > 1 ? `${names.length} comptes de référence ajoutés.` : `@${names[0]} ajouté aux références.`, 'ok') }
-    catch (e) { toast(`Échec : ${e instanceof Error ? e.message : String(e)}`, 'bad'); void load() }
-  }
-  async function removeModelRef(model: string, name: string) {
-    setModelRefs(m => ({ ...m, [model]: (m[model] ?? []).filter(x => x !== name) }))
-    try { await setFolderTag(bankScope, model, `${REF_PREFIX}${name}`, false) }
-    catch (e) { toast(`Échec : ${e instanceof Error ? e.message : String(e)}`, 'bad'); void load() }
-  }
   async function saveModelMarkets(model: string, mkts: ModelMarket[]) {
     for (const m of MODEL_MARKETS) await setFolderTag(bankScope, model, marketTag(m.k), mkts.includes(m.k))
     setModelMkts(x => ({ ...x, [model]: mkts }))
@@ -1970,13 +1956,6 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
             </label>
           </span>
         </div>
-      )}
-      {tab === 'media' && spaceOn && !otherBanks.has(space) && (
-        <ModelRefs theme={theme} model={space} refs={modelRefs[space] ?? []} refCount={items.filter(i => isWithin(i.folder, refFolder(space))).length}
-          userId={user.id} orgId={currentOrg?.id ?? null}
-          onAddRefs={names => void addModelRefs(space, names)} onRemoveRef={n => void removeModelRef(space, n)}
-          onOpenFolder={() => { void ensureBankFolder(bankScope, refFolder(space)).then(() => load()).catch(() => undefined); setFolder(refFolder(space)) }}
-          onImported={() => void load()} />
       )}
       {modelForm && (
         <Modal theme={theme} title={modelForm.edit ? `${otherBanks.has(modelForm.edit) ? 'Banque' : 'Modèle'} « ${modelForm.edit} »` : modelForm.other ? 'Nouvelle banque hors modèle' : 'Nouvelle modèle'} onClose={() => setModelForm(null)}>

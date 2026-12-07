@@ -12,7 +12,7 @@ import SpaceMark from '@/components/SpaceMark'
 import { COMMON_SPACES } from '@/lib/spaces'
 
 export type PageKey =
-  | 'sfHome' | 'fbReels'
+  | 'sfHome' | 'fbReels' | 'refs'
   | 'hub'
   | 'cloud' | 'phones' | 'proxies' | 'bank' | 'activity' | 'connections'
   | 'flows' | 'recipes' | 'publish' | 'automation' | 'warmup' | 'flowBuilder'
@@ -24,6 +24,7 @@ export type PageKey =
   | 'admin'
   | 'settings'
 
+const REFS_ICON = 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'
 const GENJUTSU_ICON = 'M15 4V2|M15 16v-2|M8 9h2|M20 9h2|M17.8 11.8L19 13|M15 9h.01|M17.8 6.2L19 5|M3 21l9-9|M12.2 6.2L11 5'
 interface NavItem { k: PageKey; l: string; i: string; n?: number; soon?: string; out?: boolean; arg?: Record<string, unknown> }   // out = raccourci vers l'espace commun ; arg = onglet précis de la page
 interface NavSection { g: string | null; items: NavItem[] }
@@ -57,6 +58,7 @@ function navFor(infra: InfraKey, phoneCount: number | null, videoCount: number |
       ] },
       { g: 'Contenu', items: [
         { k: 'bank', l: 'Banque', i: IC.bank, n: videoCount ?? undefined },
+        { k: 'refs', l: 'Références', i: REFS_ICON },
         { k: 'studio', l: 'Studio vidéo', i: IC.studio },
         { k: 'blowContent', l: 'Auto-contenu', i: IC.bolt },
       ] },
@@ -172,6 +174,7 @@ export function spaceNav(infra: InfraKey, o: { phoneCount: number | null; videoC
 export function creatorNav(videoCount: number | null): NavSection[] {
   return [{ g: null, items: [
     { k: 'bank', l: 'Banque', i: IC.bank, n: videoCount ?? undefined },
+    { k: 'refs', l: 'Références', i: REFS_ICON },
     { k: 'blowGenjutsu', l: 'Genjutsu ✦', i: GENJUTSU_ICON },
   ] }]
 }
@@ -190,7 +193,7 @@ const MOBILE_LABEL: Partial<Record<PageKey, string>> = { irtResultats: 'Suivi', 
 
 /** Nom de chaque page dans le fil d'Ariane (précédé du nom de l'espace). */
 const TITLES: Record<PageKey, string> = {
-  sfHome: 'Accueil', fbReels: 'Reels Facebook (API)', hub: 'Tableau de bord', cloud: 'Mes appareils', phones: 'Téléphones', proxies: 'Proxies', bank: 'Banque', activity: 'Activité',
+  sfHome: 'Accueil', fbReels: 'Reels Facebook (API)', refs: 'Références', hub: 'Tableau de bord', cloud: 'Mes appareils', phones: 'Téléphones', proxies: 'Proxies', bank: 'Banque', activity: 'Activité',
   connections: 'Connexions IG', flows: 'Automatisation', recipes: 'Mes séquences', publish: 'Publication', automation: 'Automatisation', warmup: 'Warmup',
   flowBuilder: 'Flow Builder', studio: 'Studio vidéo', insights: 'Performances', health: 'Santé des comptes',
   blowParc: 'Phone Farm', blowAuto: 'Pilote Auto', blowContent: 'Auto-contenu', blowTools: 'Studio vidéo', blowGenjutsu: 'Genjutsu', blowDuo: 'DuoPlus',
