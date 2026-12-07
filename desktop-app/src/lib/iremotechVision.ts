@@ -3721,15 +3721,32 @@ export async function settleToFeed(key: string, deviceId: string, hooks?: Vision
 }
 
 /** Le nom lu par l'OCR est-il le nom tapé (au bruit de lecture près : 5↔s, 0↔o, 1↔l…) ? */
-export function sameUsername(typed: string, read: string): boolean {
-  const n = (v: string) => v.toLowerCase().replace(/5/g, 's').replace(/0/g, 'o').replace(/[1i|]/g, 'l').replace(/8/g, 'b').replace(/6/g, 'g').replace(/2/g, 'z')
-  const a = n(typed), b = n(read)
-  if (a === b) return true
-  // distance d'édition ≤ 2 (un caractère mal lu / manqué)
+/** Distance entre un identifiant attendu et un identifiant lu à l'écran (0 = identique ; OCR : 5↔s, 0↔o, 1↔l…).
+ *  Deux comptes « FRÈRES » — mêmes lettres, chiffres différents (`kenza.fr1` / `kenza.fr2`, `lina` / `lina2`) — ne sont
+ *  JAMAIS le même compte : Infinity (06/12/2026 : deux Reels à chaque passage sur un compte — la bascule vers son frère
+ *  du même iPhone était « confirmée » sur lui, distance 1, et le post du frère partait sur le mauvais compte). Pure. */
+export function usernameDistance(typed: string, read: string): number {
+  const raw = (v: string) => v.toLowerCase().replace(/^@/, '')
+  const ta = raw(typed), rb = raw(read)
+  if (ta === rb) return 0
+  const skel = (v: string) => v.replace(/[0-9]/g, ''), digits = (v: string) => v.replace(/[^0-9]/g, '')
+  if (skel(ta) === skel(rb) && digits(ta) !== digits(rb)) return Infinity
+  const n = (v: string) => v.replace(/5/g, 's').replace(/0/g, 'o').replace(/[1i|]/g, 'l').replace(/8/g, 'b').replace(/6/g, 'g').replace(/2/g, 'z')
+  const a = n(ta), b = n(rb)
+  if (a === b) return 0
+  // distance d'édition (un caractère mal lu / manqué)
   const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
   for (let j = 1; j <= b.length; j++) d[0][j] = j
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-  return d[a.length][b.length] <= 2
+  return d[a.length][b.length]
+}
+export const sameUsername = (typed: string, read: string): boolean => usernameDistance(typed, read) <= 2
+/** Parmi des candidats, celui dont l'identifiant est le PLUS PROCHE (≤ 2) — jamais « le premier qui ressemble » (un
+ *  compte frère listé avant le bon passait). null si aucun. Pure. */
+export function closestUsername<T>(items: T[], dist: (x: T) => number): T | null {
+  let best: T | null = null, bd = 3
+  for (const x of items) { const d = dist(x); if (d < bd) { bd = d; best = x } }
+  return best
 }
 
 /** Valeur lue dans le champ Username (mot type identifiant sur la ligne du champ), null si illisible. */
@@ -5033,7 +5050,7 @@ export async function switchAccountByVision(key: string, deviceId: string, usern
     const top = addAccountRowY(all) ?? scr.H
     // la liste des comptes est à l'écran : elle est signalée (gratuitement, sans scan) → mise à jour des comptes partout
     if (k === 0) { const seen = sheetUsernames(all, scr.W, scr.H); if (seen.length) for (const fn of accountsSeenListeners) try { fn(deviceId, seen) } catch { /* noop */ } }
-    const row = all.find(o => o.cy > scr.H * 0.25 && o.cy < top && sameUsername(u, o.text.toLowerCase().replace(/[^a-z0-9._]/g, '')))
+    const row = closestUsername(all.filter(o => o.cy > scr.H * 0.25 && o.cy < top), o => usernameDistance(u, o.text.toLowerCase().replace(/[^a-z0-9._]/g, '')))
     if (!row) { const lu = sheetUsernames(all, scr.W, scr.H); if (lu.length >= 2) NOT_IN_LIST.add(deviceId); hooks?.log?.(`❌ @${u} n’est pas dans la liste des comptes de cet iPhone (lu : ${lu.map(x => '@' + x).join(', ') || 'rien'})`); if (lu.length >= 2) hooks?.log?.('   → compte déconnecté de cet iPhone (ou banni) : reconnecte-le dans Instagram (retiré de la liste ScaleFlow à la lecture suivante)'); await closeAccountSheet(key, deviceId, scr.W, scr.H); return false }
     const dots = shot ? await findBlueDots(shot, 0.8, 0.95, 0.25, 0.95) : []
     if (dots.some(d => Math.abs(d.cy - row.cy) < 20)) {
@@ -5137,7 +5154,7 @@ export function profileHeaderUsername(words: { text: string; cx: number; cy: num
   const low = lowProfileName(words, W, H)?.text
   if (low && !cands.includes(low)) cands.push(low)
   for (const t of cands) {
-    const k = known.find(k => sameUsername(k, t) || (t.endsWith('v') && sameUsername(k, t.slice(0, -1))))
+    const k = closestUsername(known, k => Math.min(usernameDistance(k, t), t.endsWith('v') ? usernameDistance(k, t.slice(0, -1)) : Infinity))
     if (k) return k
   }
   return cands[0] ?? null

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
 vi.mock('./iremotech', () => ({ snapshot: vi.fn(), sendAction: vi.fn(), deviceIp: vi.fn() }))
-import { sortContainerNames, pickerRows, classifySignup, decideEndScreen, sameUsername, sheetUsernames } from './iremotechVision'
+import { sortContainerNames, pickerRows, classifySignup, decideEndScreen, sameUsername, sheetUsernames, closestUsername, usernameDistance, profileHeaderUsername } from './iremotechVision'
 
 describe('iRemoTech — containers détectés', () => {
   it('Default en premier puis ordre numérique, sans doublon ni bruit OCR', () => {
@@ -96,5 +96,28 @@ describe('iRemoTech — comptes d’un iPhone non jailbreaké (feuille de bascul
   it('page Profil (boutons « Add photo / Add bio ») : pas une feuille de comptes', () => {
     const w = (text: string, cx: number, cy: number) => ({ text, cx, cy })
     expect(sheetUsernames([w('Edit', 100, 240), w('complete', 120, 357), w('Add', 130, 635), w('photo', 170, 635)], 406, 720)).toEqual([])
+  })
+})
+
+describe('comptes frères du même iPhone (deux Reels par passage, 06/12/2026)', () => {
+  it('mêmes lettres, chiffres différents = jamais le même compte', () => {
+    expect(sameUsername('kenza.fr2', 'kenza.fr1')).toBe(false)
+    expect(sameUsername('lina.rose', 'lina.rose2')).toBe(false)
+    expect(sameUsername('kenza2fr', 'kenza3fr')).toBe(false)
+    expect(usernameDistance('kenza.fr2', 'kenza.fr1')).toBe(Infinity)
+  })
+  it('les erreurs de lecture restent tolérées', () => {
+    expect(sameUsername('kenza.fr1', 'kenza.frl')).toBe(true)      // 1 lu « l »
+    expect(sameUsername('maevalwyemg5h', 'maevalwyemgsh')).toBe(true)
+    expect(sameUsername('lina.rose', 'lina.rase')).toBe(true)
+  })
+  it('liste des comptes : la ligne LA PLUS PROCHE, pas la première qui ressemble', () => {
+    const rows = [{ text: 'kenza.fr1', y: 1 }, { text: 'kenza.fr2', y: 2 }]
+    expect(closestUsername(rows, r => usernameDistance('kenza.fr2', r.text))?.y).toBe(2)
+    expect(closestUsername([{ text: 'kenza.fr1', y: 1 }], r => usernameDistance('kenza.fr2', r.text))).toBeNull()
+  })
+  it('nom du profil : le frère lu n’est pas pris pour le compte visé', () => {
+    const words = [{ text: 'kenza.fr1', cx: 200, cy: 50 }]
+    expect(profileHeaderUsername(words, 400, 800, ['kenza.fr2'])).toBe('kenza.fr1')
   })
 })

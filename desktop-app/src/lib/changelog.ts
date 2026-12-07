@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07b',
+    date: '2026-12-07',
+    title: { fr: 'iRemoTech : plus de post sur le mauvais compte', en: 'iRemoTech: no more posts on the wrong account' },
+    items: {
+      fr: [
+        'Deux comptes d’un même iPhone dont le nom ne diffère que d’un chiffre (ex. « modele.fr1 » et « modele.fr2 ») étaient pris pour le même : la bascule vers l’un était « confirmée » sur l’autre, et son post partait sur le mauvais compte (deux Reels par passage sur l’un, aucun sur l’autre).',
+        'Désormais deux noms qui ne diffèrent que par leurs chiffres ne sont jamais confondus, et dans la liste des comptes c’est la ligne la plus proche du nom visé qui est choisie. Si le compte n’est pas trouvé, rien n’est publié.',
+      ],
+      en: [
+        'Two accounts on the same iPhone whose names only differ by a digit (e.g. “model.fr1” and “model.fr2”) were taken for the same one: switching to one was “confirmed” on the other, and its post went to the wrong account (two Reels per run on one, none on the other).',
+        'Now two names that only differ by their digits are never mixed up, and in the account list the row closest to the target name is picked. If the account isn’t found, nothing is posted.',
+      ],
+    },
+  },
+  {
     id: '2026-12-07a',
     date: '2026-12-07',
     title: { fr: 'Nouvelle page « Références »', en: 'New “References” page' },
