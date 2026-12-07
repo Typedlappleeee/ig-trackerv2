@@ -1,11 +1,12 @@
 import '@/lib/mobile'
+import { readPageLink, pageHash, type PageLink } from '@/lib/pageLink'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { themeFor, type InfraKey } from '@/lib/theme'
 import { useOrg, useHubData, firstNameFrom } from '@/lib/data'
 import { useLicense } from '@/lib/license'
-import Shell, { type PageKey } from '@/Shell'
+import Shell, { isPageKey, type PageKey } from '@/Shell'
 import Home from '@/pages/Home'
 import { CREATOR_HOME, creatorMode, creatorPage } from '@/lib/teamRoles'
 import { PREVIEW_KEY, canPreview, isPreviewRole, previewLicense, previewOrg, previewUsable, previewLabel, type PreviewRole } from '@/lib/rolePreview'
@@ -200,6 +201,37 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
   }
   // Ouvre un outil précis du catalogue (accueil, Tous les outils) : bon onglet / format, dans son espace.
   const openT = (t: Tool) => openTool(setPage, t.page, t.arg, t.id)
+
+  // ── Un lien par page (demande du propriétaire, 07/12/2026 : « chaque onglet a un lien ») ──────────────────────
+  // Adresse `#/<espace>/<page>` (lib/pageLink.ts) : copiable, rouvre la même page, boutons Précédent / Suivant du
+  // navigateur. Le lien d'arrivée n'est appliqué qu'une fois la licence et l'équipe lues, par `setPage` : il ne peut
+  // ouvrir qu'un espace permis (VA création compris). Pas dans l'aperçu local (`start`).
+  const access = !org.loading && !license.loading
+  const linkIn = useRef<PageLink<PageKey> | null>(start ? null : readPageLink(window.location.hash, isPageKey))
+  const linkApplied = useRef(!linkIn.current)
+  const skipWrite = useRef(false) // le rendu où le lien est appliqué montre encore l'ancienne page : ne pas l'écrire
+  useEffect(() => {
+    if (!access || linkApplied.current) return
+    linkApplied.current = true
+    skipWrite.current = true
+    if (linkIn.current) setPage(linkIn.current.page, linkIn.current.space)
+  }, [access]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (start || !linkApplied.current) return
+    if (skipWrite.current) { skipWrite.current = false; return }
+    const want = pageHash(infra, page)
+    if (window.location.hash === want) return
+    try {
+      if (/^#\/./.test(window.location.hash)) history.pushState(null, '', want)
+      else history.replaceState(null, '', window.location.pathname + window.location.search + want)
+    } catch { /* bac à sable */ }
+  })
+  useEffect(() => {
+    if (start) return
+    const onPop = () => { const l = readPageLink(window.location.hash, isPageKey); if (l && access) setPage(l.page, l.space) }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  })
 
   // Baux anti-coût des téléphones (phoneWatch) : inscrits au nom de l'utilisateur / org courants.
   useEffect(() => { setLeaseOwner({ userId: user.id, orgId: org.currentOrg?.id ?? null }) }, [user.id, org.currentOrg?.id])

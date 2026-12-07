@@ -31,6 +31,21 @@ export const CHANGELOG: ChangelogEntry[] = [
     },
   },
   {
+    id: '2026-12-07c',
+    date: '2026-12-07',
+    title: { fr: 'Un lien par page + Références sans modèle', en: 'One link per page + References without a model' },
+    items: {
+      fr: [
+        'Chaque page a maintenant son propre lien dans la barre d’adresse : copie-le pour l’envoyer ou le mettre en favori, il rouvre directement la bonne page. Les boutons Précédent / Suivant du navigateur passent d’une page à l’autre.',
+        'La page Références s’ouvre sur « Aucune (général) » : les comptes Instagram exemples et les liens photos s’ajoutent sans choisir de modèle. Le menu « Modèle » reste là pour ranger des références propres à une modèle.',
+      ],
+      en: [
+        'Every page now has its own link in the address bar: copy it to share or bookmark it, it reopens the right page directly. The browser’s Back / Forward buttons move between pages.',
+        'The References page opens on “None (general)”: example Instagram accounts and photo links can be added without picking a model. The “Model” menu is still there for references specific to one model.',
+      ],
+    },
+  },
+  {
     id: '2026-12-07b',
     date: '2026-12-07',
     title: { fr: 'iRemoTech : plus de post sur le mauvais compte', en: 'iRemoTech: no more posts on the wrong account' },

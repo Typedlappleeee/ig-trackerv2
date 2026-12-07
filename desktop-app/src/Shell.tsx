@@ -192,6 +192,8 @@ const MOBILE_TABS: Record<InfraKey, PageKey[]> = {
 const MOBILE_LABEL: Partial<Record<PageKey, string>> = { irtResultats: 'Suivi', explore: 'Outils', hub: 'Accueil', phones: 'Téléphones', cloud: 'Appareils', studio: 'Studio' }
 
 /** Nom de chaque page dans le fil d'Ariane (précédé du nom de l'espace). */
+/** Vrai si `p` est une page de l'appli (liens `#/espace/page`, lib/pageLink.ts). */
+export const isPageKey = (p: string): p is PageKey => Object.prototype.hasOwnProperty.call(TITLES, p)
 const TITLES: Record<PageKey, string> = {
   sfHome: 'Accueil', fbReels: 'Reels Facebook (API)', refs: 'Références', hub: 'Tableau de bord', cloud: 'Mes appareils', phones: 'Téléphones', proxies: 'Proxies', bank: 'Banque', activity: 'Activité',
   connections: 'Connexions IG', flows: 'Automatisation', recipes: 'Mes séquences', publish: 'Publication', automation: 'Automatisation', warmup: 'Warmup',
