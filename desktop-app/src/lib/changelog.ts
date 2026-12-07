@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07c',
+    date: '2026-12-07',
+    title: { fr: 'Équipe : inviter un compte qui vient d’être créé', en: 'Team: invite an account that was just created' },
+    items: {
+      fr: [
+        'Inviter quelqu’un qui venait de créer son compte ScaleFlow affichait « Aucun compte ScaleFlow avec cet email » : un compte qui n’est encore dans aucune de tes agences t’était invisible.',
+        'La recherche et l’ajout se font maintenant côté serveur, réservés au propriétaire et aux admins de l’agence.',
+      ],
+      en: [
+        'Inviting someone who had just created their ScaleFlow account showed “No ScaleFlow account with this email”: an account not yet in any of your agencies was invisible to you.',
+        'The lookup and the add now happen on the server, restricted to the agency owner and admins.',
+      ],
+    },
+  },
+  {
     id: '2026-12-07b',
     date: '2026-12-07',
     title: { fr: 'iRemoTech : plus de post sur le mauvais compte', en: 'iRemoTech: no more posts on the wrong account' },

@@ -234,13 +234,25 @@ function TeamTab({ theme, user, org, onPreview }: { theme: Theme; user: User; or
     if (!e || !currentOrg) return
     setInviting(true)
     try {
+      const done = () => { toast(inviteRole === 'creator' ? `${e} a rejoint l’équipe en VA création (Banque et Genjutsu seulement).` : `${e} a rejoint l’équipe.`, 'ok'); setEmail(''); void load() }
+      // Recherche + ajout côté base (SQL 20261207_invite_member.sql) : la table des profils ne montre pas les comptes
+      // hors de l'agence, une personne qui vient de créer son compte y est donc invisible.
+      const rpc = await supabase.rpc('sf_invite_member', { p_org: currentOrg.id, p_email: e, p_creator: inviteRole === 'creator' })
+      if (!rpc.error) {
+        if (rpc.data === 'added') { done(); return }
+        if (rpc.data === 'exists') { toast('Cette personne est déjà membre.', 'info'); return }
+        toast('Aucun compte ScaleFlow avec cet email — vérifie l’orthographe, ou la personne doit d’abord créer son compte.', 'bad', 6000); return
+      }
+      const missing = /sf_invite_member|PGRST202|schema cache/i.test(`${rpc.error.code} ${rpc.error.message}`)
+      if (!missing) { toast(`Échec : ${/not_admin/.test(rpc.error.message) ? 'seuls le propriétaire et les admins peuvent inviter.' : rpc.error.message}`, 'bad'); return }
+      // Ancien chemin (SQL pas encore collé) : ne trouve que les comptes déjà visibles.
       const { data: prof } = await supabase.from('profiles').select('id').ilike('email', e).maybeSingle()
-      if (!prof?.id) { toast('Aucun compte ScaleFlow avec cet email — la personne doit d’abord créer son compte.', 'bad', 6000); return }
+      if (!prof?.id) { toast('Compte introuvable : colle d’abord le SQL « 20261207_invite_member.sql » dans Supabase (sans lui, un compte qui n’est dans aucune de tes agences reste invisible).', 'bad', 9000); return }
       const { data: existing } = await supabase.from('organization_members').select('id').eq('org_id', currentOrg.id).eq('user_id', prof.id).maybeSingle()
       if (existing) { toast('Cette personne est déjà membre.', 'info'); return }
       const { error } = await supabase.from('organization_members').insert({ org_id: currentOrg.id, user_id: prof.id, ...roleUpdate(inviteRole, {}) })
       if (error) { toast(`Échec : ${error.message}`, 'bad'); return }
-      toast(inviteRole === 'creator' ? `${e} a rejoint l’équipe en VA création (Banque et Genjutsu seulement).` : `${e} a rejoint l’équipe.`, 'ok'); setEmail(''); void load()
+      done()
     } finally { setInviting(false) }
   }
   async function setRole(m: MemberRow, r: TeamRole) {

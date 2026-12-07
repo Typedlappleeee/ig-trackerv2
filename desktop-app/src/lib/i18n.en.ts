@@ -5273,6 +5273,9 @@ export const EN: Dict = {
     "Les liens restent des liens : rien n’est téléchargé.": "Links stay links: nothing is downloaded.",
     "Ajouter les liens": "Add the links",
     "Références": "References",
+    "Aucun compte ScaleFlow avec cet email — vérifie l’orthographe, ou la personne doit d’abord créer son compte.": "No ScaleFlow account with this email — check the spelling, or the person must create their account first.",
+    "seuls le propriétaire et les admins peuvent inviter.": "only the owner and admins can invite.",
+    "Compte introuvable : colle d’abord le SQL « 20261207_invite_member.sql » dans Supabase (sans lui, un compte qui n’est dans aucune de tes agences reste invisible).": "Account not found: first paste the SQL “20261207_invite_member.sql” in Supabase (without it, an account that isn’t in any of your agencies stays invisible).",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
