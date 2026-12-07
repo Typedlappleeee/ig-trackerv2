@@ -115,3 +115,31 @@ export function groupFolders(folders: string[], models: string[]): { label: stri
   return out.filter(g => g.paths.length)
 }
 
+
+// ── Références d'une modèle (demande du propriétaire, 07/12/2026 : « un endroit pour mettre les comptes exemple par
+// modèle, directement les IG référence » + « les liens de référence des photos, mais que ça aille dans la banque
+// référence d'une modèle précise ») : comptes Instagram de référence = tags `ref:<compte>` sur la ligne sentinelle de
+// la modèle (aucun SQL, partagés dans l'agence) ; photos de référence = dossier `<modèle>/Références`. ──
+export const REF_PREFIX = 'ref:'
+export const REF_SUB = 'Références'
+export const refFolder = (model: string) => `${model}/${REF_SUB}`
+/** Comptes de référence d'une modèle, dans l'ordre d'ajout. Pure. */
+export const refAccountsOfTags = (tags: string[] | null | undefined): string[] =>
+  (tags ?? []).filter(t => t.startsWith(REF_PREFIX)).map(t => t.slice(REF_PREFIX.length)).filter(Boolean)
+const IG_PATHS = new Set(['p', 'reel', 'reels', 'tv', 'stories', 'explore', 'accounts', 'direct', 'share'])
+/** Comptes Instagram dans un texte collé : « @nom », « nom », lien de profil (avec ou sans https://, paramètres
+ *  compris) ; un lien de post / Reel n'est pas un compte. Minuscules, sans doublon. Pure. */
+export function igUsernamesFrom(text: string): string[] {
+  const out: string[] = []
+  for (const raw of text.split(/[\s,;]+/)) {
+    const part = raw.trim()
+    if (!part) continue
+    let name: string | null = null
+    const link = part.match(/instagram\.com\/([A-Za-z0-9._]{1,30})(?:[/?#]|$)/i)
+    if (link) name = IG_PATHS.has(link[1].toLowerCase()) ? null : link[1]
+    else if (!/[/:]/.test(part)) { const m = part.replace(/^@/, '').match(/^[A-Za-z0-9._]{1,30}$/); name = m ? m[0] : null }
+    const n = name?.toLowerCase().replace(/^\.+|\.+$/g, '')
+    if (n && !out.includes(n)) out.push(n)
+  }
+  return out
+}

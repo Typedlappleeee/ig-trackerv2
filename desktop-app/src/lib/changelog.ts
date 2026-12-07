@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07a',
+    date: '2026-12-07',
+    title: { fr: 'Banque : références de chaque modèle', en: 'Library: references for each model' },
+    items: {
+      fr: [
+        'Banque › Modèles : nouveau bloc « 📌 Références » sur la modèle ouverte, avec ses comptes Instagram de référence (cliquables, partagés avec toute l’équipe).',
+        'Colle des liens Instagram de photos ou de Reels : ils sont téléchargés directement dans le dossier « Références » de la modèle. Un post déjà rangé n’est pas repris.',
+        'Disponible aussi pour les VA création.',
+      ],
+      en: [
+        'Library › Models: new “📌 References” block on the open model, with her reference Instagram accounts (clickable, shared with the whole team).',
+        'Paste Instagram links to photos or Reels: they are downloaded straight into the model’s “Références” folder. A post already saved there isn’t taken again.',
+        'Also available to Content VAs.',
+      ],
+    },
+  },
+  {
     id: '2026-12-06f',
     date: '2026-12-06',
     title: { fr: 'Banque : modèle « 🌍 Universelle »', en: 'Library: “🌍 Universal” model' },
