@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07g',
+    date: '2026-12-07',
+    title: { fr: 'Suivi des comptes : choix de l’API des stats', en: 'Account tracking: choice of stats API' },
+    items: {
+      fr: [
+        'Nouveau menu « Stats : HikerAPI / Trendlytic (test) » dans Suivi des comptes : « Relire les stats » utilise l’API choisie sur ce PC.',
+        'Avec Trendlytic, seuls les comptes affichés par les filtres sont relus (environ 1 min pour 2 comptes, 2 jetons par compte). Les lectures automatiques et le scan du serveur restent sur HikerAPI.',
+      ],
+      en: [
+        'New “Stats: HikerAPI / Trendlytic (test)” menu in Account tracking: “Re-read stats” uses the API chosen on this PC.',
+        'With Trendlytic, only the accounts shown by the filters are re-read (about 1 min for 2 accounts, 2 tokens per account). Automatic reads and the server scan stay on HikerAPI.',
+      ],
+    },
+  },
+  {
     id: '2026-12-07f',
     date: '2026-12-07',
     title: { fr: 'Références : les posts Instagram en photos', en: 'References: Instagram posts as photos' },

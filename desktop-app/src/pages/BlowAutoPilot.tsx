@@ -59,7 +59,7 @@ import { MARKETS, DEFAULT_PROMPTS, marketPrompt, saveMarketPrompt, generateMarke
 import { useConnections } from '@/lib/connections'
 import { startIrtLog, loadIrtResults, aggregateResults, startOfToday, shortNum, type IrtResultEntry } from '@/lib/irtResults'
 import { isSpoofCopy } from '@/lib/bankSpaces'
-import { fetchIgStats, staleAccounts, recentlyTried, mergeStats, loadStatsCache, pullIgStats, saveIgStats, liveViral, type IgStat } from '@/lib/irtStats'
+import { fetchIgStats, staleAccounts, recentlyTried, mergeStats, loadStatsCache, pullIgStats, saveIgStats, liveViral, type IgStat, type StatsApi } from '@/lib/irtStats'
 import { listJobs, scanAccountsAndWait, queueAccountScan, stopDevices, releaseDevices, accountStatusAndWait, type IrtJob } from '@/lib/iremotech'
 import { claudeStatus } from '@/lib/claude'
 import { loadDevContainers, saveDevContainers, updateDevContainers, addDevContainer, removeDevContainer, loadStoryLink, saveStoryLink, setContainerScope, pullContainers, subscribeContainers, containersWrittenAt } from '@/lib/irtContainers'
@@ -355,7 +355,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     return () => { alive = false; clearInterval(t); clearTimeout(slow) }
   }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const teamRef = useRef(team); teamRef.current = team
-  const refreshIgStats = async (force = false, only?: string[]): Promise<number> => {
+  const refreshIgStats = async (force = false, only?: string[], api: StatsApi = 'hiker'): Promise<number> => {
     if (!irt.key || statsBusy.current) return 0
     // iPhones jailbreak exclus des stats (demande du 27/11/2026)
     const all = (only ?? Object.entries(conts).filter(([d]) => kindOf(d) !== 'jb').flatMap(([, l]) => l)).filter(c => c.startsWith('@'))
@@ -376,10 +376,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     }
     try {
       await fetchIgStats(irt.key, todo, batch => {
-        done = Math.min(todo.length, done + 8); setStatsProg({ done, total: todo.length })
+        done = Math.min(todo.length, done + (api === 'trendlytic' ? 2 : 8)); setStatsProg({ done, total: todo.length })
         setIgstats(cur => mergeStats(cur, batch))
         Object.assign(pending, batch); if (++nb % 5 === 0) flush()
-      })
+      }, api)
     } finally { flush(); statsBusy.current = false; setStatsProg(null) }
     return todo.length
   }
@@ -2758,7 +2758,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={!dataReady} reading={statsProg}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={followedAccounts()} entries90={resEntries} byName={myName} onLaunch={launchOn} onLink={setLink} onStatus={irt.key ? readStatusNow : undefined} statusRun={statusRun}
-        onRefreshStats={() => refreshIgStats(true)} onTrial={running ? undefined : setTrialReel}
+        onRefreshStats={(only, api) => refreshIgStats(true, only, api)} onTrial={running ? undefined : setTrialReel}
         reposting={!repostState.enabled ? undefined : Object.fromEntries(Object.values(repostState.winners).map(w => [w.code, { n: w.reposts.filter(e => !e.lost).length, done: w.status === 'done' }]))}
         repostOf={u => repostState.enabled ? repostState.winners[u] : undefined} onStopRepost={u => { editReposts(st => stopWinner(st, u, Date.now())); toast('Reposts du winner arrêtés', 'ok') }} />}
       {trialReel && <IrtTrialRelaunch scope={bankScope} reel={trialReel} accounts={followedAccounts()} onClose={() => setTrialReel(null)} onReady={trialReady}

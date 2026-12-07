@@ -11,6 +11,7 @@
 // les octets bruts sur /devices/{id}/media.
 
 import { fetchMediaFollow } from './_ssrf.js'
+import { num, ts, buildStat, fromTrendlytic } from './_igstat.js'
 
 
 const BASE = (process.env.IREMOTECH_API_BASE || 'https://api.iremotech.com/v1').replace(/\/$/, '')
@@ -157,11 +158,43 @@ export default async (req, res) => {
       return res.status(200).json({ ok: true, owners })
     }
     if (op === 'stats') {
-      const hk = process.env.HIKERAPI_KEY
-      if (!hk) return res.status(200).json({ ok: false, error: 'HIKERAPI_KEY absente sur Vercel' })
+      // API au choix (demande du propriétaire, 07/12/2026) : HikerAPI par défaut, Trendlytic sur demande (bouton
+      // « Relire les stats » avec « Trendlytic » choisi) — même calcul des stats (api/_igstat.js)
+      const tk = req.body?.provider === 'trendlytic'
+      const hk = process.env.HIKERAPI_KEY, tkKey = process.env.TRENDLYTIC_KEY
+      if (tk && !tkKey) return res.status(200).json({ ok: false, error: 'TRENDLYTIC_KEY absente sur Vercel : ajoute la clé Trendlytic dans les variables du projet puis redéploie' })
+      if (!tk && !hk) return res.status(200).json({ ok: false, error: 'HIKERAPI_KEY absente sur Vercel' })
       const chk = await fetch(`${BASE}/devices`, { headers: auth, signal: AbortSignal.timeout(15000) })
       if (!chk.ok) return res.status(200).json({ ok: false, error: 'clé iRemoTech refusée' })
-      const list = [...new Set((Array.isArray(req.body?.usernames) ? req.body.usernames : []).map(u => String(u ?? '').toLowerCase().replace(/^@/, '').trim()).filter(u => /^[a-z0-9._]{1,30}$/.test(u)))].slice(0, 8)
+      const list = [...new Set((Array.isArray(req.body?.usernames) ? req.body.usernames : []).map(u => String(u ?? '').toLowerCase().replace(/^@/, '').trim()).filter(u => /^[a-z0-9._]{1,30}$/.test(u)))].slice(0, tk ? 2 : 8)
+      if (tk) {
+        // Trendlytic lit le profil comme un navigateur : 30 s à 1 min 40 par lecture, 5 lectures à la fois au plus
+        // chez eux → 2 comptes par appel (Reels + Stories en parallèle = 4 lectures), délai de la fonction : 300 s
+        const TFAIL = Symbol('fail')
+        let noTokens = false
+        const tget = async path => {
+          try {
+            const r = await fetch(`https://data.trendlytic.net${path}`, { headers: { 'X-Api-Key': tkKey, accept: 'application/json' }, signal: AbortSignal.timeout(280_000) })
+            const j = await r.json().catch(() => null)
+            if (r.ok && j) return j
+            const code = j?.detail?.code
+            if (code === 'user_not_found') return { missing: true }
+            if (code === 'user_private') return { private: true }
+            if (code === 'no_tokens') noTokens = true
+            return TFAIL
+          } catch { return TFAIL }
+        }
+        const stats = {}
+        await Promise.all(list.map(async u => {
+          const [reels, stories] = await Promise.all([tget(`/api/reels/${encodeURIComponent(u)}?limit=12`), tget(`/api/stories/${encodeURIComponent(u)}`)])
+          if (reels === TFAIL) { stats[u] = null; return }                       // lecture précédente gardée
+          if (reels.missing || reels.private) { stats[u] = fromTrendlytic(u, reels, null); return }
+          if (stories === TFAIL || stories.missing || stories.private) { stats[u] = null; return }   // pas de « sans Story » à tort
+          stats[u] = fromTrendlytic(u, reels, stories)
+        }))
+        if (noTokens && !Object.values(stats).some(Boolean)) return res.status(200).json({ ok: false, error: 'Trendlytic : plus de jetons sur la clé' })
+        return res.status(200).json({ ok: true, stats, provider: 'trendlytic' })
+      }
       // FAIL = pas de réponse fiable (limite de débit, panne, délai dépassé) : à ne JAMAIS confondre avec « introuvable »
       // (null = réponse nette du fournisseur) — sinon un compte bien vivant passait « Compte introuvable » un jour chargé
       const FAIL = Symbol('fail')
@@ -176,8 +209,6 @@ export default async (req, res) => {
         }
         return FAIL
       }
-      const num = (...v) => { for (const x of v) { const k = Number(x); if (Number.isFinite(k) && k >= 0 && x !== null && x !== '') return k } return null }
-      const ts = v => { if (v == null) return 0; const n = Number(v); if (Number.isFinite(n)) return n > 1e12 ? n : n * 1000; const d = Date.parse(String(v)); return Number.isFinite(d) ? d : 0 }
       const now = Date.now()
       const stats = {}
       await Promise.all(list.map(async u => {
@@ -191,24 +222,11 @@ export default async (req, res) => {
           if (clips === FAIL || stories === FAIL) { stats[u] = null; return }   // Reels / Story pas lus : pas de « 0 Reel » ni de « sans Story » à tort
           const items = Array.isArray(clips) ? (Array.isArray(clips[0]) ? clips[0] : clips.filter(i => i && typeof i === 'object' && !Array.isArray(i))) : Array.isArray(clips?.items) ? clips.items : []
           const reels = items.map(m => ({ code: String(m.code ?? ''), at: ts(m.taken_at ?? m.taken_at_ts), views: num(m.play_count, m.view_count, m.ig_play_count) ?? 0, likes: num(m.like_count), comments: num(m.comment_count), thumb: m.thumbnail_url ?? m?.image_versions2?.candidates?.[0]?.url ?? null })).filter(r => r.code && r.at)
-          // miniatures : TOUS les Reels des 72 dernières heures (demande du propriétaire : la vue « Reels » montrait des cases
-          // grises sous 1 000 vues) et les winners de la semaine (≥ 10 000 vues) ; lien raccourci de ses paramètres inutiles (vérifié le 30/11/2026 :
-          // sans `efg` ni `ig_cache_key` l'image se charge toujours, sans les autres elle est refusée)
-          const slim = u => String(u).replace(/([?&])(?:efg|ig_cache_key)=[^&]*/g, '$1').replace(/([?&])&+/g, '$1').replace(/[?&]$/, '')
-          const withThumb = new Set(reels.filter(r => r.thumb && now - r.at <= 7 * 864e5 && (r.views >= 10000 || now - r.at <= 72 * 3600_000)).map(r => r.code))
-          const d24 = reels.filter(r => now - r.at <= 24 * 3600_000), d48 = reels.filter(r => now - r.at <= 48 * 3600_000)
           const st = Array.isArray(stories) ? stories : Array.isArray(stories?.items) ? stories.items : []
           // sticker lien = stickers[].story_link.url (vu en vrai le 27/11/2026 : type « gif », lien dans story_link)
           const hasLink = st.some(s => (Array.isArray(s.links) && s.links.length) || (Array.isArray(s.story_link_stickers) && s.story_link_stickers.length) || (Array.isArray(s.stickers) && s.stickers.some(k => k?.story_link?.url || /link/i.test(String(k?.type ?? k?.extra?.type ?? '')))))
-          stats[u] = {
-            username: u, followers: num(x.follower_count), following: num(x.following_count), media: num(x.media_count),
-            reels24: d24.length, views24: d24.reduce((n, r) => n + r.views, 0),
-            viral48: d48.filter(r => r.views >= 5000).sort((a, b) => b.views - a.views).slice(0, 3),
-            topReel: reels.slice().sort((a, b) => b.views - a.views)[0] ?? null,
-            story: st.length > 0, storyLink: hasLink, storyAt: st.length ? Math.max(...st.map(s => ts(s.taken_at))) : null,
-            private: !!x.is_private, recent: reels.slice().sort((p, q) => q.at - p.at).slice(0, 12).map(r => ({ at: r.at, views: r.views, code: r.code, ...(r.likes != null ? { likes: r.likes } : {}), ...(r.comments != null ? { comments: r.comments } : {}), ...(withThumb.has(r.code) ? { thumb: slim(r.thumb) } : {}) })),
-            at: new Date().toISOString(),
-          }
+          stats[u] = buildStat(u, { followers: num(x.follower_count), following: num(x.following_count), media: num(x.media_count), private: !!x.is_private },
+            reels, { count: st.length, link: hasLink, lastAt: st.length ? Math.max(...st.map(s => ts(s.taken_at))) : null }, now)
         } catch { stats[u] = null }
       }))
       return res.status(200).json({ ok: true, stats })

@@ -19,7 +19,7 @@
       "maxDuration": 30
     },
     "api/iremotech.js": {
-      "maxDuration": 60
+      "maxDuration": 300
     },
     "api/iremotech-stream.js": {
       "maxDuration": 60

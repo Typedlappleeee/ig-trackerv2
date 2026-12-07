@@ -5289,6 +5289,11 @@ export const EN: Dict = {
     "Ouvrir sur Instagram ↗": "Open on Instagram ↗",
     "Colle les liens des posts Instagram (photos, carrousels, Reels), un par ligne — Pinterest, Drive… marchent aussi": "Paste Instagram post links (photos, carousels, Reels), one per line — Pinterest, Drive… work too",
     "Les posts Instagram s’affichent en photos. Rien n’est rangé dans la Banque.": "Instagram posts show as photos. Nothing is stored in the Bank.",
+    "API des stats": "Stats API",
+    "API utilisée par « Relire les stats » sur ce PC. Trendlytic (test) : environ 1 min pour 2 comptes, 2 jetons par compte, seulement les comptes affichés par les filtres. Les lectures automatiques restent sur HikerAPI.": "API used by “Re-read stats” on this PC. Trendlytic (test): about 1 min for 2 accounts, 2 tokens per account, only the accounts shown by the filters. Automatic reads stay on HikerAPI.",
+    "Stats : HikerAPI": "Stats: HikerAPI",
+    "Stats : Trendlytic (test)": "Stats: Trendlytic (test)",
+    "Trendlytic : pas de réponse du relais (délai dépassé ?)": "Trendlytic: no answer from the relay (timeout?)",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -7035,5 +7040,6 @@ export const EN: Dict = {
     ["Aperçu indisponible · {0}", "Preview unavailable · {0}"],
     ["{0} post(s) Instagram{1}", "{0} Instagram post(s){1}"],
     ["· {0} autre(s) lien(s)", "· {0} other link(s)"],
+    ["Relire {0} comptes avec Trendlytic ? Environ {1} jetons et {2} min (≈ 1 min pour 2 comptes). Astuce : filtre un iPhone ou cherche un compte pour en tester quelques-uns.", "Re-read {0} accounts with Trendlytic? About {1} tokens and {2} min (≈ 1 min for 2 accounts). Tip: filter an iPhone or search an account to test a few."],
   ],
 }

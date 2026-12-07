@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState, type CSSProperties } from 
 import { useIrtVisible } from '@/lib/irtVisible'
 import { aggregateResults, loadIrtResults, startOfToday, IRT_ACTIONS, type IrtAction, type IrtResultEntry, type ActionStat } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
-import { lastStatsError, type IgStat } from '@/lib/irtStats'
+import { lastStatsError, statsApi, setStatsApi, type IgStat, type StatsApi } from '@/lib/irtStats'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import IrtReelsBoard from '@/components/IrtReelsBoard'
 import type { WinnerState } from '@/lib/irtWinnerRepost'
@@ -66,10 +66,12 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   hideDevices?: Set<string>     // iPhones jailbreak : jamais affichés dans les résultats ni les stats
   igstats?: Record<string, IgStat>
   accounts?: Acc[]
-  onRefreshStats?: () => Promise<number>
+  onRefreshStats?: (only?: string[], api?: StatsApi) => Promise<number>
   reading?: { done: number; total: number } | null   // relecture des stats Instagram en cours (automatique ou demandée)
 }) {
   const [statsBusy, setStatsBusy] = useState(false)
+  const [api, setApiState] = useState<StatsApi>(() => statsApi())
+  const setApi = (v: StatsApi) => { setApiState(v); setStatsApi(v) }
   const [statsErr, setStatsErr] = useState<string | null>(null)
   // winners des 30 derniers jours : historique partagé, complété par les winners des stats à chaque chargement
   // (écrit seulement s'il y a un nouveau winner ou des vues en hausse ; pas d'écriture si l'historique n'a pas pu être lu)
@@ -117,6 +119,18 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   const totErr = (k: IrtAction) => rows.reduce((n, a) => n + a.by[k].err, 0)
   const setP = (k: string) => { setPeriod(k); try { localStorage.setItem('sf-irt-res-period', k) } catch { /* noop */ } }
   const setV = (v: 'crm' | 'reels' | 'auto') => { setView(v); lsSet('sf-irt-res-view', v) }
+  // « Relire les stats » : avec Trendlytic (test, lent et payant au compte), seulement les comptes affichés par les
+  // filtres (iPhone, marché, recherche), et confirmation au-delà de 10 comptes
+  const refresh = onRefreshStats ? async () => {
+    const shown = accounts.filter(a => match(a.name, a.phone, a.market)).map(a => a.name)
+    if (api === 'trendlytic') {
+      if (!shown.length) return
+      const mins = Math.max(1, Math.ceil(shown.length / 2))
+      if (shown.length > 10 && !window.confirm(`Relire ${shown.length} comptes avec Trendlytic ? Environ ${shown.length * 2} jetons et ${mins} min (≈ 1 min pour 2 comptes). Astuce : filtre un iPhone ou cherche un compte pour en tester quelques-uns.`)) return
+    }
+    setStatsBusy(true); setStatsErr(null)
+    try { await onRefreshStats(api === 'trendlytic' ? shown : undefined, api); setStatsErr(lastStatsError) } finally { setStatsBusy(false) }
+  } : undefined
 
   const cell = (s: ActionStat) => {
     if (!s.ok && !s.err) return <span style={{ color: DIM }}>—</span>
@@ -147,6 +161,14 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
           {MARKETS.map(m => <option key={m.k} value={m.k}>{m.label}</option>)}
         </select>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un compte…" style={{ ...FIELD, width: 220 }} />
+        {view !== 'auto' && onRefreshStats && (
+          <select value={api} onChange={e => setApi(e.target.value as StatsApi)} aria-label="API des stats"
+            title="API utilisée par « Relire les stats » sur ce PC. Trendlytic (test) : environ 1 min pour 2 comptes, 2 jetons par compte, seulement les comptes affichés par les filtres. Les lectures automatiques restent sur HikerAPI."
+            style={{ ...FIELD, cursor: 'pointer', ...(api === 'trendlytic' ? { borderColor: 'rgba(251,191,36,0.5)', color: '#FBBF24' } : {}) }}>
+            <option value="hiker">Stats : HikerAPI</option>
+            <option value="trendlytic">Stats : Trendlytic (test)</option>
+          </select>
+        )}
         {view === 'auto' && (
           <div style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10', marginLeft: 'auto' }}>
             {PERIODS.map(p => <button key={p.k} onClick={() => setP(p.k)} style={seg(period === p.k)}>{p.l}</button>)}
@@ -157,11 +179,11 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
 
       {view === 'reels' && (
         <IrtReelsBoard onTrial={onTrial} reposting={reposting} loading={loading} reading={reading} igstats={igstats} wins={wins} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} busy={statsBusy} error={statsErr}
-          onRefresh={onRefreshStats ? async () => { setStatsBusy(true); setStatsErr(null); try { await onRefreshStats(); setStatsErr(lastStatsError) } finally { setStatsBusy(false) } } : undefined} />
+          onRefresh={refresh} />
       )}
       {view === 'crm' && (
         <IrtCrm scope={scope} loading={loading} reading={reading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} entries={entries90 ?? entries} byName={byName} onLaunch={onLaunch} onLink={onLink} onStatus={onStatus} statusRun={statusRun} repostOf={repostOf} onStopRepost={onStopRepost} busy={statsBusy} error={statsErr}
-          onRefresh={onRefreshStats ? async () => { setStatsBusy(true); setStatsErr(null); try { await onRefreshStats(); setStatsErr(lastStatsError) } finally { setStatsBusy(false) } } : undefined} />
+          onRefresh={refresh} />
       )}
 
       {view === 'auto' && (<>

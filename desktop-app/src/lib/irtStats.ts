@@ -105,20 +105,30 @@ function markTried(us: string[]) {
 }
 
 /** Lit les stats par paquets de 8 (relais Vercel /api/iremotech op `stats`). */
-export async function fetchIgStats(apiKey: string, usernames: string[], onBatch?: (s: Record<string, IgStat>) => void): Promise<Record<string, IgStat>> {
+/** API qui lit les stats quand on clique « Relire les stats » (demande du propriétaire, 07/12/2026 : « tester cette API
+ *  sans pour autant tester l'autre, un choix entre 2 API ») : HikerAPI par défaut, Trendlytic au choix. Réglage de CE
+ *  navigateur ; les lectures automatiques (chargement, toutes les 30 min, scan du serveur) restent sur HikerAPI. */
+export type StatsApi = 'hiker' | 'trendlytic'
+const STATS_API_KEY = 'sf-irt-stats-api'
+export function statsApi(): StatsApi { try { return localStorage.getItem(STATS_API_KEY) === 'trendlytic' ? 'trendlytic' : 'hiker' } catch { return 'hiker' } }
+export function setStatsApi(v: StatsApi): void { try { localStorage.setItem(STATS_API_KEY, v) } catch { /* privé */ } }
+
+export async function fetchIgStats(apiKey: string, usernames: string[], onBatch?: (s: Record<string, IgStat>) => void, api: StatsApi = 'hiker'): Promise<Record<string, IgStat>> {
   const out: Record<string, IgStat> = {}
   lastStatsError = null
-  for (let i = 0; i < usernames.length; i += 8) {
+  // Trendlytic : 2 comptes par appel (30 s à 1 min 40 par lecture chez eux), jamais de repli sur HikerAPI pendant un test
+  const step = api === 'trendlytic' ? 2 : 8
+  for (let i = 0; i < usernames.length; i += step) {
     try {
-      const part = usernames.slice(i, i + 8)
+      const part = usernames.slice(i, i + step)
       markTried(part)
-      // 1) relais Vercel (clé HIKERAPI_KEY), 2) repli : fonction Supabase (si elle est déployée)
+      // 1) relais Vercel (clé HIKERAPI_KEY ou TRENDLYTIC_KEY), 2) repli HikerAPI seulement : fonction Supabase
       let j: { ok?: boolean; stats?: Record<string, unknown> } = {}
       try {
-        const r = await fetch('/api/iremotech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'stats', apiKey, usernames: part }) })
+        const r = await fetch('/api/iremotech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'stats', apiKey, usernames: part, ...(api === 'trendlytic' ? { provider: 'trendlytic' } : {}) }) })
         j = await r.json()
-      } catch { /* repli */ }
-      if (!j.ok) {
+      } catch { if (api === 'trendlytic') j = { ok: false, error: 'Trendlytic : pas de réponse du relais (délai dépassé ?)' } as typeof j }
+      if (!j.ok && api !== 'trendlytic') {
         const first = j
         try {
           const { data: s } = await supabase.auth.getSession()
