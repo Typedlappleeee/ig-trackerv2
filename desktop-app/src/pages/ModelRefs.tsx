@@ -8,7 +8,7 @@ import type { OrgState } from '@/lib/data'
 import { Btn, Empty, Panel, PanelHead, FIELD, toast, SkeletonRows } from '@/lib/ui'
 import { PageHeader } from '@/components/Kit'
 import { MODEL_MARKETS, REF_LINKS_MAX, REF_LINK_PREFIX, REF_PREFIX, groupModelsByMarket, igUsernamesFrom, linksFrom } from '@/lib/bankSpaces'
-import { loadModelRefs, updateModelTags, type ModelRef } from '@/lib/modelRefs'
+import { GENERAL_REFS, loadModelRefs, updateModelTags, type ModelRef } from '@/lib/modelRefs'
 import { igCodeFromLink } from '@/lib/igLink'
 
 const LAST_KEY = 'sf-refs-model'
@@ -21,7 +21,7 @@ function linkLabel(u: string): { site: string; rest: string } {
   catch { return { site: u, rest: '' } }
 }
 
-export default function ModelRefsPage({ theme, user, org, onNavigate }: { theme: Theme; user: User; org: OrgState; onNavigate?: (p: string) => void }) {
+export default function ModelRefsPage({ theme, user, org }: { theme: Theme; user: User; org: OrgState; onNavigate?: (p: string) => void }) {
   const scope = useMemo(() => ({ orgId: org.currentOrg?.id ?? null, userId: user.id }), [org.currentOrg?.id, user.id])
   const [list, setList] = useState<ModelRef[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -31,7 +31,9 @@ export default function ModelRefsPage({ theme, user, org, onNavigate }: { theme:
     try { setList(await loadModelRefs(scope)); setErr(null) } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setList(l => l ?? []) }
   }, [scope])
   useEffect(() => { void load() }, [load])
+  // pas de modèle choisie = références générales (1re de la liste, toujours présente)
   const model = list?.find(m => m.model === cur) ?? list?.[0] ?? null
+  const isGeneral = model?.model === GENERAL_REFS
 
   const [acc, setAcc] = useState('')
   const [links, setLinks] = useState('')
@@ -58,20 +60,21 @@ export default function ModelRefsPage({ theme, user, org, onNavigate }: { theme:
   }
   const copy = (text: string, done: string) => { void navigator.clipboard.writeText(text).then(() => toast(done, 'ok'), () => toast('Copie impossible.', 'bad')) }
 
-  const groups = useMemo(() => list ? groupModelsByMarket(list.map(m => m.model), n => list.find(m => m.model === n)?.markets ?? []) : [], [list])
+  const groups = useMemo(() => { const ms = (list ?? []).filter(m => m.model !== GENERAL_REFS); return groupModelsByMarket(ms.map(m => m.model), n => ms.find(m => m.model === n)?.markets ?? []) }, [list])
+  const general = list?.find(m => m.model === GENERAL_REFS)
   const label = { fontSize: 11.5, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase' as const, color: '#8B8B94' }
 
   return (
     <div style={{ animation: 'aIn .3s cubic-bezier(0.16,1,0.3,1) both' }}>
-      <PageHeader title="Références" sub="Les comptes Instagram exemples et les liens photos de référence de chaque modèle." />
+      <PageHeader title="Références" sub="Les comptes Instagram exemples et les liens photos de référence, en général ou par modèle." />
       {list === null ? <Panel theme={theme}><SkeletonRows rows={4} /></Panel>
-        : !list.length ? (
-          <Empty icon="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" title={err ? 'Lecture impossible' : 'Aucune modèle'} text={err ?? 'Crée d’abord la modèle dans Banque › Modèles : elle apparaîtra ici.'}
-            action={onNavigate && <Btn theme={theme} tone="primary" label="Aller à la Banque" onClick={() => onNavigate('bank')} />} />
+        : !list.length && err ? (
+          <Empty icon="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" title="Lecture impossible" text={err} />
         ) : model && <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
             <span style={label}>Modèle</span>
             <select value={model.model} onChange={e => setCur(e.target.value)} aria-label="Modèle" style={{ ...FIELD, width: 'auto', minWidth: 220, maxWidth: '100%', cursor: 'pointer' }}>
+              {general && <option value={GENERAL_REFS}>{`Aucune (général) · ${general.accounts.length} compte(s) · ${general.links.length} lien(s)`}</option>}
               {groups.map(g => (
                 <optgroup key={g.label} label={g.label}>
                   {g.models.map(n => { const m = list.find(x => x.model === n)!; return <option key={`${g.label}:${n}`} value={n} data-no-tr>{`${n} · ${m.accounts.length} compte(s) · ${m.links.length} lien(s)`}</option> })}
@@ -79,6 +82,7 @@ export default function ModelRefsPage({ theme, user, org, onNavigate }: { theme:
               ))}
             </select>
             {flag(model) && <span style={{ fontSize: 14 }}>{flag(model)}</span>}
+            {isGeneral && <span style={{ fontSize: 12, color: '#7C7C86' }}>Références communes, rattachées à aucune modèle.</span>}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14, alignItems: 'start' }}>
