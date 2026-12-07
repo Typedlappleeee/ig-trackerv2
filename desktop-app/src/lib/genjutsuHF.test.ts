@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
-import { parseLinks, buildPrompt, isDirectVideo, isShareLink, isInstagram, buildWanPrompt, buildDuoPrompt, pickWanId, estimateCredits } from './genjutsuHF'
+import { parseLinks, buildPrompt, isDirectVideo, isShareLink, isInstagram, isTikTok, buildWanPrompt, buildDuoPrompt, pickWanId, estimateCredits } from './genjutsuHF'
 
 // prompt WAN par défaut de l'équipe (réglages par défaut : textes gardés, tenue de la vidéo)
 const WAN_DEFAULT = `Perform a photorealistic, full-body character replacement in <<<video_1>>>.
@@ -74,6 +74,21 @@ describe('Genjutsu — liens collés', () => {
       'https://www.instagram.com/reel/DDD444/',
       'https://www.instagram.com/reel/EEE555/',
     ])
+  })
+  it('accepte les vidéos TikTok (liens complets, courts, sans « https:// ») et ignore les profils', () => {
+    const l = parseLinks(`https://www.tiktok.com/@modele.demo/video/7300000000000000001?is_from_webapp=1
+      tiktok.com/@modele.demo/video/7300000000000000001
+      regarde https://vm.tiktok.com/ZMabc123/ et vt.tiktok.com/ZSxyz789
+      https://www.tiktok.com/@modele.demo
+      https://www.instagram.com/reel/AAA111/`)
+    expect(l).toEqual([
+      'https://www.tiktok.com/@modele.demo/video/7300000000000000001',
+      'https://vm.tiktok.com/ZMabc123/',
+      'https://vt.tiktok.com/ZSxyz789/',
+      'https://www.instagram.com/reel/AAA111/',
+    ])
+    expect(l.map(isTikTok)).toEqual([true, true, true, false])
+    expect(l.map(isInstagram)).toEqual([false, false, false, true])
   })
 })
 

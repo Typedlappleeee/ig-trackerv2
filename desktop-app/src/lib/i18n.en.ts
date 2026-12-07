@@ -5279,6 +5279,9 @@ export const EN: Dict = {
     "seuls le propriétaire et les admins peuvent inviter.": "only the owner and admins can invite.",
     "Compte introuvable : colle d’abord le SQL « 20261207_invite_member.sql » dans Supabase (sans lui, un compte qui n’est dans aucune de tes agences reste invisible).": "Account not found: first paste the SQL “20261207_invite_member.sql” in Supabase (without it, an account that isn’t in any of your agencies stays invisible).",
     "PNG impossible": "PNG failed",
+    "TikTok : serveur injoignable, réessaie": "TikTok: server unreachable, try again",
+    "lien non pris en charge (reel Instagram, vidéo TikTok ou fichier .mp4)": "unsupported link (Instagram reel, TikTok video or .mp4 file)",
+    "Colle des liens de Reels Instagram ou de vidéos TikTok (un par ligne, liens « Partager » compris), importe des vidéos depuis ton PC ou choisis-les dans la Banque.": "Paste Instagram Reel or TikTok video links (one per line, “Share” links included), import videos from your PC or pick them from the Bank.",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -7019,5 +7022,8 @@ export const EN: Dict = {
     ["{0} lien(s)", "{0} link(s)"],
     ["{0} nouveau(x) lien(s)", "{0} new link(s)"],
     ["Voir plus ({0})", "Show more ({0})"],
+    ["TikTok : {0}", "TikTok: {0}"],
+    ["TikTok @{0}", "TikTok @{0}"],
+    ["TikTok · {0}", "TikTok · {0}"],
   ],
 }

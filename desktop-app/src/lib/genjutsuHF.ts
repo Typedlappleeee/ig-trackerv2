@@ -496,17 +496,40 @@ export interface SourceVideo { url: string; user: string | null }
 const readJson = <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : d } catch { return d } }
 const writeJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* plein ou bloqué */ } }
 
-// Liens collés (un par ligne, ou mélangés à du texte) → liens uniques, Instagram normalisés.
+/** Lien TikTok → adresse propre (vidéo « /@compte/video/ID », photo, lien court vm. / vt. / « /t/… »), sinon null.
+ *  Même règle que `tiktokUrl` d'api/tiktok.js (le serveur revérifie). Pure. */
+export function tiktokLink(u: URL): string | null {
+  if (!/^(?:(?:www|m|vm|vt)\.)?tiktok\.com$/i.test(u.hostname)) return null
+  const host = u.hostname.toLowerCase().replace(/^tiktok\.com$/, 'www.tiktok.com'), p = u.pathname
+  if (/^(?:www|m)\.tiktok\.com$/.test(host)) {
+    const full = p.match(/^\/@([\w.-]+)\/(video|photo)\/(\d{5,25})\/?$/i)
+    if (full) return `https://www.tiktok.com/@${full[1]}/${full[2].toLowerCase()}/${full[3]}`
+    const t = p.match(/^\/t\/([\w-]{4,40})\/?$/i)
+    if (t) return `https://www.tiktok.com/t/${t[1]}/`
+    const v = p.match(/^\/v\/(\d{5,25})(?:\.html)?\/?$/i)
+    return v ? `https://m.tiktok.com/v/${v[1]}.html` : null
+  }
+  const short = p.match(/^\/([\w-]{4,40})\/?$/)
+  return short ? `https://${host}/${short[1]}/` : null
+}
+
+// Liens collés (un par ligne, ou mélangés à du texte) → liens uniques, Instagram et TikTok normalisés.
 export function parseLinks(text: string): string[] {
   const out: string[] = []
-  // « instagram.com/reel/… », « www.instagram.com/… » ou « instagr.am/… » collés sans « https:// » comptent aussi
-  const found = text.match(/(?:https?:\/\/)?(?:[\w-]+\.)*(?:instagram\.com|instagr\.am)\/[^\s<>"')]+|https?:\/\/[^\s<>"')]+/gi) ?? []
+  // « instagram.com/reel/… », « www.instagram.com/… », « instagr.am/… » ou « tiktok.com/@…/video/… » collés sans
+  // « https:// » comptent aussi
+  const found = text.match(/(?:https?:\/\/)?(?:[\w-]+\.)*(?:instagram\.com|instagr\.am|tiktok\.com)\/[^\s<>"')]+|https?:\/\/[^\s<>"')]+/gi) ?? []
   for (const hit of found) {
     const raw = /^https?:\/\//i.test(hit) ? hit : `https://${hit}`
     let u: URL
     try { u = new URL(raw) } catch { continue }
     if (/(^|\.)instagr\.am$/i.test(u.hostname)) u = new URL(`https://www.instagram.com${u.pathname}`)
     let link = u.toString()
+    if (/(^|\.)tiktok\.com$/i.test(u.hostname)) {
+      const tt = tiktokLink(u)
+      if (!tt) continue   // profil, page d'accueil… : pas une vidéo
+      link = tt
+    }
     if (/(^|\.)instagram\.com$/i.test(u.hostname)) {
       // lien de PARTAGE (« /share/XXXX », « /share/reel/XXXX ») : gardé tel quel, résolu au moment de prendre la vidéo —
       // testé AVANT « /reel/CODE », que « /share/reel/XXXX » contient aussi (son XXXX n'est pas le code du Reel)
@@ -538,13 +561,30 @@ export async function resolveShareLink(link: string): Promise<string> {
   shareResolved.set(link, j.url)
   return j.url
 }
+/** Lien TikTok (vidéo ou lien court) — demande du propriétaire du 07/12/2026 : « le link en mode reel ». */
+export const isTikTok = (link: string) => /^https:\/\/(?:www|m|vm|vt)\.tiktok\.com\//.test(link)
+/** Vidéo TikTok : adresse directe donnée par /api/tiktok (service public, valable quelques heures), puis copie DURABLE
+ *  par le relais (`video_garder`) — c'est elle que Higgsfield importe et que la carte affiche. */
+async function resolveTikTokVideo(link: string): Promise<SourceVideo & { durable: boolean }> {
+  const token = await freshAccessToken()
+  if (!token) throw new Error('session expirée : reconnecte-toi')
+  type Res = { ok?: boolean; url?: string; user?: string | null; error?: string }
+  const j = await fetch(`${GJ_ORIGIN}/api/tiktok`, { method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ url: link }) })
+    .then(r => r.json() as Promise<Res>)
+    .catch((): never => { throw new Error('TikTok : serveur injoignable, réessaie') })
+  if (!j?.ok || !j.url) throw new Error(`TikTok : ${j?.error ?? 'vidéo introuvable'}`)
+  let durable = ''
+  try { durable = (await relay<{ url?: string }>({ a: 'video_garder', url: j.url })).url ?? '' } catch { /* l'adresse directe sert quelques heures */ }
+  return { url: durable || j.url, user: j.user ?? null, durable: !!durable }
+}
 export const isDirectVideo = (link: string) => /^https:\/\/[^?#]+\.(mp4|mov|webm)(?:[?#]|$)/i.test(link)
 
-const srcCache: Record<string, SourceVideo & { at: number }> = readJson(SRC_KEY, {})
+// `short` = adresse qui expire vite (vidéo TikTok sans copie durable) : gardée 2 h au lieu de 7 jours
+const srcCache: Record<string, SourceVideo & { at: number; short?: boolean }> = readJson(SRC_KEY, {})
 const srcInflight = new Map<string, Promise<SourceVideo>>()
 export function cachedSource(link: string): SourceVideo | null {
   const c = srcCache[link]
-  return c && Date.now() - c.at < 7 * 86_400_000 ? c : null
+  return c && Date.now() - c.at < (c.short ? 2 * 3_600_000 : 7 * 86_400_000) ? c : null
 }
 export function resolveVideo(link: string): Promise<SourceVideo> {
   const hit = cachedSource(link)
@@ -553,7 +593,12 @@ export function resolveVideo(link: string): Promise<SourceVideo> {
   if (p) return p
   p = (async (): Promise<SourceVideo> => {
     let v: SourceVideo
-    if (isInstagram(link)) {
+    let short = false
+    if (isTikTok(link)) {
+      const t = await resolveTikTokVideo(link)
+      v = { url: t.url, user: t.user }
+      short = !t.durable
+    } else if (isInstagram(link)) {
       // lien de partage → vrai lien du Reel d'abord (le relais ne connaît que « /reel/CODE »)
       const target = isShareLink(link) ? await resolveShareLink(link) : link
       let last: unknown = null, got: { url?: string; pseudo?: string | null } | null = null
@@ -567,8 +612,8 @@ export function resolveVideo(link: string): Promise<SourceVideo> {
       if (!got?.url) throw last instanceof Error ? last : new Error('vidéo introuvable')
       v = { url: got.url, user: got.pseudo ?? null }
     } else if (isDirectVideo(link)) v = { url: link, user: null }
-    else throw new Error('lien non pris en charge (reel Instagram ou fichier .mp4)')
-    srcCache[link] = { ...v, at: Date.now() }
+    else throw new Error('lien non pris en charge (reel Instagram, vidéo TikTok ou fichier .mp4)')
+    srcCache[link] = { ...v, at: Date.now(), ...(short ? { short: true } : {}) }
     const keep = Object.entries(srcCache).sort((a, b) => b[1].at - a[1].at).slice(0, 300)
     writeJson(SRC_KEY, Object.fromEntries(keep))
     return v

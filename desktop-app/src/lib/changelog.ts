@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-07e',
+    date: '2026-12-07',
+    title: { fr: 'Genjutsu : liens TikTok', en: 'Genjutsu: TikTok links' },
+    items: {
+      fr: [
+        'Les liens de vidéos TikTok se collent comme des liens de Reels : lien complet (tiktok.com/@compte/video/…), lien court (vm.tiktok.com/…) ou lien « Partager ».',
+        'La vidéo est reprise sans filigrane, le nom du compte s’affiche sur la carte, et le rendu se lance comme pour un Reel. Un diaporama de photos TikTok est refusé (pas de vidéo).',
+      ],
+      en: [
+        'TikTok video links can be pasted like Reel links: full link (tiktok.com/@account/video/…), short link (vm.tiktok.com/…) or “Share” link.',
+        'The video is fetched without watermark, the account name shows on the card, and the render starts like for a Reel. A TikTok photo slideshow is refused (no video).',
+      ],
+    },
+  },
+  {
     id: '2026-12-07d',
     date: '2026-12-07',
     title: { fr: 'ScaleFlow plus léger : moins de plantages et de « la page ne répond pas »', en: 'Lighter ScaleFlow: fewer crashes and “page unresponsive”' },

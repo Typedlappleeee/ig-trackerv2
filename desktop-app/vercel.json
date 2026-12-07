@@ -36,6 +36,9 @@
     "api/l.js": {
       "maxDuration": 10
     },
+    "api/tiktok.js": {
+      "maxDuration": 30
+    },
     "api/v1.js": {
       "maxDuration": 60
     },

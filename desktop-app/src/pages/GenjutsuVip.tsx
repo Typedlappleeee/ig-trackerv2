@@ -49,7 +49,9 @@ const cfgDefaults = (): AutoCfg => ({ on: false, count: 3, device: 'iphone15', g
 const crumbs = (path: string) => path.split('/').join(' › ')
 const mmss = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
 // (lien de partage « /share/XXXX » ou « /share/reel/XXXX » : son XXXX n'est pas le code du Reel → montré comme « share/XXXX »)
-const reelLabel = (link: string) => { const sh = link.match(/\/share\/(?:\w+\/)?([\w-]+)\/?$/)?.[1]; return sh ? `share/${sh}` : link.match(/\/reel\/([\w-]+)/)?.[1] ?? link.replace(/^https?:\/\//, '').slice(0, 42) }
+// TikTok : « TikTok @compte » (lien complet) ou « TikTok · XXXX » (lien court) ; Instagram : « share/XXXX » ou le code du Reel
+const tiktokLabel = (link: string) => { const m = link.match(/tiktok\.com\/@([\w.-]+)\//); if (m) return `TikTok @${m[1]}`; const c = link.match(/tiktok\.com\/(?:t\/)?([\w-]+)\/?$/); return c ? `TikTok · ${c[1]}` : 'TikTok' }
+const reelLabel = (link: string) => { if (/tiktok\.com\//.test(link)) return tiktokLabel(link); const sh = link.match(/\/share\/(?:\w+\/)?([\w-]+)\/?$/)?.[1]; return sh ? `share/${sh}` : link.match(/\/reel\/([\w-]+)/)?.[1] ?? link.replace(/^https?:\/\//, '').slice(0, 42) }
 type Access = 'loading' | 'ok' | 'nopass' | 'nosql' | 'denied'
 type SrcState = { state: 'checking' | 'ok' | 'error'; user?: string | null; error?: string }
 type Filter = 'all' | 'active' | 'done' | 'failed'
@@ -689,9 +691,9 @@ export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }
             )}
           </Step>
 
-          <Step n={2} title="Les vidéos" sub="Colle des liens de reels (un par ligne, liens « Partager » d’Instagram compris), importe des vidéos depuis ton PC ou choisis-les dans la Banque.">
+          <Step n={2} title="Les vidéos" sub="Colle des liens de Reels Instagram ou de vidéos TikTok (un par ligne, liens « Partager » compris), importe des vidéos depuis ton PC ou choisis-les dans la Banque.">
             <textarea value={linksText} onChange={e => setLinksText(e.target.value)} rows={3} spellCheck={false}
-              placeholder={'https://www.instagram.com/reel/…\nhttps://www.instagram.com/share/…'}
+              placeholder={'https://www.instagram.com/reel/…\nhttps://www.tiktok.com/@compte/video/…\nhttps://vm.tiktok.com/…'}
               style={{ ...field, height: 'auto', minHeight: 76, padding: '9px 10px', lineHeight: 1.5, resize: 'vertical', fontFamily: "'JetBrains Mono',monospace", fontSize: 12 }} />
             {(links.length > 0 || files.length > 0) && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 }}>
