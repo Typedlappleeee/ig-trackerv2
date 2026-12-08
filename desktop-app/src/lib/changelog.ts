@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-08a',
+    date: '2026-12-08',
+    title: { fr: 'Copier le lien d’un compte en un clic', en: 'Copy an account link in one click' },
+    items: {
+      fr: [
+        'Une petite icône à côté de chaque compte (Suivi des comptes, vue Reels, Comptes Instagram) et un bouton « Copier le lien » sur la fiche du compte : le lien du profil Instagram est copié tout de suite.',
+      ],
+      en: [
+        'A small icon next to each account (Account tracking, Reels view, Instagram accounts) and a “Copy link” button on the account sheet: the Instagram profile link is copied right away.',
+      ],
+    },
+  },
+  {
     id: '2026-12-07g',
     date: '2026-12-07',
     title: { fr: 'Suivi des comptes : choix de l’API des stats', en: 'Account tracking: choice of stats API' },

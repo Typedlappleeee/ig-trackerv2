@@ -15,6 +15,7 @@ import { CRM_TAGS, cachedNotes, pullNotes, saveNote, type CrmNotes, type CrmTag 
 import type { WinnerState } from '@/lib/irtWinnerRepost'
 import { buildRows, proState, SEGMENTS, inSegment, segmentCounts, sortRows, groupRows, toCsv, HEALTH_SHORT, CTA_SHORT, type CrmAccount, type CrmRow, type SegKey, type SortKey, type CrmGroup } from '@/lib/irtCrm'
 import { toast, useNarrow } from '@/lib/ui'
+import CopyIgLink from '@/components/CopyIgLink'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
 const EDGE = 'rgba(255,255,255,0.07)', FIELD_BG = '#161618', FIELD_EDGE = 'rgba(255,255,255,0.09)'
@@ -206,6 +207,7 @@ export default function IrtCrm(p: CrmProps) {
             <span style={{ minWidth: 0 }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span data-no-tr style={{ color: INK, fontWeight: 600 }}>{r.name}</span>
+                <CopyIgLink name={r.name} />
                 {r.isNew && <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, ...(r.fresh ? { color: '#04220F', background: '#4ADE80' } : { color: '#93C5FD', background: 'transparent', boxShadow: 'inset 0 0 0 1px rgba(96,165,250,0.7)' }) }} title={r.fresh ? 'Ajouté il y a moins de 24 h' : 'Ajouté il y a moins de 3 jours'}>{r.fresh ? '● NEW < 1 j' : 'NEW < 3 j'}</span>}
                 {proBadge(r)}
                 {tag && <span title={r.note?.note || tag.label} style={{ fontSize: 11 }}>{tag.icon}</span>}
@@ -272,6 +274,7 @@ export default function IrtCrm(p: CrmProps) {
         <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             <span data-no-tr style={{ color: INK, fontWeight: 650, fontSize: 14.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
+            <CopyIgLink name={r.name} />
             {r.isNew && <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, letterSpacing: '.04em', padding: '1px 5px', borderRadius: 5, ...(r.fresh ? { color: '#04220F', background: '#4ADE80' } : { color: '#93C5FD', background: 'transparent', boxShadow: 'inset 0 0 0 1px rgba(96,165,250,0.7)' }) }}>{r.fresh ? '● NEW < 1 j' : 'NEW < 3 j'}</span>}
             {proBadge(r)}
             {tag ? <span style={{ fontSize: 12, flexShrink: 0 }}>{tag.icon}</span> : r.note?.note ? <span style={{ fontSize: 12, flexShrink: 0 }}>📝</span> : null}
@@ -445,6 +448,7 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
             <a data-no-tr href={`https://www.instagram.com/${r.user}/`} target="_blank" rel="noreferrer" style={{ fontSize: 17, fontWeight: 700, color: INK, textDecoration: 'none' }}>{r.name} <span style={{ fontSize: 12, color: DIM }}>↗</span></a>
             <div style={{ fontSize: 12, color: MUTED, marginTop: 2 }}><span data-no-tr>{r.phone}</span>{r.market ? ` · ${mLabel(r.market)}` : ''}{r.days != null ? ` · ${r.exact ? '' : '≥ '}${r.days} j` : ''}</div>
           </div>
+          <CopyIgLink name={r.name} label />
           <button onClick={onClose} title="Fermer" aria-label="Fermer" style={{ ...BTN, width: 40, height: 40, padding: 0, fontSize: 15, flexShrink: 0 }}>✕</button>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12 }}>

@@ -10,6 +10,7 @@ import { accountMarket, type IrtTeam } from '@/lib/irtTeam'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import { toast, useNarrow } from '@/lib/ui'
 import { loadCreatedAccounts } from '@/lib/irtCreatedAccounts'
+import CopyIgLink from '@/components/CopyIgLink'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78'
 const EDGE = 'rgba(255,255,255,0.07)', FIELD_BG = '#161618', FIELD_EDGE = 'rgba(255,255,255,0.09)'
@@ -230,6 +231,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
           <span style={{ minWidth: 0 }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
               <a href={`https://www.instagram.com/${a.username}/`} target="_blank" rel="noreferrer" style={{ fontSize: 13.5, fontWeight: 600, color: INK, textDecoration: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>@{a.username}</a>
+              <CopyIgLink name={a.username} />
               {isNew && <span title={`Ajouté ${ago(new Date(added).toISOString())} : évite d’y poster tout de suite`} style={{ flex: 'none', height: 18, padding: '0 6px', borderRadius: 99, display: 'inline-flex', alignItems: 'center', fontSize: 10, fontWeight: 800, letterSpacing: '.04em', background: tier === '1d' ? '#4ADE80' : tier === '3d' ? 'transparent' : 'rgba(161,161,170,0.12)', color: tier === '1d' ? '#04220F' : tier === '3d' ? '#93C5FD' : '#A1A1AA', border: `1px solid ${tier === '1d' ? '#4ADE80' : tier === '3d' ? 'rgba(96,165,250,0.7)' : 'rgba(161,161,170,0.3)'}` }}>{tier === '1d' ? '● NEW < 1 j' : tier === '3d' ? 'NEW < 3 j' : AGE_LABEL[tier!]}</span>}
             </span>
             {conn && <span title={conn.exact ? `Connecté sur l’iPhone depuis ${conn.days} jour(s)` : `Connecté sur l’iPhone depuis au moins ${conn.days} jour(s) (date exacte inconnue)`} style={{ display: 'block', fontSize: 11, color: DIM, whiteSpace: 'nowrap' }}>{`📅 co depuis ${conn.exact ? '' : '≥ '}${conn.days} j`}</span>}

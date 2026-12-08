@@ -5294,6 +5294,8 @@ export const EN: Dict = {
     "Stats : HikerAPI": "Stats: HikerAPI",
     "Stats : Trendlytic (test)": "Stats: Trendlytic (test)",
     "Trendlytic : pas de réponse du relais (délai dépassé ?)": "Trendlytic: no answer from the relay (timeout?)",
+    "Lien du compte copié": "Account link copied",
+    "Copier le lien du compte": "Copy account link",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

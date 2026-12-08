@@ -10,6 +10,7 @@ import { ago } from '@/lib/irtAccounts'
 import { TIERS, tierOf, collectReels, needsReread, marketReport, reportText, reelUrl, BAD_LABEL, type ReelAccount, type TierKey, type MarketReport } from '@/lib/irtReels'
 import { toast } from '@/lib/ui'
 import { CrmSkeleton, ReadingNote } from '@/components/IrtCrm'
+import CopyIgLink from '@/components/CopyIgLink'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
 const EDGE = 'rgba(255,255,255,0.07)', FIELD_BG = '#161618', FIELD_EDGE = 'rgba(255,255,255,0.09)'
@@ -149,7 +150,10 @@ export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, on
                 </span>
               </div>
               <div style={{ padding: '7px 9px 9px' }}>
-                <div data-no-tr style={{ fontSize: 12.5, fontWeight: 600, color: INK, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>@{r.username}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+                  <span data-no-tr style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: INK, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>@{r.username}</span>
+                  <CopyIgLink name={r.username} />
+                </div>
                 <div style={{ fontSize: 11, color: DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><span data-no-tr>{r.phone}</span>{r.market ? ` · ${mLabel(r.market)}` : ''}</div>
                 {reposting?.[r.code] && <div title={reposting[r.code].done ? 'Ce winner n’est plus reposté (reposts sans résultat, ou arrêté à la main)' : 'Winner du compte : reposté chaque jour en premier, tant qu’il marche'} style={{ marginTop: 5, fontSize: 11.5, fontWeight: 650, color: reposting[r.code].done ? MUTED : GOLD }}>{reposting[r.code].done ? `🔁 reposts arrêtés (${reposting[r.code].n})` : reposting[r.code].n ? `🔁 reposté chaque jour · ${reposting[r.code].n} fait(s)` : '🔁 à reposter chaque jour'}</div>}
                 {onTrial && <button type="button" title="Reposte ce Reel sur ce compte en Reel d’essai (Trial) : tu choisis le nombre de trials, ScaleFlow fait une copie différente pour chacun"
