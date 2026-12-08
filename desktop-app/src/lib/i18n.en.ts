@@ -5296,6 +5296,15 @@ export const EN: Dict = {
     "Trendlytic : pas de réponse du relais (délai dépassé ?)": "Trendlytic: no answer from the relay (timeout?)",
     "Lien du compte copié": "Account link copied",
     "Copier le lien du compte": "Copy account link",
+    "Réglages pas ouverts par le raccourci (réseau coupé ?) → ouverts par leur icône": "Settings not opened by the shortcut (no network?) → opened from their icon",
+    "✈️ Centre de contrôle (au doigt, sans le raccourci iOS)…": "✈️ Control Center (by touch, without the iOS shortcut)…",
+    "⚠ Centre de contrôle pas ouvert": "⚠ Control Center not opened",
+    "Centre de contrôle : aucun bouton avion allumé (orange)": "Control Center: no airplane button on (orange)",
+    "✈️ toujours en mode avion → 2e tour (attente 20 s puis nouvelle coupure)": "✈️ still in airplane mode → 2nd round (20 s wait then turn off again)",
+    "✓ mode avion coupé (Centre de contrôle), réseau revenu": "✓ airplane mode off (Control Center), network back",
+    "⚠ bouton avion coupé mais réseau pas encore revenu → vérification par les Réglages": "⚠ airplane button off but network not back yet → checking in Settings",
+    "✓ mode avion coupé (Centre de contrôle), réseau à revenir": "✓ airplane mode off (Control Center), network coming back",
+    "❌ iPhone resté en MODE AVION (ni le raccourci, ni le Centre de contrôle, ni les Réglages n’ont pu le couper) → à couper à la main": "❌ iPhone still in AIRPLANE MODE (neither the shortcut, Control Center nor Settings could turn it off) → turn it off by hand",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -7043,5 +7052,6 @@ export const EN: Dict = {
     ["{0} post(s) Instagram{1}", "{0} Instagram post(s){1}"],
     ["· {0} autre(s) lien(s)", "· {0} other link(s)"],
     ["Relire {0} comptes avec Trendlytic ? Environ {1} jetons et {2} min (≈ 1 min pour 2 comptes). Astuce : filtre un iPhone ou cherche un compte pour en tester quelques-uns.", "Re-read {0} accounts with Trendlytic? About {1} tokens and {2} min (≈ 1 min for 2 accounts). Tip: filter an iPhone or search an account to test a few."],
+    ["✈️ bouton avion allumé (orange) → coupé ({0}, {1})", "✈️ airplane button on (orange) → turned off ({0}, {1})"],
   ],
 }

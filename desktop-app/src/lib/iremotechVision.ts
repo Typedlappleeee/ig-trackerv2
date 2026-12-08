@@ -3,7 +3,7 @@
 // tout seul si besoin. Bien plus fiable que des coordonnées devinées : on VÉRIFIE
 // ce qu'on voit avant de taper, et ça s'adapte au scroll.
 import { snapshot, sendAction, deviceIp, deviceStopped, lastSnapError, type IrtAction } from './iremotech'
-import { ocrWords, findBlueButton, findBlueDots, findWhiteDisks, meanLuma, pixelRgb, findAssistiveTouch, type OcrWord } from './ocr'
+import { ocrWords, findBlueButton, findBlueDots, findWhiteDisks, meanLuma, pixelRgb, findAssistiveTouch, findColorBlob, type OcrWord } from './ocr'
 import { isInstagramText, withJoined } from './ocrMatch'
 import { parseProfileCounts, saveScreenStats, parseCount } from './irtAccounts'
 import { askBrain, hasVisionBrain, visionBrainName, type BrainOpts } from './visionBrain'
@@ -304,8 +304,18 @@ async function settingsAirplane(key: string, deviceId: string, hooks?: VisionHoo
   const { W, H } = scr
   // les Réglages ne se sont PAS ouverts (raccourci iRemoTech en panne : l'accueil d'iOS ou Instagram est resté à
   // l'écran) : rien n'est tapé — la « flèche retour » en haut à gauche tomberait sur la 1re icône de l'accueil
-  const notSettings = (w: { text: string; cx: number; cy: number }[]) => homeScreenShown(w) || isTodayView(w) || isAppLibrary(w) || igDownloadPrompt(w) || homeFeedShown(w, H) || isProfileScreen(w, H)
-  if (notSettings(scr.words)) return null
+  const notSettings = (w: { text: string; cx: number; cy: number }[]) => homeScreenShown(w) || isTodayView(w) || isAppLibrary(w) || igDownloadPrompt(w) || homeFeedShown(w, H) || isProfileScreen(w, H) || controlCenterShown(w)
+  // EN MODE AVION, le raccourci iOS d'iRemoTech qui ouvre les Réglages n'arrive souvent plus à l'iPhone (réseau coupé —
+  // Story CTA du 08/12/2026 : KENZAFR2 et KENZAFR5 abandonnés « restés en mode avion ») : Réglages ouverts au DOIGT,
+  // par leur icône sur l'accueil (taps et lectures d'écran seulement, sans réseau)
+  if (notSettings(scr.words)) {
+    hooks?.log?.('   Réglages pas ouverts par le raccourci (réseau coupé ?) → ouverts par leur icône')
+    await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(1300)
+    if (!await tapAppIcon(key, deviceId, t => /^settings$/i.test(t.replace(/[^a-z]/gi, '')), 'Réglages', hooks)) { await sendAction(key, deviceId, { type: 'press', name: 'home' }); return null }
+    await sleep(2500)
+    scr = await readScreenWords(key, deviceId)
+    if (!scr || notSettings(scr.words)) return null
+  }
   // les Réglages rouvrent la DERNIÈRE page vue : flèche retour jusqu'à leur accueil
   for (let i = 0; i < 5 && scr && !airplaneSettingsRow(scr.words, W, H) && !settingsRootShown(scr.words, H); i++) {
     await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.096 * W), y: Math.round(0.064 * H) }); await sleep(1200)
@@ -380,27 +390,90 @@ async function airplaneOffBySettings(key: string, deviceId: string, hooks?: Visi
   await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(1500)
   return on ? 'stuck' : was ? 'turned' : 'off'
 }
-/** L'iPhone doit avoir du RÉSEAU : mode avion lu dans la barre d'état (deux lectures) → OFF natif (sans risque s'il est déjà
- *  coupé), puis Réglages › Airplane Mode si besoin. true = réseau (ou rien à conclure : capture impossible). */
+/** Bouton « mode avion » ALLUMÉ du Centre de contrôle : ORANGE (iOS #FF9500). Pure. */
+export const airplaneOrange = ([r, g, b]: [number, number, number]) => r > 215 && g > 100 && g < 195 && b < 90 && r - b > 150
+/** Taille d'un bouton du Centre de contrôle (pas un point orange d'enregistrement ni un bord d'image). Pure. */
+export const ccButtonSized = (blob: { n: number; w: number; h: number } | null, W: number): boolean =>
+  !!blob && blob.n >= 40 && blob.w >= W * 0.06 && blob.w <= W * 0.3 && blob.h >= W * 0.06 && blob.h <= W * 0.3
+/** Coupe le mode avion AU DOIGT par le Centre de contrôle, sans le raccourci iOS d'iRemoTech (qui n'arrive plus à un
+ *  iPhone sans réseau — Story CTA du 08/12/2026, KENZAFR2 / KENZAFR5) : Centre de contrôle ouvert (bas → haut sur les
+ *  iPhones à bouton d'accueil, sinon haut droit → bas), bouton avion repéré à sa COULEUR orange (sa place change selon
+ *  iOS : la position fixe d'avant tombait à côté), tapé, puis VÉRIFIÉ (plus d'orange). Jamais de tap sans orange vu.
+ *  'turned' = coupé, 'none' = Centre de contrôle ouvert mais aucun bouton orange (mode avion pas allumé ?), 'stuck' =
+ *  toujours orange, null = Centre de contrôle pas ouvert. */
+export async function airplaneOffByControlCenter(key: string, deviceId: string, hooks?: VisionHooks): Promise<'turned' | 'none' | 'stuck' | null> {
+  const orange = async (shot: string, W: number) => {
+    try { const b = await findColorBlob(shot, airplaneOrange, { x0: 0, x1: 1, y0: 0.05, y1: 0.75 }); return ccButtonSized(b, W) ? b : null } catch { return null }
+  }
+  await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(1200)
+  let scr = await readScreenWords(key, deviceId)
+  if (!scr) return null
+  const { W, H } = scr
+  const gestures: IrtAction[] = [
+    { type: 'swipe', x1: Math.round(W * 0.5), y1: H - 1, x2: Math.round(W * 0.5), y2: Math.round(H * 0.15), duration_ms: 950 },
+    { type: 'swipe', x1: Math.round(W * 0.92), y1: 2, x2: Math.round(W * 0.88), y2: Math.round(H * 0.6), duration_ms: 700 },
+  ]
+  let btn: Awaited<ReturnType<typeof orange>> = null
+  let opened = false
+  for (const g of gestures) {
+    hooks?.log?.('   ✈️ Centre de contrôle (au doigt, sans le raccourci iOS)…')
+    await sendAction(key, deviceId, g); await sleep(1700)
+    scr = await readScreenWords(key, deviceId)
+    if (!scr) continue
+    btn = await orange(scr.shot, W)
+    opened = !!btn || controlCenterShown(scr.words)
+    if (opened) break
+    await sendAction(key, deviceId, { type: 'press', name: 'home' }); await sleep(1000)
+  }
+  if (!opened) { hooks?.log?.('   ⚠ Centre de contrôle pas ouvert'); return null }
+  if (!btn) { hooks?.log?.('   Centre de contrôle : aucun bouton avion allumé (orange)'); await closeControlCenterIfShown(key, deviceId, hooks); return 'none' }
+  let still: { cx: number; cy: number; n: number; w: number; h: number } | null = btn
+  for (let k = 0; k < 2 && still; k++) {
+    hooks?.log?.(`   ✈️ bouton avion allumé (orange) → coupé (${still.cx}, ${still.cy})`)
+    await sendAction(key, deviceId, { type: 'tap', x: still.cx, y: still.cy }); await sleep(1800)
+    const again = await snapRetry(key, deviceId)
+    // capture ratée : pas de 2e tap à l'aveugle (il rallumerait) — la barre d'état tranchera
+    still = again ? await orange(again, W) : null
+  }
+  await closeControlCenterIfShown(key, deviceId, hooks)
+  return still ? 'stuck' : 'turned'
+}
+/** Attend le retour du réseau dans la barre d'état (jusqu'à ~25 s). */
+async function waitNetwork(key: string, deviceId: string): Promise<boolean> {
+  for (let w = 0; w < 5; w++) { await sleep(5000); if (await airplaneOnScreen(key, deviceId) !== true) return true }
+  return false
+}
+/** L'iPhone doit avoir du RÉSEAU : mode avion lu dans la barre d'état (deux lectures) → OFF natif (raccourci iOS, sans
+ *  risque s'il est déjà coupé) → Centre de contrôle au doigt (bouton orange) → Réglages › Airplane Mode (ouverts par le
+ *  raccourci, sinon par leur icône) ; un 2e tour complet avant d'abandonner (demande du propriétaire, 08/12/2026 :
+ *  « faut que ça fasse les tels, et que ça enlève le mode avion »). true = réseau (ou rien à conclure : capture impossible). */
 export async function ensureAirplaneOff(key: string, deviceId: string, hooks?: VisionHooks): Promise<boolean> {
   if (await airplaneOnScreen(key, deviceId) !== true) return true
   await sleep(1500)
   if (await airplaneOnScreen(key, deviceId) !== true) return true
   hooks?.log?.('✈️ iPhone en MODE AVION (aucun réseau dans la barre d’état) → coupure…')
-  await sendWithRetry(key, deviceId, { type: 'airplane', on: false }, 3)
-  await sleep(8000)
-  if (await airplaneOnScreen(key, deviceId) !== true) { hooks?.log?.('   ✓ mode avion coupé, réseau revenu'); return true }
-  const bySettings = await airplaneOffBySettings(key, deviceId, hooks)
-  // interrupteur des Réglages gris = pas en mode avion (barre d'état mal lue : texte blanc sur fond clair) → on continue
-  if (bySettings === 'off') { hooks?.log?.('   ✓ Réglages : mode avion déjà coupé'); return true }
-  // coupé à l'instant (interrupteur vérifié gris) : on laisse au réseau le temps de revenir
-  if (bySettings === 'turned') {
-    for (let w = 0; w < 4; w++) { await sleep(5000); if (await airplaneOnScreen(key, deviceId) !== true) break }
-    hooks?.log?.('   ✓ mode avion coupé (Réglages)')
-    return true
+  let lastSettings: 'off' | 'turned' | 'stuck' | null = null
+  for (let round = 0; round < 2; round++) {
+    if (round) { hooks?.log?.('   ✈️ toujours en mode avion → 2e tour (attente 20 s puis nouvelle coupure)'); await sleep(20000) }
+    await sendWithRetry(key, deviceId, { type: 'airplane', on: false }, round ? 2 : 3)
+    await sleep(8000)
+    if (await airplaneOnScreen(key, deviceId) !== true) { hooks?.log?.('   ✓ mode avion coupé, réseau revenu'); return true }
+    // sans réseau, le raccourci iOS d'iRemoTech n'arrive souvent plus : coupure AU DOIGT par le Centre de contrôle
+    const cc = await airplaneOffByControlCenter(key, deviceId, hooks)
+    if (cc === 'turned') {
+      if (await waitNetwork(key, deviceId)) { hooks?.log?.('   ✓ mode avion coupé (Centre de contrôle), réseau revenu'); return true }
+      hooks?.log?.('   ⚠ bouton avion coupé mais réseau pas encore revenu → vérification par les Réglages')
+    }
+    const bySettings = await airplaneOffBySettings(key, deviceId, hooks)
+    lastSettings = bySettings
+    // interrupteur des Réglages gris = pas en mode avion (barre d'état mal lue : texte blanc sur fond clair) → on continue
+    if (bySettings === 'off') { hooks?.log?.('   ✓ Réglages : mode avion déjà coupé'); return true }
+    // coupé à l'instant (interrupteur vérifié gris) : on laisse au réseau le temps de revenir
+    if (bySettings === 'turned') { await waitNetwork(key, deviceId); hooks?.log?.('   ✓ mode avion coupé (Réglages)'); return true }
+    if (cc === 'turned') { hooks?.log?.('   ✓ mode avion coupé (Centre de contrôle), réseau à revenir'); return true }
   }
-  hooks?.log?.(bySettings === null
-    ? '❌ iPhone resté en MODE AVION (ligne « Airplane Mode » introuvable dans les Réglages) → à couper à la main'
+  hooks?.log?.(lastSettings === null
+    ? '❌ iPhone resté en MODE AVION (ni le raccourci, ni le Centre de contrôle, ni les Réglages n’ont pu le couper) → à couper à la main'
     : '❌ iPhone resté en MODE AVION malgré la coupure → à vérifier à la main')
   return false
 }
@@ -508,7 +581,7 @@ export function sharePageBody(words: { text: string; cx: number; cy: number }[],
 export function controlCenterShown(words: { text: string }[]): boolean {
   const t = new Set(words.map(o => o.text.toLowerCase().replace(/[^a-z]/g, '')))
   const dnd = t.has('disturb') && t.has('not')
-  return (t.has('controls') && t.has('camera')) || dnd || (t.has('focus') && t.has('controls'))
+  return (t.has('controls') && t.has('camera')) || dnd || (t.has('focus') && t.has('controls')) || (t.has('screen') && t.has('mirroring')) || (t.has('focus') && t.has('mirroring'))
 }
 /** Ferme le Centre de contrôle s'il est à l'écran (balayage vers le haut, sinon accueil, sinon tap dans le vide en bas). */
 export async function closeControlCenterIfShown(key: string, deviceId: string, hooks?: VisionHooks): Promise<boolean> {

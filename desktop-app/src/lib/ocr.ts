@@ -389,3 +389,34 @@ export async function terminateOcr(): Promise<void> {
   workerP = null; lastParams = ''   // un nouveau worker repart avec ses réglages par défaut
   try { const w = await wp; await w.terminate() } catch { /* noop */ }
 }
+
+/** Plus grand AMAS de pixels qui passent `test` dans une zone (fractions de l'image), lu sur une grille de `step` px
+ *  (voisins sur la grille = même amas). Sert au bouton « mode avion » ORANGE du Centre de contrôle (allumé), qui ne se
+ *  lit pas en texte et dont la place change selon la version d'iOS. Pure. */
+export function colorBlobIn(rgb: (x: number, y: number) => [number, number, number], W: number, H: number, test: (c: [number, number, number]) => boolean,
+  zone: { x0: number; x1: number; y0: number; y1: number } = { x0: 0, x1: 1, y0: 0, y1: 1 }, step = 2): { cx: number; cy: number; n: number; w: number; h: number } | null {
+  const xa = Math.max(0, Math.round(zone.x0 * W)), xb = Math.min(W - 1, Math.round(zone.x1 * W))
+  const ya = Math.max(0, Math.round(zone.y0 * H)), yb = Math.min(H - 1, Math.round(zone.y1 * H))
+  const gw = Math.floor((xb - xa) / step) + 1, gh = Math.floor((yb - ya) / step) + 1
+  if (gw <= 0 || gh <= 0) return null
+  const hit = new Uint8Array(gw * gh), seen = new Uint8Array(gw * gh)
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) if (test(rgb(xa + gx * step, ya + gy * step))) hit[gy * gw + gx] = 1
+  let best: { cx: number; cy: number; n: number; w: number; h: number } | null = null
+  for (let s = 0; s < hit.length; s++) {
+    if (!hit[s] || seen[s]) continue
+    const st = [s]; seen[s] = 1
+    let n = 0, minX = gw, maxX = 0, minY = gh, maxY = 0
+    while (st.length) {
+      const p = st.pop()!, px = p % gw, py = (p - px) / gw
+      n++; if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py
+      for (const q of [px > 0 ? p - 1 : -1, px < gw - 1 ? p + 1 : -1, py > 0 ? p - gw : -1, py < gh - 1 ? p + gw : -1]) if (q >= 0 && hit[q] && !seen[q]) { seen[q] = 1; st.push(q) }
+    }
+    if (!best || n > best.n) best = { cx: xa + Math.round((minX + maxX) / 2) * step, cy: ya + Math.round((minY + maxY) / 2) * step, n, w: (maxX - minX + 1) * step, h: (maxY - minY + 1) * step }
+  }
+  return best
+}
+/** `colorBlobIn` lu sur une capture (décodée une seule fois). */
+export async function findColorBlob(image: string, test: (c: [number, number, number]) => boolean, zone?: { x0: number; x1: number; y0: number; y1: number }, step = 2): Promise<{ cx: number; cy: number; n: number; w: number; h: number } | null> {
+  const px = await decoded(image)
+  return colorBlobIn((x, y) => { const i = (y * px.W + x) * 4; return [px.data[i], px.data[i + 1], px.data[i + 2]] }, px.W, px.H, test, zone, step)
+}

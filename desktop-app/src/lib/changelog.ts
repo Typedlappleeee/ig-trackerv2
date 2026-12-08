@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-08b',
+    date: '2026-12-08',
+    title: { fr: 'iRemoTech : mode avion coupé même sans réseau', en: 'iRemoTech: airplane mode turned off even without network' },
+    items: {
+      fr: [
+        'Un iPhone resté en mode avion était abandonné (« à couper à la main ») : le raccourci iOS qui coupe le mode avion et ouvre les Réglages a besoin du réseau, donc il n’arrivait plus à l’iPhone.',
+        'Désormais ScaleFlow le coupe aussi au doigt : Centre de contrôle (bouton avion repéré à sa couleur orange), puis Réglages ouverts depuis leur icône, avec un 2e essai complet avant d’abandonner l’iPhone.',
+      ],
+      en: [
+        'An iPhone left in airplane mode was given up (“turn off by hand”): the iOS shortcut that turns airplane mode off and opens Settings needs the network, so it no longer reached the iPhone.',
+        'ScaleFlow now also turns it off by touch: Control Center (airplane button found by its orange colour), then Settings opened from their icon, with a 2nd full try before giving up on the iPhone.',
+      ],
+    },
+  },
+  {
     id: '2026-12-08a',
     date: '2026-12-08',
     title: { fr: 'Copier le lien d’un compte en un clic', en: 'Copy an account link in one click' },
