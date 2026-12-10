@@ -42,7 +42,7 @@ import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { prepareTrialFolder } from '@/lib/irtTrialPrep'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, scanDrift, refineDrift, recalSeen, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, LIVE_KEY, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
-import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket } from '@/lib/irtTeam'
+import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket, setGroupKeepMarket } from '@/lib/irtTeam'
 import { autoLink, domainFor, hasDomain, type CtaDomain } from '@/lib/irtLinks'
 import IrtCtaDomains from '@/components/IrtCtaDomains'
 import { cachedCta, pullCta, saveCta } from '@/lib/irtLinksStore'
@@ -439,9 +439,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const setTargetMarket = (dev: string, c: string, m: Market | null) => { saveTargetMarket(dev, c, m); editTeam(t => { if (m) t.acctMarkets[`${dev}::${c}`] = m; else delete t.acctMarkets[`${dev}::${c}`] }) }
   const setPhoneMarket = (dev: string, m: Market | null) => editTeam(t => { if (m) t.markets[dev] = m; else delete t.markets[dev] })
   const setPhoneJb = (dev: string, on: boolean) => editTeam(t => { t.jb = on ? [...new Set([...t.jb, dev])] : t.jb.filter(x => x !== dev) })
-  const setPhoneGroup = (dev: string, g: string) => editTeam(t => { if (g.trim()) t.groups[dev] = g.trim(); else delete t.groups[dev] })
+  // changer le groupe d'un iPhone ne lui retire jamais son marché (marché deviné d'après l'ancien groupe → figé)
+  const labelOfDev = (dev: string) => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : null }
+  const setPhoneGroup = (dev: string, g: string) => editTeam(t => setGroupKeepMarket(t, dev, g, labelOfDev(dev)))
   const createGroup = (name: string) => { const g = name.trim(); if (g) editTeam(t => { if (!t.groupNames.includes(g)) t.groupNames.push(g) }) }
-  const deleteGroup = (g: string) => editTeam(t => { t.groupNames = t.groupNames.filter(x => x !== g); for (const [d, x] of Object.entries(t.groups)) if (x === g) delete t.groups[d] })
+  const deleteGroup = (g: string) => editTeam(t => { t.groupNames = t.groupNames.filter(x => x !== g); for (const [d, x] of Object.entries(t.groups)) if (x === g) setGroupKeepMarket(t, d, null, labelOfDev(d)) })
   const [newGroup, setNewGroup] = useState<string | null>(null)   // champ « Créer un groupe » ouvert
   const pendingGroupPhone = useRef<string | null>(null)            // iPhone à mettre dans le groupe qu'on crée
   const submitNewGroup = (name: string) => { const g = name.trim(); if (g) { createGroup(g); if (pendingGroupPhone.current) setPhoneGroup(pendingGroupPhone.current, g) } pendingGroupPhone.current = null; setNewGroup(null) }
@@ -2123,7 +2125,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           else if (v === 'old') editTeam(t => { t.oldAccs = [...new Set([...t.oldAccs, ...toOld])] })
           else if (v === 'new') editTeam(t => { t.oldAccs = t.oldAccs.filter(k => !toNew.includes(k)) })
           else if (v === 'delgroup') void confirmDialog({ title: `Supprimer le groupe « ${grpFilter} » ?`, text: 'Les iPhones du groupe passent « Sans groupe » (rien d’autre n’est touché).', confirmLabel: 'Supprimer', danger: true }).then(ok => { if (ok) { deleteGroup(grpFilter); setGrpFilter('') } })
-          else if (v.startsWith('grp:')) { const g = v.slice(4), ids = [...sel]; editTeam(t => { for (const d of ids) { if (g === '∅') delete t.groups[d]; else t.groups[d] = g } }); toast(`${ids.length} iPhone(s) → ${g === '∅' ? 'sans groupe' : g}`, 'ok') }
+          else if (v.startsWith('grp:')) { const g = v.slice(4), ids = [...sel]; editTeam(t => { for (const d of ids) setGroupKeepMarket(t, d, g === '∅' ? null : g, labelOfDev(d)) }); toast(`${ids.length} iPhone(s) → ${g === '∅' ? 'sans groupe' : g}`, 'ok') }
         }
         const MENU: CSSProperties = { ...inp, height: 32, fontSize: 12.5, cursor: 'pointer', maxWidth: 210, flex: '0 1 auto' }
         const MENU_ON: CSSProperties = { color: GOLD, borderColor: 'rgba(233,196,106,0.45)', background: 'rgba(233,196,106,0.1)' }
@@ -2312,7 +2314,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Comptes suivis par les managers (iPhones normaux seulement) : la même liste pour Résultats et pour l'accueil
   const followedAccounts = () => devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => {
     const cf = connOf(d.public_id, c), t = ageOf(d.public_id, c)
-    return { name: c, device: d.public_id, phone: deviceLabel(d), days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c), ...(() => { const u = c.slice(1).toLowerCase(), ig = statusView(igStatus[u]); return { ig, pro: proOf(ig, proMarks[u]) } })() }
+    return { name: c, device: d.public_id, phone: deviceLabel(d), group: team.groups[d.public_id] ?? null, days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c), ...(() => { const u = c.slice(1).toLowerCase(), ig = statusView(igStatus[u]); return { ig, pro: proOf(ig, proMarks[u]) } })() }
   }))
   // Liste des comptes de ScaleFlow comparée à la DERNIÈRE lecture iRemoTech de chaque iPhone normal (demande du
   // propriétaire, 05/12/2026 : « trop de comptes périmés et pas les nouveaux comptes ajoutés ») : bandeau du Suivi des

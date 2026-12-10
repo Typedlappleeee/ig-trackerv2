@@ -13,7 +13,7 @@ import { HEALTH_LABEL, type IgStat } from '@/lib/irtStats'
 import { tierOf, reelUrl } from '@/lib/irtReels'
 import { CRM_TAGS, cachedNotes, pullNotes, saveNote, type CrmNotes, type CrmTag } from '@/lib/irtCrmNotes'
 import type { WinnerState } from '@/lib/irtWinnerRepost'
-import { buildRows, proState, SEGMENTS, inSegment, segmentCounts, sortRows, groupRows, toCsv, HEALTH_SHORT, CTA_SHORT, type CrmAccount, type CrmRow, type SegKey, type SortKey, type CrmGroup } from '@/lib/irtCrm'
+import { buildRows, proState, SEGMENTS, inSegment, segmentCounts, sortRows, groupRows, toCsv, HEALTH_SHORT, CTA_SHORT, type CrmAccount, type CrmRow, type SegKey, type SortKey, type CrmGroup, type CrmGroupBy } from '@/lib/irtCrm'
 import { toast, useNarrow } from '@/lib/ui'
 import CopyIgLink from '@/components/CopyIgLink'
 
@@ -142,7 +142,9 @@ export default function IrtCrm(p: CrmProps) {
   const [segK, setSegK] = useState<SegKey>(() => { const k = lsGet('sf-irt-crm-seg', 'all') as SegKey; return SEGMENTS.some(x => x.k === k && !x.menu) ? k : 'all' })
   // type de compte (professionnel ou non, lu dans le statut Instagram) : un menu déroulant, qui se combine aux cases du haut
   const [proK, setProK] = useState<'all' | 'pro' | 'notpro'>(() => { const k = lsGet('sf-irt-crm-pro', 'all'); return k === 'pro' || k === 'notpro' ? k : 'all' })
-  const [groupBy, setGroupBy] = useState(() => lsGet('sf-irt-crm-group', 'phone') as 'none' | 'phone' | 'market')
+  const [groupByRaw, setGroupBy] = useState(() => lsGet('sf-irt-crm-group', 'phone') as CrmGroupBy)
+  const hasGroups = p.accounts.some(a => a.group)
+  const groupBy: CrmGroupBy = groupByRaw === 'group' && !hasGroups ? 'phone' : groupByRaw
   const [sort, setSort] = useState<{ k: SortKey; d: 1 | -1 }>({ k: 'priority', d: -1 })
   const [closed, setClosed] = useState<Set<string>>(new Set())
   const [checked, setChecked] = useState<Set<string>>(new Set())
@@ -155,7 +157,7 @@ export default function IrtCrm(p: CrmProps) {
   const open = openKey ? rows.find(r => r.key === openKey) ?? null : null
   const picked = visible.filter(r => checked.has(r.key))
   const setSegment = (k: SegKey) => { setSegK(k); lsSet('sf-irt-crm-seg', k); setChecked(new Set()) }
-  const setGroup = (g: 'none' | 'phone' | 'market') => { setGroupBy(g); lsSet('sf-irt-crm-group', g); setClosed(new Set()) }
+  const setGroup = (g: CrmGroupBy) => { setGroupBy(g); lsSet('sf-irt-crm-group', g); setClosed(new Set()) }
   const toggle = (keys: string[], on: boolean) => setChecked(c => { const n = new Set(c); for (const k of keys) on ? n.add(k) : n.delete(k); return n })
   const sortBy = (k: SortKey) => setSort(s => s.k === k ? { k, d: s.d === -1 ? 1 : -1 } : { k, d: k === 'name' ? 1 : -1 })
   const launch = (kind: 'reel' | 'story' | 'warmup' | 'pro', list: CrmRow[]) => { if (list.length) p.onLaunch?.(kind, list.map(r => ({ device: r.device, name: r.name }))) }
@@ -325,6 +327,7 @@ export default function IrtCrm(p: CrmProps) {
         <span style={{ fontSize: 12, color: DIM }}>Grouper par</span>
         <div style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
           <button onClick={() => setGroup('phone')} style={seg(groupBy === 'phone')}>iPhone</button>
+          {hasGroups && <button onClick={() => setGroup('group')} title="Groupe d’iPhones choisi dans Téléphones (ex. une modèle)" style={seg(groupBy === 'group')}>Groupe</button>}
           <button onClick={() => setGroup('market')} style={seg(groupBy === 'market')}>Marché</button>
           <button onClick={() => setGroup('none')} style={seg(groupBy === 'none')}>Aucun</button>
         </div>

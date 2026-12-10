@@ -9,7 +9,7 @@ import { tierOf, type Tier } from './irtReels'
 import { hasNote, type CrmNote, type CrmNotes } from './irtCrmNotes'
 import type { IgStatus } from './irtIgStatus'
 
-export interface CrmAccount { name: string; device: string; phone: string; market?: Market | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; ctaLink?: string | null; ctaManual?: string | null; ig?: IgStatus | null; /** professionnel ou non, toutes sources (statut Instagram, ou bascule faite par ScaleFlow depuis) ; absent = d'après `ig` */ pro?: boolean | null }   // ctaLink = lien CTA du compte (sans https://)
+export interface CrmAccount { name: string; device: string; phone: string; /** groupe de l'iPhone (ex. une modèle) */ group?: string | null; market?: Market | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; ctaLink?: string | null; ctaManual?: string | null; ig?: IgStatus | null; /** professionnel ou non, toutes sources (statut Instagram, ou bascule faite par ScaleFlow depuis) ; absent = d'après `ig` */ pro?: boolean | null }   // ctaLink = lien CTA du compte (sans https://)
 export interface CrmInputs {
   stats: Record<string, IgStat>
   sfReels?: Map<string, number>      // Reels / carrousels publiés par ScaleFlow aujourd'hui (clé « iPhone::@compte » en minuscules)
@@ -160,11 +160,15 @@ export function sumRows(rows: CrmRow[]): GroupSum {
 const MARKET_ORDER: (Market | null)[] = ['fr', 'us', 'de', null]
 /** Lignes regroupées par iPhone (ordre naturel : SEDRA2 avant SEDRA10) ou par marché, avec les totaux du groupe. L'ordre
  *  des lignes dans un groupe est celui reçu (déjà triées). Pure. */
-export function groupRows(rows: CrmRow[], by: 'none' | 'phone' | 'market', marketLabel: (m: Market | null) => string = m => m ?? '—'): CrmGroup[] {
+export type CrmGroupBy = 'none' | 'phone' | 'market' | 'group'
+/** Regroupe les lignes par iPhone, par marché ou par GROUPE d'iPhones (ex. une modèle : 2 modèles sur le même marché
+ *  se voient séparément — demande du propriétaire, 10/12/2026), avec les totaux de chaque groupe. Pure. */
+export function groupRows(rows: CrmRow[], by: CrmGroupBy, marketLabel: (m: Market | null) => string = m => m ?? '—', noGroup = 'Sans groupe'): CrmGroup[] {
   if (by === 'none') return [{ key: 'all', label: '', rows, sum: sumRows(rows) }]
   const map = new Map<string, CrmRow[]>()
-  for (const r of rows) { const k = by === 'phone' ? r.device : r.market ?? ''; map.set(k, [...(map.get(k) ?? []), r]) }
-  const groups = [...map].map(([key, rs]): CrmGroup => ({ key, label: by === 'phone' ? rs[0].phone : marketLabel(rs[0].market ?? null), market: rs[0].market ?? null, rows: rs, sum: sumRows(rs) }))
+  for (const r of rows) { const k = by === 'phone' ? r.device : by === 'group' ? r.group ?? '' : r.market ?? ''; map.set(k, [...(map.get(k) ?? []), r]) }
+  const groups = [...map].map(([key, rs]): CrmGroup => ({ key, label: by === 'phone' ? rs[0].phone : by === 'group' ? key || noGroup : marketLabel(rs[0].market ?? null), market: by === 'market' || by === 'phone' ? rs[0].market ?? null : null, rows: rs, sum: sumRows(rs) }))
+  if (by === 'group') return groups.sort((a, b) => !a.key ? 1 : !b.key ? -1 : a.key.localeCompare(b.key, 'fr', { numeric: true }))
   return by === 'phone' ? groups.sort((a, b) => a.label.localeCompare(b.label, 'fr', { numeric: true }))
     : groups.sort((a, b) => MARKET_ORDER.indexOf(a.market ?? null) - MARKET_ORDER.indexOf(b.market ?? null))
 }

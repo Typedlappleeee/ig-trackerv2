@@ -12,6 +12,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-10',
+    date: '2026-12-10',
+    title: { fr: 'iRemoTech : 2 modèles sur le même marché', en: 'iRemoTech: 2 models on the same market' },
+    items: {
+      fr: [
+        'Presets : nouveau choix « Un dossier par groupe d’iPhones ». Chaque groupe (ex. une modèle) prend les vidéos de son propre dossier de la Banque, même si les iPhones sont sur le même marché. Un dossier vide ne bloque que ses iPhones.',
+        'Un preset avec un seul dossier prévient quand ses iPhones sont dans plusieurs groupes (ils recevraient tous les mêmes vidéos).',
+        'Suivi des comptes : filtre « Groupe » et regroupement par groupe d’iPhones, en plus des iPhones et des marchés.',
+        'Changer le groupe d’un iPhone ne lui fait plus perdre le marché deviné d’après l’ancien nom du groupe.',
+      ],
+      en: [
+        'Presets: new “One folder per iPhone group” option. Each group (e.g. a model) takes videos from its own Bank folder, even when the iPhones are on the same market. An empty folder only blocks its own iPhones.',
+        'A single-folder preset warns when its iPhones are in several groups (they would all get the same videos).',
+        'Account tracking: “Group” filter and grouping by iPhone group, besides iPhones and markets.',
+        'Changing an iPhone’s group no longer loses the market guessed from the old group name.',
+      ],
+    },
+  },
+  {
     id: '2026-12-08b',
     date: '2026-12-08',
     title: { fr: 'iRemoTech : mode avion coupé même sans réseau', en: 'iRemoTech: airplane mode turned off even without network' },

@@ -142,3 +142,16 @@ describe('export et notes', () => {
     expect(Object.keys(pruneNotes(m, 20 + 864e5))).toEqual(['lina', 'bad'])
   })
 })
+
+describe('suivi des comptes : regroupement par groupe d’iPhones (2 modèles sur le même marché)', () => {
+  it('un groupe par modèle, « Sans groupe » en dernier, même marché séparé', () => {
+    const accs: CrmAccount[] = [
+      { name: '@k1', device: 'd1', phone: 'KENZAFR1', group: 'Kenza', market: 'fr' },
+      { name: '@z1', device: 'd2', phone: 'ZOEFR1', group: 'Zoé', market: 'fr' },
+      { name: '@k2', device: 'd3', phone: 'KENZAFR2', group: 'Kenza', market: 'fr' },
+      { name: '@n1', device: 'd4', phone: 'NEUF1', market: 'fr' },
+    ]
+    const g = groupRows(buildRows(accs, { stats: {} }), 'group')
+    expect(g.map(x => [x.label, x.rows.length])).toEqual([['Kenza', 2], ['Zoé', 1], ['Sans groupe', 1]])
+  })
+})

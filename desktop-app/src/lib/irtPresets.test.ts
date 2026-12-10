@@ -1,6 +1,6 @@
 import { vi, describe, it, expect } from 'vitest'
 vi.mock('./supabase', () => ({ supabase: {} }))
-import { blankPreset, parsePresets, presetPhones, presetIssues, presetToRoutine, presetSeries, describeRepeat, upsertPreset, removePreset, type PostingPreset, type PresetPhone } from './irtPresets'
+import { blankPreset, parsePresets, presetPhones, presetIssues, presetToRoutine, presetSeries, describeRepeat, upsertPreset, removePreset, presetGroups, presetFolderFor, parsePreset, type PostingPreset, type PresetPhone } from './irtPresets'
 
 const phones: PresetPhone[] = [
   { dev: 'd1', name: 'IPHONE1', group: 'France', market: 'fr', jb: false, accounts: 5 },
@@ -73,5 +73,38 @@ describe('presets : liste partagée', () => {
     const a = preset({ id: 'a' }), b = preset({ id: 'b' })
     expect(upsertPreset([a, b], { ...a, name: 'nouveau' }).map(p => `${p.id}:${p.name}`)).toEqual(['a:nouveau', 'b:Reels France'])
     expect(removePreset([a, b], 'a').map(p => p.id)).toEqual(['b'])
+  })
+})
+
+describe('presets : un dossier par groupe (2 modèles sur le même marché)', () => {
+  const two: PresetPhone[] = [
+    { dev: 'k1', name: 'KENZAFR1', group: 'Kenza', market: 'fr', jb: false, accounts: 5 },
+    { dev: 'k2', name: 'KENZAFR2', group: 'Kenza', market: 'fr', jb: false, accounts: 5 },
+    { dev: 'z1', name: 'ZOEFR1', group: 'Zoé', market: 'fr', jb: false, accounts: 4 },
+    { dev: 'n1', name: 'NEUF1', group: null, market: 'fr', jb: false, accounts: 2 },
+  ]
+  const fr = preset({ target: { mode: 'market', market: 'fr' }, folder: '' })
+  it('liste les groupes des iPhones visés (sans groupe en dernier)', () => {
+    expect(presetGroups(fr, two)).toEqual([{ group: 'Kenza', n: 2 }, { group: 'Zoé', n: 1 }, { group: null, n: 1 }])
+  })
+  it('chaque groupe prend son dossier, sinon le dossier par défaut', () => {
+    const p = { ...fr, perGroup: true, folders: { Kenza: 'Kenza/Reels', Zoé: 'Zoé/Reels' }, folder: 'Commun' }
+    expect(presetFolderFor(p, 'Kenza')).toBe('Kenza/Reels')
+    expect(presetFolderFor(p, null)).toBe('Commun')
+    expect(presetFolderFor({ ...p, perGroup: false }, 'Kenza')).toBe('Commun')   // un seul dossier : le même pour tous
+  })
+  it('il manque un dossier : on le dit avant de lancer', () => {
+    expect(presetIssues({ ...fr, perGroup: true, folders: { Kenza: 'Kenza/Reels' } }, two)[0]).toMatch(/groupe « Zoé »/)
+    expect(presetIssues({ ...fr, perGroup: true, folders: { Kenza: 'K', Zoé: 'Z' } }, two)[0]).toMatch(/sans groupe/)
+    expect(presetIssues({ ...fr, perGroup: true, folders: { Kenza: 'K', Zoé: 'Z' }, folder: 'Commun' }, two)).toEqual([])
+  })
+  it('la routine garde le dossier de chaque iPhone', () => {
+    const { def } = presetToRoutine({ ...fr, perGroup: true, folders: { Kenza: 'K', Zoé: 'Z' }, folder: 'Commun' }, two, NOW)
+    expect(def?.phones.map(p => [p.dev, p.folder])).toEqual([['k1', 'K'], ['k2', 'K'], ['z1', 'Z'], ['n1', 'Commun']])
+    expect(presetToRoutine({ ...fr, folder: 'Commun' }, two, NOW).def?.phones.every(p => p.folder === undefined)).toBe(true)
+  })
+  it('relu depuis la ligne partagée (ancien preset = un seul dossier)', () => {
+    expect(parsePreset({ id: 'x', folders: { Kenza: 'K', '': 'vide', Zoé: 3 }, perGroup: true })).toMatchObject({ perGroup: true, folders: { Kenza: 'K' } })
+    expect(parsePreset({ id: 'old', folder: 'F' })).toMatchObject({ perGroup: false, folders: {}, folder: 'F' })
   })
 })

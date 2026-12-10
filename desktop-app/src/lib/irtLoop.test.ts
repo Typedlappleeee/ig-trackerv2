@@ -196,4 +196,14 @@ describe('marché d’un iPhone et de ses comptes', async () => {
     expect(accountMarket(t, 'd2', '@b')).toBe('de')
     expect(accountMarket(t, 'd3', '@c', 'STEVIE1')).toBeNull()
   })
+  it('changer le groupe (marché → modèle) ne fait pas perdre le marché deviné', async () => {
+    const { setGroupKeepMarket } = await import('./irtTeam')
+    const t = { ...emptyTeam(), groups: { d1: 'France', d2: 'LINA GER', d3: 'France' } as Record<string, string>, markets: { d3: 'us' } as Record<string, 'fr' | 'us' | 'de'> }
+    setGroupKeepMarket(t, 'd1', 'Kenza', 'SEDRA1')            // marché deviné « France » → figé
+    expect(t.groups.d1).toBe('Kenza'); expect(phoneMarket(t, 'd1', 'SEDRA1')).toEqual({ market: 'fr', auto: false })
+    setGroupKeepMarket(t, 'd2', 'Lina DE', 'LINAGER1')        // le nouveau groupe donne le même marché : rien à figer
+    expect(t.markets.d2).toBeUndefined()
+    setGroupKeepMarket(t, 'd3', null, 'X')                   // marché choisi à la main : jamais touché
+    expect(t.groups.d3).toBeUndefined(); expect(t.markets.d3).toBe('us')
+  })
 })

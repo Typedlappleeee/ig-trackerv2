@@ -9,7 +9,7 @@ import { loadBankSummary } from '@/lib/flowEngine'
 import { BankFolderOptions, useBankModels } from '@/components/BankFolderOptions'
 import { saveRoutine } from '@/lib/irtServer'
 import { describeSeries, SERIES_MAX, type RoutineDef } from '@/lib/irtRoutine'
-import { blankPreset, presetPhones, presetIssues, presetToRoutine, presetSeries, describeRepeat, type PostingPreset, type PresetPhone } from '@/lib/irtPresets'
+import { blankPreset, presetPhones, presetIssues, presetToRoutine, presetSeries, describeRepeat, presetGroups, presetFolderFor, type PostingPreset, type PresetPhone } from '@/lib/irtPresets'
 import { cachedPresets, pullPresets, savePreset, deletePreset } from '@/lib/irtPresetStore'
 import { bestTargets, prepareBestTrials } from '@/lib/irtBestTrials'
 import type { IgStat } from '@/lib/irtStats'
@@ -55,6 +55,12 @@ export default function IrtPresets({ scope, byName, phones, groups, igstats, mar
   const targetLabel = (p: PostingPreset) => p.target.mode === 'all' ? 'tous les iPhones' : p.target.mode === 'group' ? `groupe ${p.target.group || '—'}` : `marché ${mLabel(p.target.market ?? 'fr')}`
   // comptes visés aujourd'hui : ceux de moins de 24 h (`fresh`) sont comptés à part, ils ne recevront rien
   const reach = (p: PostingPreset) => { const l = presetPhones(p, phones); const fresh = l.reduce((s, d) => s + (d.fresh ?? 0), 0); return { n: l.length, accounts: l.reduce((s, d) => s + d.accounts, 0) - fresh, fresh } }
+  // dossier(s) en clair : « Kenza → Kenza/Reels, Zoé → Zoé/Reels » quand chaque groupe a le sien
+  const folderText = (p: PostingPreset) => {
+    if (!p.perGroup) return `Dossier « ${p.folder} »`
+    const gs = presetGroups(p, phones)
+    return `Dossiers : ${gs.map(g => `${g.group ?? 'sans groupe'} → « ${presetFolderFor(p, g.group)} »`).join(', ')}`
+  }
   const NEW_RULE = 'Toujours appliqué : un compte ajouté sur un iPhone depuis moins de 24 h (compte tout neuf, ou iPhone tout neuf) ne reçoit rien.'
 
   const save = async () => {
@@ -81,7 +87,7 @@ export default function IrtPresets({ scope, byName, phones, groups, igstats, mar
       title: `Lancer « ${p.name} » ?`,
       text: p.kind === 'trial'
         ? `${p.perAcct} Trial(s) par compte sur ${trialAccounts} compte(s) qui ont un Reel à ${p.minViews} vues ou plus (${targetLabel(p)}, ${r.n} iPhone(s)), sauf les comptes ajoutés depuis moins de 24 h. ScaleFlow prépare d’abord ${copies} copie(s) de ${targets.length} vidéo(s) : garde cette page ouverte pendant la préparation. Passages : ${when}.${serverN === 0 ? ' Aucun serveur en ligne pour l’instant : le lancement attendra qu’un serveur démarre.' : ''}`
-        : `${p.kind === 'story' ? 'Story CTA' : `${p.perAcct} Reel(s) par compte`} sur ${r.n} iPhone(s), environ ${r.accounts} compte(s) (${targetLabel(p)}), sauf les comptes ajoutés depuis moins de 24 h. Dossier « ${p.folder} », marché ${mLabel(p.market)}. Passages : ${when}.${serverN === 0 ? ' Aucun serveur en ligne pour l’instant : le lancement attendra qu’un serveur démarre.' : ''}`,
+        : `${p.kind === 'story' ? 'Story CTA' : `${p.perAcct} Reel(s) par compte`} sur ${r.n} iPhone(s), environ ${r.accounts} compte(s) (${targetLabel(p)}), sauf les comptes ajoutés depuis moins de 24 h. ${folderText(p)}, marché ${mLabel(p.market)}. Passages : ${when}.${serverN === 0 ? ' Aucun serveur en ligne pour l’instant : le lancement attendra qu’un serveur démarre.' : ''}`,
       confirmLabel: 'Lancer',
     })
     if (!yes) return
@@ -112,6 +118,14 @@ export default function IrtPresets({ scope, byName, phones, groups, igstats, mar
     </label>
   )
   const draftReach = useMemo(() => draft ? reach(draft) : null, [draft, phones]) // eslint-disable-line react-hooks/exhaustive-deps
+  const draftGroups = useMemo(() => draft ? presetGroups(draft, phones) : [], [draft, phones])
+  const folderSelect = (value: string, onPick: (f: string) => void, empty: string) => (
+    <select value={value} onChange={e => onPick(e.target.value)} style={{ ...INP, cursor: 'pointer' }}>
+      <option value="" style={OPT}>{empty}</option>
+      {value && !folders.includes(value) && <option value={value} style={OPT} data-no-tr>{value}</option>}
+      <BankFolderOptions folders={folders} models={models} optStyle={OPT} />
+    </select>
+  )
   const set = (patch: Partial<PostingPreset>) => setDraft(d => d ? { ...d, ...patch } : d)
   const setRepeat = (patch: Partial<PostingPreset['repeat']>) => setDraft(d => d ? { ...d, repeat: { ...d.repeat, ...patch } } : d)
   const setOpts = (patch: Partial<PostingPreset['opts']>) => setDraft(d => d ? { ...d, opts: { ...d.opts, ...patch } } : d)
@@ -146,11 +160,12 @@ export default function IrtPresets({ scope, byName, phones, groups, igstats, mar
               {groups.length > 0 && <optgroup label="Un groupe" style={OPT}>{groups.map(g => <option key={g} value={`g:${g}`} style={OPT} data-no-tr>{g}</option>)}</optgroup>}
               <optgroup label="Un marché" style={OPT}>{MARKETS.map(m => <option key={m.k} value={`m:${m.k}`} style={OPT}>{m.label}</option>)}</optgroup>
             </select>, draftReach ? `${draftReach.n} iPhone(s), environ ${draftReach.accounts} compte(s) aujourd’hui.${draftReach.fresh ? ` ${draftReach.fresh} compte(s) de moins de 24 h laissé(s) de côté.` : ''}` : undefined)}
-            {draft.kind !== 'trial' && field('Dossier de la Banque', <select value={draft.folder} onChange={e => set({ folder: e.target.value })} style={{ ...INP, cursor: 'pointer' }}>
-              <option value="" style={OPT}>Choisir un dossier…</option>
-              {draft.folder && !folders.includes(draft.folder) && <option value={draft.folder} style={OPT} data-no-tr>{draft.folder}</option>}
-              <BankFolderOptions folders={folders} models={models} optStyle={OPT} />
-            </select>, draft.kind === 'story' ? 'Seules les copies spoofées du dossier sont publiées en Story.' : 'Chaque passage prend des vidéos jamais publiées du dossier.')}
+            {draft.kind !== 'trial' && field('Dossier de la Banque', <select value={draft.perGroup ? 'group' : 'one'} onChange={e => set({ perGroup: e.target.value === 'group' })} style={{ ...INP, cursor: 'pointer' }}>
+              <option value="one" style={OPT}>Un seul dossier pour tous</option>
+              <option value="group" style={OPT}>Un dossier par groupe d’iPhones</option>
+            </select>, draft.perGroup ? 'Chaque iPhone prend les vidéos du dossier de son groupe : 2 modèles sur le même marché ne se mélangent pas.' : undefined)}
+            {draft.kind !== 'trial' && field(draft.perGroup ? 'Dossier par défaut' : 'Dossier', folderSelect(draft.folder, f => set({ folder: f }), draft.perGroup ? 'Aucun (chaque groupe a le sien)' : 'Choisir un dossier…'),
+              draft.perGroup ? 'Pour les iPhones sans groupe, ou un groupe sans dossier.' : draft.kind === 'story' ? 'Seules les copies spoofées du dossier sont publiées en Story.' : 'Chaque passage prend des vidéos jamais publiées du dossier.')}
             {field(draft.kind === 'story' ? 'Marché des textes CTA' : 'Marché des descriptions', <select value={draft.market} onChange={e => set({ market: e.target.value as Market })} style={{ ...INP, cursor: 'pointer' }}>
               {MARKETS.map(m => <option key={m.k} value={m.k} style={OPT}>{m.label}</option>)}
             </select>)}
@@ -172,6 +187,16 @@ export default function IrtPresets({ scope, byName, phones, groups, igstats, mar
             {draft.repeat.mode === 'every' && field('Premier passage', <input type="time" value={draft.repeat.start} onChange={e => setRepeat({ start: e.target.value })} style={INP} />, 'Heure de Paris. Vide = dès que tu lances le preset.')}
             {draft.repeat.mode === 'daily' && field('Heures', <input value={draft.repeat.times} onChange={e => setRepeat({ times: e.target.value })} placeholder="14:00, 19:30" style={INP} />, 'Heure de Paris, séparées par des virgules.')}
           </div>
+          {draft.kind !== 'trial' && draft.perGroup && draftGroups.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14 }}>
+              {draftGroups.filter(g => g.group).map(g => <div key={g.group!} style={{ display: 'contents' }}>{field(`📁 Groupe ${g.group} · ${g.n} iPhone(s)`, folderSelect(draft.folders[g.group!] ?? '', f => set({ folders: { ...draft.folders, [g.group!]: f } }), draft.folder ? `Dossier par défaut (${draft.folder})` : 'Choisir un dossier…'))}</div>)}
+            </div>
+          )}
+          {draft.kind !== 'trial' && !draft.perGroup && draftGroups.length > 1 && (
+            <div style={{ fontSize: 12.5, color: WARN, lineHeight: 1.5 }}>
+              {`⚠ Ces iPhones sont dans ${draftGroups.length} groupes (${draftGroups.map(g => `${g.group ?? 'sans groupe'} · ${g.n}`).join(', ')}) : ils recevront tous les vidéos du même dossier. Choisis « Un dossier par groupe d’iPhones » si ce sont des modèles différentes.`}
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
             <label title={NEW_RULE} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: INK }}>
               <input type="checkbox" checked readOnly disabled style={{ accentColor: GOLD, width: 15, height: 15 }} />🆕 Sauf les comptes de moins de 24 h<span style={{ color: DIM }}>(toujours)</span>
@@ -196,7 +221,7 @@ export default function IrtPresets({ scope, byName, phones, groups, igstats, mar
 
       {!list.length && !draft && (
         <div style={{ ...CARD, padding: 22, textAlign: 'center', color: MUTED, fontSize: 13.5, lineHeight: 1.6 }}>
-          Aucun preset pour l’instant. Crée le premier : par exemple « tous les iPhones du groupe France, 1 Reel par compte, toutes les 3 heures, 4 fois ».
+          Aucun preset pour l’instant. Crée le premier : par exemple « tous les iPhones du groupe Modèle 1, 1 Reel par compte, toutes les 3 heures, 4 fois ».
         </div>
       )}
 
@@ -213,7 +238,9 @@ export default function IrtPresets({ scope, byName, phones, groups, igstats, mar
               <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, color: MUTED }}>
                 <span style={CHIP}>{`📱 ${targetLabel(p)} · ${r.n} iPhone(s), ~${r.accounts} compte(s)`}</span>
                 <span title={NEW_RULE} style={CHIP}>{r.fresh ? `🆕 sauf ${r.fresh} compte(s) de moins de 24 h` : '🆕 sauf les comptes de moins de 24 h'}</span>
-                {p.kind === 'trial' ? <span style={CHIP}>{`meilleures vidéos du compte · ${p.minViews} vues ou plus`}</span> : <span data-no-tr style={CHIP}>{`📁 ${p.folder || '—'}`}</span>}
+                {p.kind === 'trial' ? <span style={CHIP}>{`meilleures vidéos du compte · ${p.minViews} vues ou plus`}</span>
+                  : p.perGroup ? <span title={folderText(p)} style={CHIP}>{`📁 un dossier par groupe (${presetGroups(p, phones).length})`}</span>
+                  : <span data-no-tr style={CHIP}>{`📁 ${p.folder || '—'}`}</span>}
                 <span style={CHIP}>{mLabel(p.market)}</span>
                 {p.by && <span data-no-tr style={{ color: DIM }}>{p.by}</span>}
               </div>

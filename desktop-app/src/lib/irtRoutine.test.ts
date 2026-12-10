@@ -387,3 +387,27 @@ describe('routines : Trials des meilleures vidéos (sans dossier)', () => {
     await expect(buildRoutinePlan(bdef, env([]))).rejects.toThrow(/programme serveur trop ancien/)
   })
 })
+
+describe('routines : un dossier par iPhone (preset « un dossier par groupe »)', () => {
+  const base: RoutineDef = { routine: true, kind: 'reel', phones: [{ dev: 'k1', name: 'KENZAFR1', containers: null, folder: 'Kenza' }, { dev: 'z1', name: 'ZOEFR1', containers: null, folder: 'Zoe' }], times: ['14:00'], days: [], tz: 'Europe/Paris', perAcct: 1, captions: { mode: 'ai', market: 'fr', location: false }, opts }
+  const kenza = [vid('k1', 'kenza a'), vid('k2', 'kenza b')], zoe = [vid('z1', 'zoe a'), vid('z2', 'zoe b')]
+  const bank = async (f: string) => f === 'Kenza' ? kenza : f === 'Zoe' ? zoe : []
+  it('chaque iPhone reçoit les vidéos du dossier de son groupe, jamais celles de l’autre modèle', async () => {
+    const plan = await buildRoutinePlan(base, env([], { bank }))
+    const titles = (dev: string) => plan.phones.find(p => p.dev === dev)!.jobs.flatMap(j => j.vids.map(v => v.title))
+    expect(titles('k1').every(t => t.startsWith('kenza'))).toBe(true)
+    expect(titles('z1').every(t => t.startsWith('zoe'))).toBe(true)
+  })
+  it('un dossier vide ne bloque que ses iPhones (dit au journal)', async () => {
+    const plan = await buildRoutinePlan(base, env([], { bank: async f => f === 'Kenza' ? kenza : [] }))
+    expect(plan.phones.map(p => p.dev)).toEqual(['k1'])
+    expect(plan.phones[0].notes?.join(' ')).toMatch(/ZOEFR1.*Zoe/)
+  })
+  it('les deux dossiers vides : erreur claire', async () => {
+    await expect(buildRoutinePlan(base, env([], { bank: async () => [] }))).rejects.toThrow(/Kenza|Zoe/)
+  })
+  it('sans dossier propre, l’iPhone prend le dossier de la routine ; fiche : un dossier par ligne', () => {
+    const def = { ...base, folder: 'Commun', phones: [...base.phones, { dev: 'n1', name: 'NEUF1', containers: null }] }
+    expect(routineFacts(def).folders).toEqual([{ folder: 'Kenza', phones: 1 }, { folder: 'Zoe', phones: 1 }, { folder: 'Commun', phones: 1 }])
+  })
+})

@@ -113,6 +113,16 @@ export function phoneMarket(t: IrtTeam, dev: string, label?: string | null): { m
 export function accountMarket(t: IrtTeam, dev: string, target: string, label?: string | null): Market | null {
   return t.acctMarkets[`${dev}::${target}`] ?? phoneMarket(t, dev, label).market
 }
+/** Met l'iPhone dans le groupe `group` (vide / null = sans groupe), SANS lui faire perdre son marché : un marché DEVINÉ
+ *  d'après l'ancien nom de groupe (« Kenza FR », « France »…) est figé avant le changement quand le nouveau groupe ne
+ *  donne pas le même (demande du propriétaire, 10/12/2026 : des groupes par MODÈLE, « Kenza », « Zoé », en plus des
+ *  marchés — renommer le groupe d'un iPhone ne doit pas lui retirer son marché). Modifie `t`. Pure (hors `t`). */
+export function setGroupKeepMarket(t: IrtTeam, dev: string, group: string | null, label?: string | null): void {
+  const before = phoneMarket(t, dev, label)
+  const g = (group ?? '').trim()
+  if (g) t.groups[dev] = g; else delete t.groups[dev]
+  if (before.auto && before.market && phoneMarket(t, dev, label).market !== before.market) t.markets[dev] = before.market
+}
 /** Groupes créés ou attribués, triés. Pure. */
 export function teamGroups(t: IrtTeam): string[] {
   return [...new Set([...t.groupNames, ...Object.values(t.groups)])].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }))

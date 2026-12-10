@@ -48,7 +48,7 @@ const TH: CSSProperties = { padding: '10px 12px', fontWeight: 600, fontSize: 11.
 const TD: CSSProperties = { padding: '9px 12px', whiteSpace: 'nowrap', verticalAlign: 'middle' }
 const TABLE_WRAP: CSSProperties = { borderRadius: 14, border: `1px solid ${EDGE}`, background: '#0E0E10' }
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
-type Acc = { name: string; device: string; phone: string; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; market?: Market | null }   // fresh = ajouté il y a moins de 24 h ; market = marché du compte (le sien, sinon celui de son iPhone)
+type Acc = { name: string; device: string; phone: string; group?: string | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; market?: Market | null }   // fresh = ajouté il y a moins de 24 h ; market = marché du compte (le sien, sinon celui de son iPhone)
 
 export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink, onStatus, statusRun, onTrial, reposting, repostOf, onStopRepost }: {
   reposting?: Record<string, { n: number; done: boolean }>   // winners repostés chaque jour, par code du Reel
@@ -96,6 +96,11 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   const [phone, setPhone] = useState('')
   const [mkt, setMkt] = useState<Market | ''>(() => lsGet<Market | ''>('sf-irt-res-mkt', ''))
   const mktByKey = useMemo(() => new Map(accounts.map(a => [`${a.device}::${a.name.toLowerCase()}`, a.market ?? null] as const)), [accounts])
+  // groupe d'iPhones (ex. une modèle : 2 modèles sur le même marché se filtrent séparément)
+  const [grp, setGrp] = useState(() => lsGet<string>('sf-irt-res-grp', ''))
+  const grpByPhone = useMemo(() => new Map(accounts.map(a => [a.phone, a.group ?? ''] as const)), [accounts])
+  const groupList = useMemo(() => [...new Set(accounts.map(a => a.group).filter((g): g is string => !!g))].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true })), [accounts])
+  const grpOn = grp && (grp === '∅' || groupList.includes(grp)) ? grp : ''
   const [q, setQ] = useState('')
   const [entries, setEntries] = useState<IrtResultEntry[] | null>(null)
   const [tick, setTick] = useState(0)
@@ -111,7 +116,8 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   }, [scope.orgId, scope.userId, period, tick]) // eslint-disable-line react-hooks/exhaustive-deps
   const all = useMemo(() => aggregateResults(entries ?? [], since), [entries]) // eslint-disable-line react-hooks/exhaustive-deps
   const phones = useMemo(() => [...new Set([...all.map(a => a.phone), ...accounts.map(a => a.phone)])].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true })), [all, accounts])
-  const match = (name: string, ph: string, market?: Market | null) => (!phone || ph === phone) && (!mkt || market === mkt) && (!q.trim() || name.toLowerCase().includes(q.trim().toLowerCase()))
+  const match = (name: string, ph: string, market?: Market | null) => (!phone || ph === phone) && (!mkt || market === mkt)
+    && (!grpOn || (grpOn === '∅' ? !grpByPhone.get(ph) : grpByPhone.get(ph) === grpOn)) && (!q.trim() || name.toLowerCase().includes(q.trim().toLowerCase()))
   const rows = all.filter(a => match(a.name, a.phone, mktByKey.get(`${a.device}::${a.name.toLowerCase()}`)))
   const used = IRT_ACTIONS.filter(k => all.some(a => a.by[k].ok + a.by[k].err > 0))
   const cols = used.length ? used : (['reel', 'story'] as IrtAction[])
@@ -160,6 +166,13 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
           <option value="">Tous les marchés</option>
           {MARKETS.map(m => <option key={m.k} value={m.k}>{m.label}</option>)}
         </select>
+        {groupList.length > 0 && (
+          <select value={grpOn} onChange={e => { setGrp(e.target.value); lsSet('sf-irt-res-grp', e.target.value) }} style={{ ...FIELD, cursor: 'pointer' }} title="Groupe d’iPhones choisi dans Téléphones (ex. une modèle)">
+            <option value="">Tous les groupes</option>
+            {groupList.map(g => <option key={g} value={g} data-no-tr>{`📁 ${g}`}</option>)}
+            <option value="∅">Sans groupe</option>
+          </select>
+        )}
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un compte…" style={{ ...FIELD, width: 220 }} />
         {view !== 'auto' && onRefreshStats && (
           <select value={api} onChange={e => setApi(e.target.value as StatsApi)} aria-label="API des stats"

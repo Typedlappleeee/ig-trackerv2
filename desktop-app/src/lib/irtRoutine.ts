@@ -16,7 +16,10 @@ import type { ServerPlan, ServerOpts, ServerJob, ServerVid, ServerLoc } from './
 import { dtf } from './intlCache'
 
 export type RoutineKind = 'reel' | 'story' | 'warmup' | 'scan'
-export interface RoutinePhone { dev: string; name: string; containers: string[] | null }   // null = tous les comptes de l'iPhone au moment du lancement
+// containers null = tous les comptes de l'iPhone au moment du lancement ; folder = dossier de la Banque propre à cet iPhone
+// (preset « un dossier par groupe » : 2 modèles sur le même marché, chacune ses vidéos — demande du propriétaire,
+// 10/12/2026), sinon le dossier de la routine
+export interface RoutinePhone { dev: string; name: string; containers: string[] | null; folder?: string }
 export interface RoutineText { mode: 'list' | 'ai'; list?: string[]; market?: Market; prompt?: string }
 export interface RoutineDef {
   routine: true
@@ -164,6 +167,8 @@ export interface RoutineFacts {
   /** lien de la Story CTA (routine Story seulement) */
   link: string | null
   folder: string | null
+  /** dossiers utilisés et nombre d'iPhones sur chacun (un dossier par groupe : plusieurs) */
+  folders: { folder: string; phones: number }[]
   /** médias à prendre dans le dossier à CHAQUE passage, par compte */
   perAccount: number
   /** réglages cochés à la création, en clair */
@@ -201,7 +206,11 @@ export function routineFacts(def: RoutineDef): RoutineFacts {
   }
   if (def.kind !== 'story' && o.airplaneOn) options.push('nouvelle IP entre chaque compte')
   options.push(o.parallel ? 'iPhones en même temps' : 'un iPhone après l’autre')
-  return { market, text, link, folder: def.folder || null, perAccount: def.kind === 'reel' ? Math.max(1, def.perAcct ?? 1) : def.kind === 'story' ? 1 : 0, options }
+  const byFolder = new Map<string, number>()
+  if (def.kind === 'reel' && def.best) { /* Trials des meilleures vidéos : pas de dossier */ }
+  else if (def.kind === 'reel' || def.kind === 'story') for (const p of def.phones) { const f = (p.folder || def.folder || '').trim(); if (f) byFolder.set(f, (byFolder.get(f) ?? 0) + 1) }
+  const folders = [...byFolder].map(([folder, phones]) => ({ folder, phones }))
+  return { market, text, link, folder: def.folder || folders[0]?.folder || null, folders, perAccount: def.kind === 'reel' ? Math.max(1, def.perAcct ?? 1) : def.kind === 'story' ? 1 : 0, options }
 }
 /** Comptes CHOISIS d'une routine recalés sur la liste ACTUELLE de l'iPhone (Story CTA du 05/12/2026 au matin : routine
  *  créée avec des comptes cochés, remplacés depuis sur les iPhones → 29 posts « introuvables » sur 50) : un compte encore
@@ -378,7 +387,7 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
     await env.saveConts?.(dev, dr.next).catch(() => undefined)
     return { list: dr.next, jobs }
   }
-  const phones: { dev: string; name: string; targets: string[]; newSkipped?: string[] }[] = []
+  const phones: { dev: string; name: string; targets: string[]; newSkipped?: string[]; folder?: string }[] = []
   let tooNewN = 0
   for (const p of def.phones) {
     const { list: current, jobs } = await currentOf(p.dev)
@@ -388,7 +397,7 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
     const fresh = jobs.length ? wanted.filter(c => c.startsWith('@') && tooNewToPost(jobs, c, now0, p.dev, teamNow)) : []
     const list = wanted.filter(c => !fresh.includes(c))
     tooNewN += fresh.length
-    if (list.length) phones.push({ dev: p.dev, name: p.name, targets: list, ...(fresh.length ? { newSkipped: fresh } : {}) })
+    if (list.length) phones.push({ dev: p.dev, name: p.name, targets: list, ...(fresh.length ? { newSkipped: fresh } : {}), ...(p.folder ? { folder: p.folder } : {}) })
   }
   if (!phones.length) throw new Error(tooNewN ? `les ${tooNewN} compte(s) visés ont été ajoutés depuis moins de 24 h : rien à poster pour l’instant` : 'aucun compte connu sur les iPhones de la routine (relance « Détecter »)')
   const skippedOf = (p: { newSkipped?: string[] }) => p.newSkipped ? { newSkipped: p.newSkipped } : {}
@@ -437,8 +446,18 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
     })) })) }
   }
 
-  if (!def.folder) throw new Error('la routine n’a pas de dossier de la Banque')
-  const [rows, team, busy] = [await env.bank(def.folder), await env.team(), new Set(await env.busy())]
+  // un dossier PAR iPHONE possible (preset « un dossier par groupe » : 2 modèles sur le même marché, chacune ses
+  // vidéos) : les iPhones sont rangés par dossier et chaque dossier est servi à part ; un dossier qui ne suffit pas ne
+  // bloque que ses iPhones (dit au journal), sauf s'il n'y a qu'un dossier (erreur claire comme avant)
+  type Ph = (typeof phones)[number]
+  const buckets = new Map<string, Ph[]>()
+  let noFolder = 0
+  for (const p of phones) { const f = (p.folder || def.folder || '').trim(); if (!f) { noFolder++; continue } buckets.set(f, [...(buckets.get(f) ?? []), p]) }
+  if (!buckets.size) throw new Error('la routine n’a pas de dossier de la Banque')
+  const [team, busy] = [await env.team(), new Set(await env.busy())]
+  const winTaken = new Set(busy)
+  const fromFolder = async (folder: string, list: Ph[]): Promise<ServerPlan['phones']> => {
+  const rows = await env.bank(folder)
   const media = rows.filter(r => !SENTINELS.includes(r.notes ?? '') && (r.storage_path || r.file_url) && !busy.has(r.id))
 
   if (def.kind === 'story') {
@@ -446,13 +465,13 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
     const pool0 = media.filter(r => isVideo(r) || isImage(r))
     const pool = shuffle(pool0.filter(r => (r.used_count ?? 0) === 0 && isSpoofCopy(r.title)))
     const st = def.story ?? { links: {}, defaultLink: '', texts: { mode: 'list' as const, list: [] } }
-    const jobsN = phones.reduce((n, p) => n + p.targets.length, 0)
-    if (pool.length < jobsN) throw new Error(`il faut ${jobsN} copie(s) spoofée(s) dans « ${def.folder} », il n’en reste que ${pool.length} (un original n’est jamais publié : « Spoofer en copies » dans la Banque)`)
+    const jobsN = list.reduce((n, p) => n + p.targets.length, 0)
+    if (pool.length < jobsN) throw new Error(`il faut ${jobsN} copie(s) spoofée(s) dans « ${folder} », il n’en reste que ${pool.length} (un original n’est jamais publié : « Spoofer en copies » dans la Banque)`)
     const texts = st.texts.mode === 'ai' && st.texts.market ? shuffle(await env.texts('cta', st.texts.market, st.texts.prompt, jobsN)) : []
-    const list = st.texts.list ?? []
+    const tl = st.texts.list ?? []
     // réglages d'équipe relus au moment du passage (marché de chaque iPhone / compte) quand le programme serveur les donne
     const liveTeam = team.raw ? parseTeam(team.raw) : null
-    const out = phones.map(p => ({ dev: p.dev, name: p.name, ...skippedOf(p), jobs: p.targets.map((c): ServerJob | null => {
+    const out = list.map(p => ({ dev: p.dev, name: p.name, ...skippedOf(p), jobs: p.targets.map((c): ServerJob | null => {
       // lien écrit à la main pour le compte, sinon lien AUTOMATIQUE `domaine/nomducompte` (domaine actuel de l'espace ;
       // un nouveau compte a donc son lien sans rien saisir), sinon liens gardés à la création de la routine
       // lien automatique : domaine assigné à l'iPHONE, sinon celui du MARCHÉ du compte (le sien, sinon celui de son iPhone),
@@ -461,10 +480,10 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
       const link = team.links[`${p.dev}::${c}`] || autoLink(domainFor({ domain: team.linkDomain ?? st.domain ?? '', domains: team.linkDomains ?? st.domains, phones: team.linkPhones ?? st.phoneDomains }, market, p.dev), c) || st.links[`${p.dev}::${c}`] || st.defaultLink
       if (!link) return null   // compte sans lien CTA : sauté
       const v = pool.pop()!
-      return { container: c, vids: [toVid(v, isVideo(v) ? 'mp4' : 'jpg')], caption: st.texts.mode === 'ai' ? (texts.pop() ?? '') : (list.length ? list[Math.floor(rnd() * list.length)] : ''), link }
+      return { container: c, vids: [toVid(v, isVideo(v) ? 'mp4' : 'jpg')], caption: st.texts.mode === 'ai' ? (texts.pop() ?? '') : (tl.length ? tl[Math.floor(rnd() * tl.length)] : ''), link }
     }).filter((j): j is ServerJob => !!j) })).filter(p => p.jobs.length)
     if (!out.length) throw new Error('aucun compte de la routine n’a de lien CTA')
-    return { kind: 'story', opts: def.opts, phones: out }
+    return out
   }
 
   // Reels : seulement des vidéos jamais publiées ; un compte ne reçoit jamais deux versions de la même vidéo d'origine
@@ -474,23 +493,23 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
   const winFor = new Map<string, BankRowLite>()
   const reposts = env.reposts ? await env.reposts().catch(() => null) : null
   if (reposts?.enabled) {
-    const now0 = Date.now(), taken = new Set(busy)
-    for (const p of phones) for (const c of p.targets) {
+    const now0 = Date.now()
+    for (const p of list) for (const c of p.targets) {
       const w = c.startsWith('@') ? dueToday(reposts, c, now0) : null
       if (!w) continue
-      const copy = (await env.bank(winnerFolder(w.code)).catch(() => [] as BankRowLite[])).find(r => isVideo(r) && isSpoofCopy(r.title) && (r.used_count ?? 0) === 0 && !taken.has(r.id))
-      if (copy) { taken.add(copy.id); winFor.set(`${p.dev}::${c}`, copy) }
+      const copy = (await env.bank(winnerFolder(w.code)).catch(() => [] as BankRowLite[])).find(r => isVideo(r) && isSpoofCopy(r.title) && (r.used_count ?? 0) === 0 && !winTaken.has(r.id))
+      if (copy) { winTaken.add(copy.id); winFor.set(`${p.dev}::${c}`, copy) }
     }
   }
-  const need = phones.reduce((n, p) => n + p.targets.length, 0) * per - winFor.size
-  if (queue.length < need) throw new Error(`il faut ${need} vidéo(s) jamais publiée(s) dans « ${def.folder} », il n’en reste que ${queue.length}`)
+  const need = list.reduce((n, p) => n + p.targets.length, 0) * per - winFor.size
+  if (queue.length < need) throw new Error(`il faut ${need} vidéo(s) jamais publiée(s) dans « ${folder} », il n’en reste que ${queue.length}`)
   const cap = def.captions ?? { mode: 'list' as const, list: [] }
   const ai = cap.mode === 'ai' && cap.market ? shuffle(await env.texts('caption', cap.market, cap.prompt, need)) : []
   if (cap.mode === 'ai' && ai.length < need) throw new Error(`descriptions : ${ai.length} générée(s) sur ${need}`)
   const capList = cap.list ?? []
   const used: Record<string, Set<string>> = Object.fromEntries(Object.entries(team.posted).map(([k, v]) => [k, new Set(v)]))
   const winUsed = new Set<string>()
-  const out = phones.map(p => ({ dev: p.dev, name: p.name, ...skippedOf(p), jobs: p.targets.flatMap(c => Array.from({ length: per }, (): ServerJob => {
+  const out = list.map(p => ({ dev: p.dev, name: p.name, ...skippedOf(p), jobs: p.targets.flatMap(c => Array.from({ length: per }, (): ServerJob => {
     const own = used[`${p.dev}::${c}`] ?? (used[`${p.dev}::${c}`] = new Set())
     const wk = `${p.dev}::${c}`, wcopy = !winUsed.has(wk) ? winFor.get(wk) : undefined
     let v: BankRowLite
@@ -511,5 +530,18 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
     const at = Date.now()
     await env.markReposts([...winFor.keys()].map(k => ({ user: userOf(k.split('::')[1]), dev: k.split('::')[0], at }))).catch(() => undefined)
   }
-  return { kind: 'reel', opts: def.opts, phones: out }
+  return out
+  }
+  const all: ServerPlan['phones'] = [], failed: string[] = []
+  for (const [folder, list] of buckets) {
+    try { all.push(...await fromFolder(folder, list)) }
+    catch (e) {
+      if (buckets.size === 1) throw e
+      failed.push(`📁 ${list.length} iPhone(s) sans post à ce passage (${list.map(p => p.name).join(', ')}) : ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+  if (noFolder) failed.push(`📁 ${noFolder} iPhone(s) sans dossier de la Banque : sautés`)
+  if (!all.length) throw new Error(failed.join(' · ') || 'rien à poster')
+  if (failed.length) all[0] = { ...all[0], notes: [...(all[0].notes ?? []), ...failed] }
+  return { kind: def.kind === 'story' ? 'story' : 'reel', opts: def.opts, phones: all }
 }
