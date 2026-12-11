@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-11',
+    date: '2026-12-11',
+    title: { fr: 'Serveur iRemoTech : jamais une vidéo d’un autre dossier', en: 'iRemoTech server: never a video from another folder' },
+    items: {
+      fr: ['Quand une vidéo prévue a disparu de la Banque, le serveur la remplace seulement par une vidéo du MÊME dossier ; s’il ne peut pas savoir lequel, le post est sauté au lieu de prendre une vidéo ailleurs.'],
+      en: ['When a planned video has vanished from the Bank, the server only replaces it with a video from the SAME folder; if it cannot tell which one, the post is skipped instead of taking a video from elsewhere.'],
+    },
+  },
+  {
     id: '2026-12-10',
     date: '2026-12-10',
     title: { fr: 'iRemoTech : 2 modèles sur le même marché', en: 'iRemoTech: 2 models on the same market' },

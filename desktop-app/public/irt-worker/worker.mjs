@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '20'
+const VERSION = '21'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -110,13 +110,12 @@ async function substituteMedia(run, v, kind, avoid) {
   if (!v || !v.id) return null
   const scoped = q => run.org_id ? q.eq('org_id', run.org_id) : q.eq('user_id', run.user_id).is('org_id', null)
   const planIds = (plan) => (plan?.phones ?? []).flatMap(p => (p.jobs ?? []).flatMap(j => (j.vids ?? []).map(x => x.id)))
-  // dossier : celui du média disparu (ligne encore là, même à la corbeille), sinon celui d'un autre média de la session
-  let found = false, folder = null
-  for (const id of [v.id, ...planIds(run.plan)].slice(0, 12)) {
-    const { data } = await db.from('content_bank').select('folder').eq('id', id).maybeSingle()
-    if (data) { found = true; folder = data.folder ?? null; break }
-  }
-  if (!found) return null
+  // dossier : SEULEMENT celui du média disparu (ligne encore là, même à la corbeille). Ligne effacée → rien de sûr :
+  // tâche sautée. Avant, on prenait le dossier d'un AUTRE média de la session — avec un preset « un dossier par groupe »
+  // (une session = plusieurs dossiers), une vidéo d'un autre dossier / d'une autre modèle pouvait partir (11/12/2026)
+  const { data: own } = await db.from('content_bank').select('folder').eq('id', v.id).maybeSingle()
+  if (!own) return null
+  const folder = own.folder ?? null
   const taken = new Set([v.id, ...(avoid ?? []), ...planIds(run.plan)])
   const { data: active } = await scoped(db.from('irt_server_runs').select('plan')).in('status', ['queued', 'running', 'scheduled'])
   for (const r of active ?? []) for (const id of planIds(r.plan)) taken.add(id)
