@@ -16,6 +16,7 @@ import type { WinnerState } from '@/lib/irtWinnerRepost'
 import { buildRows, proState, SEGMENTS, inSegment, segmentCounts, sortRows, groupRows, toCsv, HEALTH_SHORT, CTA_SHORT, type CrmAccount, type CrmRow, type SegKey, type SortKey, type CrmGroup, type CrmGroupBy } from '@/lib/irtCrm'
 import { toast, useNarrow } from '@/lib/ui'
 import CopyIgLink from '@/components/CopyIgLink'
+import BioLinkBadge, { bioLinkText } from '@/components/BioLinkBadge'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
 const EDGE = 'rgba(255,255,255,0.07)', FIELD_BG = '#161618', FIELD_EDGE = 'rgba(255,255,255,0.09)'
@@ -122,7 +123,7 @@ export function useCrmRows({ scope, accounts, igstats, entries }: Pick<CrmProps,
     return () => { alive = false; clearInterval(t) }
   }, [scope.orgId, scope.userId]) // eslint-disable-line react-hooks/exhaustive-deps
   // la liste des comptes est refabriquée à chaque affichage de la page : on ne recalcule que si elle a vraiment changé
-  const sig = accounts.map(a => `${a.device}|${a.name}|${a.market ?? ''}|${a.days ?? ''}|${a.isNew ? 1 : 0}${a.fresh ? 1 : 0}|${a.ctaLink ?? ''}|${a.ctaManual ?? ''}|${a.ig ? `${a.ig.level}${a.ig.at}${a.ig.pro}` : ''}`).join(',')
+  const sig = accounts.map(a => `${a.device}|${a.name}|${a.market ?? ''}|${a.days ?? ''}|${a.isNew ? 1 : 0}${a.fresh ? 1 : 0}|${a.ctaLink ?? ''}|${a.ctaManual ?? ''}|${a.ig ? `${a.ig.level}${a.ig.at}${a.ig.pro}` : ''}|${a.gms === undefined ? '' : a.gms === null ? 'x' : `${a.gms.mode}${a.gms.active ? 1 : 0}`}`).join(',')
   const rows = useMemo(() => {
     const day = aggregateResults(entries ?? [], startOfToday()), all = aggregateResults(entries ?? [])
     const errToday = new Map<string, string>()
@@ -233,7 +234,7 @@ export default function IrtCrm(p: CrmProps) {
         <td style={TD}>{r.best && r.best.views > 0 ? (r.best.code
           ? <a href={reelUrl(r.best.code)} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ textDecoration: 'none' }}><Pill color={r.tier?.color ?? '#A1A1AA'}>{r.tier?.k === 't100' ? '🏆 ' : ''}{shortNum(r.best.views)}</Pill></a>
           : <Pill color={r.tier?.color ?? '#A1A1AA'}>{shortNum(r.best.views)}</Pill>) : <span style={{ color: DIM }}>—</span>}</td>
-        <td style={TD}>{r.cta === 'unknown' ? <span style={{ color: DIM }}>—</span> : <Pill color={CTACOL[r.cta]}>{r.cta === 'link' ? '🔗 ' : r.cta === 'sf' ? '✓ ' : r.cta === 'none' ? '✗ ' : ''}{CTA_SHORT[r.cta]}</Pill>}</td>
+        <td style={TD}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>{r.cta === 'unknown' ? <span style={{ color: DIM }}>—</span> : <Pill color={CTACOL[r.cta]}>{r.cta === 'link' ? '🔗 ' : r.cta === 'sf' ? '✓ ' : r.cta === 'none' ? '✗ ' : ''}{CTA_SHORT[r.cta]}</Pill>}<BioLinkBadge bio={r.s?.bio} cta={r.ctaLink} gms={r.gms} /></span></td>
         <td style={{ ...TD, color: lastCol }} title={r.last ? new Date(r.last).toLocaleString() : undefined}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{r.last ? <><Dot color={lastCol} />{since(r.last)}</> : r.s ? 'aucun' : '—'}</span></td>
         <td style={{ ...TD, width: 26, color: DIM, textAlign: 'right' }}>›</td>
       </tr>
@@ -294,6 +295,7 @@ export default function IrtCrm(p: CrmProps) {
             <span>👥 {shortNum(r.followers)}</span>
             {r.best && r.best.views > 0 && <Pill color={r.tier?.color ?? '#A1A1AA'}>{r.tier?.k === 't100' ? '🏆 ' : ''}{shortNum(r.best.views)}</Pill>}
             {r.cta !== 'unknown' && <Pill color={CTACOL[r.cta]}>{r.cta === 'link' ? '🔗 ' : r.cta === 'sf' ? '✓ ' : r.cta === 'none' ? '✗ ' : ''}{CTA_SHORT[r.cta]}</Pill>}
+            <BioLinkBadge bio={r.s?.bio} cta={r.ctaLink} gms={r.gms} />
             {r.last ? <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, color: lastCol }}><Dot color={lastCol} />{since(r.last)}</span> : null}
           </span>
         </span>
@@ -485,6 +487,11 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
           <input data-no-tr value={link} onChange={e => setLink(e.target.value.replace(/^\s*https?:\/\//i, ''))} onBlur={() => { if (link.trim() !== manual) onLink(link.trim()) }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} placeholder={auto ? `auto : ${auto}` : 'mon-lien.com/compte'}
             style={{ width: '100%', boxSizing: 'border-box', height: 34, padding: '0 11px', borderRadius: 10, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }} />
         </>}
+        {r.ctaLink && (() => { const t = bioLinkText(r.s?.bio, r.ctaLink, r.gms); return (
+          <div style={{ marginTop: 8, display: 'grid', gap: 3, fontSize: 12.5, color: MUTED, lineHeight: 1.5 }}>
+            <span>Lien en bio : <b style={{ color: INK, fontWeight: 600 }}>{t.bio}</b></span>
+            <span>Page du lien : <b style={{ color: INK, fontWeight: 600 }}>{t.page}</b></span>
+          </div>) })()}
 
         {head('Chiffres')}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>

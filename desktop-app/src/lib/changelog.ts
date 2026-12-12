@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-12c',
+    date: '2026-12-12',
+    title: { fr: 'Comptes : lien en bio et Bridge visibles', en: 'Accounts: link in bio and Bridge shown' },
+    items: {
+      fr: [
+        'Suivi des comptes et Comptes Instagram : pastille « 🔗 en bio » quand le lien CTA est dans la bio Instagram, « 🔗 autre lien » sinon.',
+        'Pastille « 🌉 Bridge » quand la page GetMySocial du lien est en mode Bridge, « ⚠ page absente » quand le lien ne mène à aucune page.',
+        'Lien en bio : un lien sans page GetMySocial active n’est jamais mis en bio.',
+      ],
+      en: [
+        'Account tracking and Instagram accounts: « 🔗 in bio » chip when the CTA link is in the Instagram bio, « 🔗 other link » otherwise.',
+        '« 🌉 Bridge » chip when the link’s GetMySocial page is in Bridge mode, « ⚠ no page » when the link leads to no page.',
+        'Link in bio: a link without an active GetMySocial page is never put in bio.',
+      ],
+    },
+  },
+  {
     id: '2026-12-12b',
     date: '2026-12-12',
     title: { fr: 'iRemoTech : lien en bio automatique', en: 'iRemoTech: automatic link in bio' },

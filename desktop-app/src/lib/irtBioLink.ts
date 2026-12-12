@@ -104,3 +104,12 @@ export function bioLinkRefusal(words: BioWord[], H: number): string | null {
 export function bioLinkAddedToast(words: BioWord[]): boolean {
   return words.some(o => /^added$/i.test(o.text) && words.some(p => /^bio\.?$/i.test(p.text) && Math.abs(p.cy - o.cy) < 14))
 }
+
+/** Lien en bio d'un compte, d'après les liens lus sur son profil Instagram (stats) : 'cta' = son lien CTA y est,
+ *  'other' = un autre lien seulement, 'none' = aucun lien ; null = pas encore lu (stats sans les liens). Pure. */
+export type BioState = 'cta' | 'other' | 'none'
+export function bioState(bio: string[] | undefined | null, cta: string | null | undefined): BioState | null {
+  if (!Array.isArray(bio)) return null
+  if (cta && bio.some(b => sameBioLink(b, cta))) return 'cta'
+  return bio.length ? 'other' : 'none'
+}

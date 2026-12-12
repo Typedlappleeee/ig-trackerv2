@@ -340,7 +340,7 @@ async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Serv
       const bio = job.bio || undefined
       // lien en bio = lien CTA du compte mis dans le plan par la page (aucun lien → rien n'est tapé)
       const link = wantLink ? (job.link ?? '').trim() : ''
-      if (wantLink && !link) log(`⚠ ${c} : pas de lien CTA (aucun domaine réglé pour ce compte) → lien en bio non fait`)
+      if (wantLink && !link) log(`⚠ ${c} : pas de lien CTA utilisable (aucun domaine réglé, ou aucune page GetMySocial active) → lien en bio non fait`)
       // ni photo, ni bio, ni lien demandés (passage en pro seul) : la page « Edit profile » n'est pas ouverte
       const r = pfp || bio || link ? await setupProfileByVision(key, p.dev, { pfp, bio, link: link || undefined, linkReplace }, vh) : { pfp: null, bio: null, link: null }
       if (wantLink && !link) r.link = false
@@ -365,7 +365,7 @@ async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Serv
       log(`${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}${wantLink ? ` · lien ${r.link == null ? '—' : r.link ? '✓' : '✗'}` : ''}${wantPro ? ` · pro ${pro == null ? '—' : pro ? '✓' : '✗'}` : ''}`)
       if (!good && !h.shouldStop()) { log('🧹 setup raté → Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh) }
       h.tick(good)
-      rec(c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${wantLink ? ` · lien ${r.link === false ? (link ? '✗' : 'aucun lien CTA') : '✓'}` : ''}${wantPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`, ji)
+      rec(c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${wantLink ? ` · lien ${r.link === false ? (link ? '✗' : 'aucun lien CTA utilisable') : '✓'}` : ''}${wantPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`, ji)
     } catch (e) {
       log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)} → compte suivant`)
       try { await forceCloseForegroundApp(key, p.dev, vh) } catch { /* noop */ }

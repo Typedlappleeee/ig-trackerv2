@@ -8,7 +8,23 @@ export const ts = v => { if (v == null) return 0; const n = Number(v); if (Numbe
 // se charge toujours, sans les autres elle est refusée)
 export const slim = u => String(u).replace(/([?&])(?:efg|ig_cache_key)=[^&]*/g, '$1').replace(/([?&])&+/g, '$1').replace(/[?&]$/, '')
 
-/** profil { followers, following, media, private } + Reels [{ code, at (ms), views, likes, comments, thumb }] + Stories
+/** Liens en bio d'un profil Instagram (HikerAPI : `bio_links[].url`, et l'ancien `external_url`) → adresses sans
+ *  https://, sans www. ni / final, en minuscules, sans doublon, 5 au plus. [] = aucun lien ; absent du profil = inconnu
+ *  (null). Lien en bio (demande du propriétaire, 12/12/2026 : « une mention lien en bio doit se montrer sur les comptes
+ *  où y a ça »). Pur. */
+export function bioUrls(user) {
+  if (!user || typeof user !== 'object') return null
+  if (!('bio_links' in user) && !('external_url' in user)) return null
+  const raw = [...(Array.isArray(user.bio_links) ? user.bio_links.map(b => b?.url ?? b?.lynx_url) : []), user.external_url]
+  const out = []
+  for (const u of raw) {
+    const k = String(u ?? '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '')
+    if (k && /\./.test(k) && !out.includes(k)) out.push(k)
+  }
+  return out.slice(0, 5)
+}
+
+/** profil { followers, following, media, private, bio? } + Reels [{ code, at (ms), views, likes, comments, thumb }] + Stories
  *  { count, link, lastAt } → stats du compte (format lu par compactStat côté app). */
 export function buildStat(username, profile, reels, story, now = Date.now()) {
   // miniatures : TOUS les Reels des 72 dernières heures et les winners de la semaine (≥ 10 000 vues)
@@ -21,6 +37,7 @@ export function buildStat(username, profile, reels, story, now = Date.now()) {
     topReel: reels.slice().sort((a, b) => b.views - a.views)[0] ?? null,
     story: story.count > 0, storyLink: !!story.link, storyAt: story.count > 0 ? story.lastAt : null,
     private: !!profile.private,
+    ...(Array.isArray(profile.bio) ? { bio: profile.bio } : {}),
     recent: reels.slice().sort((p, q) => q.at - p.at).slice(0, 12).map(r => ({ at: r.at, views: r.views, code: r.code, ...(r.likes != null ? { likes: r.likes } : {}), ...(r.comments != null ? { comments: r.comments } : {}), ...(withThumb.has(r.code) ? { thumb: slim(r.thumb) } : {}) })),
     at: new Date(now).toISOString(),
   }

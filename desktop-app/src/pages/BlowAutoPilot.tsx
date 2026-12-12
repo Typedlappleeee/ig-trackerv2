@@ -41,6 +41,8 @@ import { cachedReposts, pullReposts, saveReposts, readyCopies } from '@/lib/irtR
 import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { prepareTrialFolder } from '@/lib/irtTrialPrep'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
+import { fetchGms, gmsOf, type GmsMap } from '@/lib/gmsLinks'
+import { bioLinkKey } from '@/lib/irtBioLink'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, scanDrift, refineDrift, recalSeen, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, LIVE_KEY, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
 import { loadTeamCache, pullTeam, updateTeam, teamMarketOf, teamGroups, type IrtTeam, phoneMarket, accountMarket, setGroupKeepMarket } from '@/lib/irtTeam'
 import { autoLink, domainFor, hasDomain, type CtaDomain } from '@/lib/irtLinks'
@@ -330,6 +332,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [statusReady, setStatusReady] = useState(false)
   // comptes passés en professionnel par ScaleFlow (Setup) : affichés « PRO » sans attendre le prochain statut Instagram
   const [proMarks, setProMarks] = useState<ProMarks>(() => cachedProMarks(teamScope))
+  // pages GetMySocial des liens CTA (existe / Bridge), lues par le relais ; null = pas lues (pas de clé GetMySocial…)
+  const [gms, setGms] = useState<GmsMap | null>(null)
+  const gmsRead = useRef<{ sig: string; at: number }>({ sig: '', at: 0 })
   // winners repostés chaque jour, en premier, tant qu'ils marchent (état partagé de l'espace — irtWinnerRepost.ts)
   const [repostState, setRepostState] = useState<RepostState>(() => cachedReposts(teamScope))
   const [driftOpen, setDriftOpen] = useState(false)   // détail du bandeau « Liste des comptes pas à jour » (Suivi)
@@ -751,6 +756,21 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // sinon. `setLogs` garde l'ordre : un remplacement efface les lignes en attente, un ajout passe après elles.
   const irtOnScreen = useIrtVisible()
   const onScreenRef = useRef(irtOnScreen); onScreenRef.current = irtOnScreen
+  // Pages GetMySocial des liens CTA (demande du propriétaire, 12/12/2026 : « vérifier que le lien est bien », « bridge doit
+  // se montrer sur les comptes où y a ça ») : relues toutes les 30 min, ou quand la liste des liens change, et seulement
+  // quand iRemoTech est à l'écran. Sans clé GetMySocial sur Vercel : rien n'est affiché, rien n'est bloqué.
+  useEffect(() => {
+    if (!irt.key || !dataReady || !irtOnScreen) return
+    const links = [...new Set(devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => bioLinkKey(linkOf(d.public_id, c))).filter(Boolean)))].sort()
+    const sig = links.join('|')
+    const tick = () => {
+      if (document.hidden || (gmsRead.current.sig === sig && Date.now() - gmsRead.current.at < 30 * 60_000)) return
+      gmsRead.current = { sig, at: Date.now() }
+      void fetchGms(irt.key!, links).then(r => { if (r.ok) setGms(prev => sameJson(prev, r.links) ? prev : r.links) })
+    }
+    tick(); const t = setInterval(tick, 5 * 60_000)
+    return () => clearInterval(t)
+  }, [irt.key, dataReady, irtOnScreen, devices, conts, team, cta]) // eslint-disable-line react-hooks/exhaustive-deps
   const logBuf = useRef<string[]>([])
   const logTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const flushLogs = useCallback(() => {
@@ -1665,6 +1685,19 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     setRunning(true); setLogs([])
     const R = startRun('farm', `Setup compte · ${total}`, total); setRunId(R.id)
     const L = startIrtLog(teamScope, 'setup')
+    // lien en bio : la page du lien doit EXISTER chez GetMySocial (et être active) — sinon le lien mènerait à une page
+    // vide ; sans clé GetMySocial sur Vercel, on ne peut pas vérifier et on fait comme avant
+    const noPage = new Set<string>()
+    if (doLink) {
+      const links = byPhone.flatMap(p => p.targets.map(c => linkOf(p.dev, c))).filter(Boolean)
+      const pg = await fetchGms(key, links)
+      if (pg.ok) {
+        setGms(prev => ({ ...(prev ?? {}), ...pg.links }))
+        for (const l of links) { const i = pg.links[bioLinkKey(l)]; if (i === null || i?.active === false) noPage.add(bioLinkKey(l)) }
+        if (noPage.size) push(`⚠ ${noPage.size} lien(s) sans page GetMySocial active (${[...noPage].slice(0, 6).join(', ')}${noPage.size > 6 ? '…' : ''}) → pas mis en bio`)
+      } else if (pg.error !== 'no_key') push(`⚠ Pages GetMySocial non vérifiées (${pg.error}) → liens mis en bio sans vérification`)
+    }
+    const usableLink = (dev: string, c: string) => { const l = linkOf(dev, c); return l && !noPage.has(bioLinkKey(l)) ? l : '' }
     // bios générées d'avance, par marché (une différente par compte)
     const bios: Record<Market, string[]> = { fr: [], us: [], de: [] }
     if (doBio) {
@@ -1679,7 +1712,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (serverMode) {
       const plan: ServerPlan = {
         kind: 'setup', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel, setupPfp: doPfp, setupPro: doPro, setupLink: doLink, setupLinkReplace: linkReplace },
-        phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map(c => ({ container: c, vids: [], caption: '', bio: doBio ? (bios[marketOf(p.dev, c)].shift() ?? null) : null, ...(doLink ? { link: linkOf(p.dev, c) } : {}) })) })),
+        phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map(c => ({ container: c, vids: [], caption: '', bio: doBio ? (bios[marketOf(p.dev, c)].shift() ?? null) : null, ...(doLink ? { link: usableLink(p.dev, c) } : {}) })) })),
       }
       await sendToServer(plan, push, !!over)
       R.finish(); setRunning(false); setRunId(null)
@@ -1707,8 +1740,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         const m = marketOf(p.dev, c)
         const bio = doBio ? bios[m].shift() : undefined
         // lien en bio = le lien CTA du compte (écrit à la main, sinon domaine/nomducompte) ; aucun lien → rien n'est tapé
-        const link = doLink ? linkOf(p.dev, c) : ''
-        if (doLink && !link) push(`${tag} ⚠ ${c} : pas de lien CTA (aucun domaine réglé pour ce compte) → lien en bio non fait`)
+        const link = doLink ? usableLink(p.dev, c) : ''
+        if (doLink && !link) push(`${tag} ⚠ ${c} : ${linkOf(p.dev, c) ? 'aucune page GetMySocial active pour son lien' : 'pas de lien CTA (aucun domaine réglé pour ce compte)'} → lien en bio non fait`)
         // ni photo, ni bio, ni lien demandés (passage en pro seul) : la page « Edit profile » n'est pas ouverte
         const r = doPfp || bio || link ? await setupProfileByVision(key, p.dev, { pfp: doPfp, bio, link: link || undefined, linkReplace }, hooks) : { pfp: null, bio: null, link: null }
         if (doLink && !link) r.link = false
@@ -1736,7 +1769,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         // setup raté : Instagram fermé → le compte suivant repart d'un écran propre (comme le posting)
         if (!good && !R.isCancelled()) { push(`${tag} 🧹 setup raté → Instagram fermé (reprise propre)`); await forceCloseForegroundApp(key, p.dev, hooks) }
         R.tick(good)
-        L.rec(p.dev, p.name, c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${doLink ? ` · lien ${r.link === false ? (link ? '✗' : 'aucun lien CTA') : '✓'}` : ''}${doPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`)
+        L.rec(p.dev, p.name, c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${doLink ? ` · lien ${r.link === false ? (link ? '✗' : linkOf(p.dev, c) ? 'aucune page GetMySocial' : 'aucun lien CTA') : '✓'}` : ''}${doPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`)
+        // lien mis en bio : profil relu tout de suite (la pastille « 🔗 en bio » du Suivi des comptes vient des stats)
+        if (link && r.link) void refreshIgStats(true, [c])
       }
     }
     // Annuler = arrêt IMMÉDIAT : plus aucune action envoyée aux iPhones de ce lancement (sinon chaque iPhone finissait son
@@ -2322,7 +2357,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Comptes suivis par les managers (iPhones normaux seulement) : la même liste pour Résultats et pour l'accueil
   const followedAccounts = () => devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => {
     const cf = connOf(d.public_id, c), t = ageOf(d.public_id, c)
-    return { name: c, device: d.public_id, phone: deviceLabel(d), group: team.groups[d.public_id] ?? null, days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c), ...(() => { const u = c.slice(1).toLowerCase(), ig = statusView(igStatus[u]); return { ig, pro: proOf(ig, proMarks[u]) } })() }
+    return { name: c, device: d.public_id, phone: deviceLabel(d), group: team.groups[d.public_id] ?? null, days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c), gms: gmsOf(gms, linkOf(d.public_id, c)), ...(() => { const u = c.slice(1).toLowerCase(), ig = statusView(igStatus[u]); return { ig, pro: proOf(ig, proMarks[u]) } })() }
   }))
   // Liste des comptes de ScaleFlow comparée à la DERNIÈRE lecture iRemoTech de chaque iPhone normal (demande du
   // propriétaire, 05/12/2026 : « trop de comptes périmés et pas les nouveaux comptes ajoutés ») : bandeau du Suivi des
@@ -2793,7 +2828,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
       )}
       {curTab === 'igaccounts' && irt.key && (
-        <IrtAccounts apiKey={irt.key} devices={devices} known={conts} team={team} domainOf={domainOf} onLink={(dev, u, url) => setLink(dev, '@' + u, url)}
+        <IrtAccounts apiKey={irt.key} devices={devices} known={conts} team={team} domainOf={domainOf} bioInfo={(dev, c) => { const l = linkOf(dev, c); return { bio: igstats[c.slice(1).toLowerCase()]?.bio, cta: l, gms: gmsOf(gms, l) } }} onLink={(dev, u, url) => setLink(dev, '@' + u, url)}
           onScanned={(dev, accs, at) => {
             // iPhone normal (ou pas encore détecté) : les comptes trouvés par iRemoTech deviennent ses cibles « @nom »
             if (kindOf(dev) === 'jb') return

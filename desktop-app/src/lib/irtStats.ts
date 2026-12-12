@@ -20,6 +20,7 @@ export interface IgStat {
   story?: boolean                   // Story en ligne
   storyLink?: boolean               // … avec un sticker lien (CTA)
   private?: boolean                 // compte passé en privé
+  bio?: string[]                    // liens en bio lus sur le profil (sans https://) ; absent = pas lus
   recent?: RecentReel[]             // 12 derniers Reels (date, vues, code ; miniature des plus vus) → santé du compte, vue « Reels »
   at: string                        // date de la lecture
 }
@@ -71,6 +72,7 @@ export function compactStat(raw: unknown): IgStat | null {
     username: u, followers: n(r.followers), following: n(r.following), media: n(r.media),
     reels24: Number(r.reels24) || 0, views24: Number(r.views24) || 0, viral48: viral.slice(0, 3), top: top?.code ? top : null,
     story: !!r.story, storyLink: !!r.storyLink, private: !!r.private,
+    ...(Array.isArray(r.bio) ? { bio: (r.bio as unknown[]).map(String).filter(Boolean).slice(0, 5) } : {}),
     recent: Array.isArray(r.recent) ? (r.recent as Record<string, unknown>[]).map(compactReel).filter(v => v.at).slice(0, 12) : undefined,
     at: String(r.at ?? new Date().toISOString()),
   }

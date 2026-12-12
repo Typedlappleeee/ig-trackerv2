@@ -11,7 +11,8 @@
 // les octets bruts sur /devices/{id}/media.
 
 import { fetchMediaFollow } from './_ssrf.js'
-import { num, ts, buildStat, fromTrendlytic } from './_igstat.js'
+import { num, ts, buildStat, fromTrendlytic, bioUrls } from './_igstat.js'
+import { fetchGmsIndex, gmsLookup, cleanLinkKey } from './_gms.js'
 
 
 const BASE = (process.env.IREMOTECH_API_BASE || 'https://api.iremotech.com/v1').replace(/\/$/, '')
@@ -102,6 +103,20 @@ export default async (req, res) => {
     }
     // Compte (@) qui a publié chaque Reel / post, à partir de son code (lien instagram.com/reel/<code>) — HikerAPI, passe
     // les Reels restreints (âge / pays) que l'oEmbed public refuse. 1 requête par lien, 25 liens max par appel.
+    // Pages GetMySocial des liens CTA (lecture seule) : existe / active / mode Bridge — affiché sur les comptes du Suivi
+    // et vérifié avant de mettre un lien en bio. Même garde que « stats » : clé iRemoTech valide. Clé GetMySocial =
+    // variable Vercel GETMYSOCIAL_KEY ; sans elle, `no_key` (rien n'est affiché).
+    if (op === 'gms') {
+      const gk = process.env.GETMYSOCIAL_KEY
+      if (!gk) return res.status(200).json({ ok: false, error: 'no_key' })
+      const chk = await fetch(`${BASE}/devices`, { headers: auth, signal: AbortSignal.timeout(15000) })
+      if (!chk.ok) return res.status(200).json({ ok: false, error: 'clé iRemoTech refusée' })
+      const wanted = [...new Set((Array.isArray(req.body?.links) ? req.body.links : []).map(cleanLinkKey).filter(l => /^[a-z0-9.-]+\.[a-z]{2,}\/[a-z0-9._-]{1,80}$/.test(l)))].slice(0, 800)
+      try {
+        const idx = await fetchGmsIndex(gk)
+        return res.status(200).json({ ok: true, links: gmsLookup(idx, wanted) })
+      } catch (e) { return res.status(200).json({ ok: false, error: e instanceof Error ? e.message : String(e) }) }
+    }
     if (op === 'owners') {
       const hk = process.env.HIKERAPI_KEY
       if (!hk) return res.status(200).json({ ok: false, error: 'HIKERAPI_KEY absente sur Vercel' })
@@ -225,7 +240,8 @@ export default async (req, res) => {
           const st = Array.isArray(stories) ? stories : Array.isArray(stories?.items) ? stories.items : []
           // sticker lien = stickers[].story_link.url (vu en vrai le 27/11/2026 : type « gif », lien dans story_link)
           const hasLink = st.some(s => (Array.isArray(s.links) && s.links.length) || (Array.isArray(s.story_link_stickers) && s.story_link_stickers.length) || (Array.isArray(s.stickers) && s.stickers.some(k => k?.story_link?.url || /link/i.test(String(k?.type ?? k?.extra?.type ?? '')))))
-          stats[u] = buildStat(u, { followers: num(x.follower_count), following: num(x.following_count), media: num(x.media_count), private: !!x.is_private },
+          const bio = bioUrls(x)   // liens en bio (null = le fournisseur ne les donne pas)
+          stats[u] = buildStat(u, { followers: num(x.follower_count), following: num(x.following_count), media: num(x.media_count), private: !!x.is_private, ...(bio ? { bio } : {}) },
             reels, { count: st.length, link: hasLink, lastAt: st.length ? Math.max(...st.map(s => ts(s.taken_at))) : null }, now)
         } catch { stats[u] = null }
       }))

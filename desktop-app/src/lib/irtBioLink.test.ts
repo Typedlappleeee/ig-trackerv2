@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fx from './irtBioLink.fixture.json'
-import { bioLinkKey, sameBioLink, bioLinkUrl, editProfileLinksRow, bioLinksPage, bioLinkEditor, urlFieldText, urlFieldPoint, bioLinkRefusal, bioLinkAddedToast, type BioWord } from './irtBioLink'
+import { gmsOf } from './gmsLinks'
+import { bioState, bioLinkKey, sameBioLink, bioLinkUrl, editProfileLinksRow, bioLinksPage, bioLinkEditor, urlFieldText, urlFieldPoint, bioLinkRefusal, bioLinkAddedToast, type BioWord } from './irtBioLink'
 
 // mots OCR de vraies captures (iPhone 406 × 720, 12/12/2026 ; compte et domaine remplacés par des exemples)
 const W = 406, H = 720
@@ -60,5 +61,27 @@ describe('lien en bio : écrans réels', () => {
   it('aucun refus lu sur les écrans normaux', () => {
     for (const k of ['l2', 'l4', 'l5', 'l7'] as const) expect(bioLinkRefusal(words(k), H)).toBeNull()
     expect(bioLinkRefusal([{ text: 'This', cx: 100, cy: 300 }, { text: 'link', cx: 140, cy: 300 }, { text: "isn't", cx: 180, cy: 300 }, { text: 'allowed', cx: 230, cy: 300 }], H)).toBe("This link isn't allowed")
+  })
+})
+
+describe('lien en bio : état affiché sur le compte', () => {
+  it('lien CTA en bio, autre lien, aucun lien, pas lu', () => {
+    expect(bioState(['monlien.online/modeleun'], 'monlien.online/modeleun')).toBe('cta')
+    expect(bioState(['autre.site/x', 'monlien.online/modeleun'], 'https://monlien.online/modeleun')).toBe('cta')
+    expect(bioState(['autre.site/x'], LINK)).toBe('other')
+    expect(bioState(['monlien.online/lina2'], 'monlien.online/lina1')).toBe('other')   // compte frère : pas le sien
+    expect(bioState([], LINK)).toBe('none')
+    expect(bioState(['autre.site/x'], null)).toBe('other')
+    expect(bioState(undefined, LINK)).toBeNull()
+  })
+})
+
+describe('page GetMySocial d’un lien', () => {
+  it('infos, aucune page, pas lu', () => {
+    const map = { 'monlien.online/modeleun': { type: 'landing', mode: 'bridge', active: true }, 'monlien.online/vide': null }
+    expect(gmsOf(map, 'https://MonLien.online/modeleun/')?.mode).toBe('bridge')
+    expect(gmsOf(map, 'monlien.online/vide')).toBeNull()
+    expect(gmsOf(map, 'monlien.online/autre')).toBeUndefined()
+    expect(gmsOf(null, LINK)).toBeUndefined()
   })
 })
