@@ -113,3 +113,33 @@ export function bioState(bio: string[] | undefined | null, cta: string | null | 
   if (cta && bio.some(b => sameBioLink(b, cta))) return 'cta'
   return bio.length ? 'other' : 'none'
 }
+
+// ── Marque « lien mis en bio par ScaleFlow » (demande du propriétaire, 12/12/2026 : « juste quand l'automatisation est
+// faite ça le met ») : ligne sentinelle `__sf_biolink__` de `iremotech_device_meta` ({ compte : { link, at } }, aucun
+// SQL), écrite dès que le lien est relu sur la page « Links » (PC : irtBioStore.ts ; serveur : `wbiolink` de worker.mjs).
+// La pastille « 🔗 en bio » s'affiche donc tout de suite, sans attendre la prochaine lecture des stats.
+export const BIO_ROW = '__sf_biolink__'
+export type BioMarks = Record<string, { link: string; at: number }>
+/** Contenu de la ligne partagée → marques valides (1 500 au plus, les plus récentes). Pure. */
+export function parseBioMarks(raw: unknown): BioMarks {
+  const out: [string, { link: string; at: number }][] = []
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const u = k.replace(/^@/, '').toLowerCase(), o = v && typeof v === 'object' ? v as Record<string, unknown> : {}
+    const link = bioLinkKey(String(o.link ?? '')), at = Number(o.at)
+    if (/^[a-z0-9._]{1,30}$/.test(u) && link && Number.isFinite(at) && at > 0) out.push([u, { link, at }])
+  }
+  return Object.fromEntries(out.sort((a, b) => a[1].at - b[1].at).slice(-1500))
+}
+/** Deux jeux de marques → le plus récent par compte. Pure. */
+export function mergeBioMarks(a: BioMarks, b: BioMarks): BioMarks {
+  const out: BioMarks = { ...a }
+  for (const [k, v] of Object.entries(b)) if (!out[k] || v.at > out[k].at) out[k] = v
+  return parseBioMarks(out)
+}
+/** État affiché : la marque de ScaleFlow fait foi si elle est PLUS RÉCENTE que la dernière lecture du profil (ou si le
+ *  profil n'a jamais été lu avec ses liens) et que son lien est le lien CTA du compte ; sinon ce que dit le profil. Pure. */
+export function bioShown(bio: string[] | undefined | null, statAt: string | number | undefined | null, mark: { link: string; at: number } | undefined | null, cta: string | null | undefined): BioState | null {
+  const read = statAt == null ? 0 : typeof statAt === 'number' ? statAt : Date.parse(statAt) || 0
+  if (mark && cta && sameBioLink(mark.link, cta) && (!Array.isArray(bio) || mark.at > read)) return 'cta'
+  return bioState(bio, cta)
+}

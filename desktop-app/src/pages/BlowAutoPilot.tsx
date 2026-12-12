@@ -41,6 +41,8 @@ import { cachedReposts, pullReposts, saveReposts, readyCopies } from '@/lib/irtR
 import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { prepareTrialFolder } from '@/lib/irtTrialPrep'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
+import { cachedBioMarks, pullBioMarks, saveBioMark } from '@/lib/irtBioStore'
+import type { BioMarks } from '@/lib/irtBioLink'
 import { fetchGms, gmsOf, type GmsMap } from '@/lib/gmsLinks'
 import { bioLinkKey } from '@/lib/irtBioLink'
 import { isJunkUsername, deviceAccounts, irtScannedAccounts, reconcileWithIrt, scanDue, scanDrift, refineDrift, recalSeen, naturalCmp, ageTier, AGE_LABEL, newAddedEntries, accountAddedAt, accountFirstSeenAt, connectedFor, loadLiveReads, LIVE_KEY, latestAccounts, saveLiveRead, acceptSeenRead, type AgeTier, latestRead, readToApply } from '@/lib/irtAccounts'
@@ -332,6 +334,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [statusReady, setStatusReady] = useState(false)
   // comptes passés en professionnel par ScaleFlow (Setup) : affichés « PRO » sans attendre le prochain statut Instagram
   const [proMarks, setProMarks] = useState<ProMarks>(() => cachedProMarks(teamScope))
+  // liens mis en bio par ScaleFlow (pastille « 🔗 en bio » tout de suite, sans attendre les stats)
+  const [bioMarks, setBioMarks] = useState<BioMarks>(() => cachedBioMarks(teamScope))
   // pages GetMySocial des liens CTA (existe / Bridge), lues par le relais ; null = pas lues (pas de clé GetMySocial…)
   const [gms, setGms] = useState<GmsMap | null>(null)
   const gmsRead = useRef<{ sig: string; at: number }>({ sig: '', at: 0 })
@@ -350,7 +354,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const editReposts = (fn: (st: RepostState) => RepostState) => { const st = fn(repostRef.current); setRepostState(st); void saveReposts(teamScope, st).then(setRepostState) }
   useEffect(() => {
     let alive = true
-    const pull = () => void pullProMarks(teamScope).then(m => { if (alive && m) setProMarks(m) }, () => undefined)
+    const pull = () => {
+      void pullProMarks(teamScope).then(m => { if (alive && m) setProMarks(m) }, () => undefined)
+      void pullBioMarks(teamScope).then(m => { if (alive && m) setBioMarks(prev => sameJson(prev, m) ? prev : m) }, () => undefined)
+    }
     pull(); const t = setInterval(pull, 5 * 60_000)
     return () => { alive = false; clearInterval(t) }
   }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1770,8 +1777,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         if (!good && !R.isCancelled()) { push(`${tag} 🧹 setup raté → Instagram fermé (reprise propre)`); await forceCloseForegroundApp(key, p.dev, hooks) }
         R.tick(good)
         L.rec(p.dev, p.name, c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${doLink ? ` · lien ${r.link === false ? (link ? '✗' : linkOf(p.dev, c) ? 'aucune page GetMySocial' : 'aucun lien CTA') : '✓'}` : ''}${doPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`)
-        // lien mis en bio : profil relu tout de suite (la pastille « 🔗 en bio » du Suivi des comptes vient des stats)
-        if (link && r.link) void refreshIgStats(true, [c])
+        // lien mis en bio : marqué pour l'équipe TOUT DE SUITE (pastille « 🔗 en bio »), puis profil relu
+        if (link && r.link && c.startsWith('@')) { void saveBioMark(teamScope, c, link).then(setBioMarks); void refreshIgStats(true, [c]) }
       }
     }
     // Annuler = arrêt IMMÉDIAT : plus aucune action envoyée aux iPhones de ce lancement (sinon chaque iPhone finissait son
@@ -2357,7 +2364,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // Comptes suivis par les managers (iPhones normaux seulement) : la même liste pour Résultats et pour l'accueil
   const followedAccounts = () => devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => {
     const cf = connOf(d.public_id, c), t = ageOf(d.public_id, c)
-    return { name: c, device: d.public_id, phone: deviceLabel(d), group: team.groups[d.public_id] ?? null, days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c), gms: gmsOf(gms, linkOf(d.public_id, c)), ...(() => { const u = c.slice(1).toLowerCase(), ig = statusView(igStatus[u]); return { ig, pro: proOf(ig, proMarks[u]) } })() }
+    return { name: c, device: d.public_id, phone: deviceLabel(d), group: team.groups[d.public_id] ?? null, days: cf?.days ?? null, exact: !!cf?.exact, isNew: t === '1d' || t === '3d', fresh: t === '1d', market: accountMarket(team, d.public_id, c, deviceLabel(d)), ctaLink: linkOf(d.public_id, c), ctaManual: manualLinkOf(d.public_id, c), gms: gmsOf(gms, linkOf(d.public_id, c)), bioMark: bioMarks[c.slice(1).toLowerCase()] ?? null, ...(() => { const u = c.slice(1).toLowerCase(), ig = statusView(igStatus[u]); return { ig, pro: proOf(ig, proMarks[u]) } })() }
   }))
   // Liste des comptes de ScaleFlow comparée à la DERNIÈRE lecture iRemoTech de chaque iPhone normal (demande du
   // propriétaire, 05/12/2026 : « trop de comptes périmés et pas les nouveaux comptes ajoutés ») : bandeau du Suivi des
@@ -2828,7 +2835,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
       )}
       {curTab === 'igaccounts' && irt.key && (
-        <IrtAccounts apiKey={irt.key} devices={devices} known={conts} team={team} domainOf={domainOf} bioInfo={(dev, c) => { const l = linkOf(dev, c); return { bio: igstats[c.slice(1).toLowerCase()]?.bio, cta: l, gms: gmsOf(gms, l) } }} onLink={(dev, u, url) => setLink(dev, '@' + u, url)}
+        <IrtAccounts apiKey={irt.key} devices={devices} known={conts} team={team} domainOf={domainOf} bioInfo={(dev, c) => { const l = linkOf(dev, c), u = c.slice(1).toLowerCase(); return { bio: igstats[u]?.bio, statAt: igstats[u]?.at, mark: bioMarks[u], cta: l, gms: gmsOf(gms, l) } }} onLink={(dev, u, url) => setLink(dev, '@' + u, url)}
           onScanned={(dev, accs, at) => {
             // iPhone normal (ou pas encore détecté) : les comptes trouvés par iRemoTech deviennent ses cibles « @nom »
             if (kindOf(dev) === 'jb') return

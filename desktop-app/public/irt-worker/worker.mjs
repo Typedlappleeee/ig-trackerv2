@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '22'
+const VERSION = '23'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -324,6 +324,20 @@ async function runSession(run) {
         const cur = data?.accounts && typeof data.accounts === 'object' && !Array.isArray(data.accounts) ? data.accounts : {}
         const next = Object.fromEntries(Object.entries({ ...cur, [u]: Date.now() }).filter(([, v]) => Number(v) > 0).sort((a, b) => Number(a[1]) - Number(b[1])).slice(-1500))
         await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!run.org_id, device_id: '__sf_pro__', accounts: next, updated_at: now() }, { onConflict: 'scope_id,device_id' })
+      }).catch(() => undefined)
+    })
+    // setup : lien CTA mis en bio par ScaleFlow → ligne __sf_biolink__ ({ compte : { link, at } }, la plus récente gagne)
+    await page.exposeFunction('wbiolink', (_id, username, link) => {
+      const u = String(username || '').replace(/^@/, '').toLowerCase()
+      const l = String(link || '').trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '')
+      if (!/^[a-z0-9._]{1,30}$/.test(u) || !/^[a-z0-9.-]+\.[a-z]{2,}\/\S{1,120}$/.test(l)) return
+      teamChain = teamChain.then(async () => {
+        const scope_id = run.org_id ?? run.user_id
+        const { data, error } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', scope_id).eq('device_id', '__sf_biolink__').maybeSingle()
+        if (error) return
+        const cur = data?.accounts && typeof data.accounts === 'object' && !Array.isArray(data.accounts) ? data.accounts : {}
+        const next = Object.fromEntries(Object.entries({ ...cur, [u]: { link: l, at: Date.now() } }).filter(([, v]) => v && Number(v.at) > 0).sort((a, b) => Number(a[1].at) - Number(b[1].at)).slice(-1500))
+        await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!run.org_id, device_id: '__sf_biolink__', accounts: next, updated_at: now() }, { onConflict: 'scope_id,device_id' })
       }).catch(() => undefined)
     })
     await page.exposeFunction('wstats', (_id, batch) => { statsPatch(batch) })

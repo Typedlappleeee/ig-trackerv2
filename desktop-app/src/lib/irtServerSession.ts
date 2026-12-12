@@ -81,6 +81,8 @@ export interface ServerHooks {
   accounts?: (dev: string, list: string[]) => void
   /** setup / Reel d'essai : compte passé en professionnel (ou déjà professionnel) → marqué « PRO » pour l'équipe */
   pro?: (container: string) => void
+  /** setup : lien CTA mis en bio et relu sur la page « Links » → marqué « en bio » pour l'équipe */
+  biolink?: (container: string, link: string) => void
   /** scan quotidien : comptes relus par iRemoTech (lecture fiable) → notés « vus » pour la règle des 48 h (irtSeen.ts) */
   seen?: (dev: string, list: string[], read: string[]) => void
   stats?: (batch: Record<string, IgStat>) => void
@@ -361,6 +363,7 @@ async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Serv
         pro = sp !== 'fail'
         if (pro && c.startsWith('@')) h.pro?.(c)
       }
+      if (link && r.link && c.startsWith('@')) h.biolink?.(c, link)
       const good = (r.pfp ?? true) && (r.bio ?? true) && (r.link ?? true) && (pro ?? true)
       log(`${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}${wantLink ? ` · lien ${r.link == null ? '—' : r.link ? '✓' : '✗'}` : ''}${wantPro ? ` · pro ${pro == null ? '—' : pro ? '✓' : '✗'}` : ''}`)
       if (!good && !h.shouldStop()) { log('🧹 setup raté → Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh) }

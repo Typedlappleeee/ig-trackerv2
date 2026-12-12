@@ -29,7 +29,7 @@ export default function IrtAccounts({ apiKey, devices: devicesIn, known, onScann
   /** domaine des liens CTA du compte (celui de son marché) */
   domainOf?: (dev: string, target: string) => string
   /** lien en bio (liens lus sur le profil) et page GetMySocial du lien CTA du compte → pastilles « 🔗 en bio » / « 🌉 Bridge » */
-  bioInfo?: (dev: string, target: string) => { bio?: string[] | null; cta?: string | null; gms?: GmsInfo | null }
+  bioInfo?: (dev: string, target: string) => { bio?: string[] | null; statAt?: string | number | null; mark?: { link: string; at: number } | null; cta?: string | null; gms?: GmsInfo | null }
   /** réglages partagés de l'équipe : marché de chaque iPhone, lien CTA de chaque compte, dernière Story CTA */
   team?: IrtTeam
   /** lien CTA d'un compte modifié (enregistré pour toute l'équipe) */

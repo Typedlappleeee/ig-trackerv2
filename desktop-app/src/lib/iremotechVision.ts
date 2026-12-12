@@ -2801,6 +2801,10 @@ async function openEditProfile(key: string, deviceId: string, W: number, H: numb
     // le 12/12/2026 : « page Edit profile non atteinte ») → cherché jusqu'à 0,85 H (la barre d'onglets est à 0,945 H)
     const e = scr?.words.find(o => /^edit$/i.test(o.text) && o.cy < H * 0.85 && scr.words.some(p => /^profile$/i.test(p.text) && Math.abs(p.cy - o.cy) < 12 && p.cx > o.cx))
     if (e) { await tap(e.cx + 20, e.cy); await sleep(3500); continue }
+    // « Edit » caché par la bulle AssistiveTouch rangée sur le bord gauche (vu en vrai le 12/12/2026 sur LINAGER3 : 2 fois
+    // « page Edit profile non atteinte ») → le bouton est retrouvé par son mot « profile », à gauche de « Share profile »
+    const ep = scr && editProfileButton(scr.words, W, H)
+    if (ep) { await tap(ep.x, ep.y); await sleep(3500); continue }
     // COMPTE RÉCENT (vu en vrai le 26/11/2026 sur SEDRA3) : pas de bouton « Edit profile » mais « 0 of 4 steps complete »
     // → page « Set up your professional account » → ligne « Complete your profile »
     const cyp = scr?.words.find(o => /^complete$/i.test(o.text) && o.cy > H * 0.3 && scr.words.some(p => /^your$/i.test(p.text) && Math.abs(p.cy - o.cy) < 12))
@@ -2815,6 +2819,13 @@ async function openEditProfile(key: string, deviceId: string, W: number, H: numb
   // l'IA prend le relais (écran inconnu, feuille, page d'un autre compte…)
   return rescue(key, deviceId, 'Open the "Edit profile" page of the CURRENT Instagram profile (Profile tab → "Edit profile" button, or "Complete your profile" for a new account). Close any sheet or popup first. Do not change any setting, do not switch account.',
     async () => { const r = await readScreenWords(key, deviceId); return !!r && editProfileShown(r.words, H) }, hooks)
+}
+/** Bouton « Edit profile » du profil retrouvé par son mot « profile » (moitié gauche) sur la même ligne que « Share
+ *  profile » (moitié droite) — quand « Edit » est caché. Pure. */
+export function editProfileButton(words: { text: string; cx: number; cy: number }[], W: number, H: number): { x: number; y: number } | null {
+  const pr = words.filter(o => /^profile$/i.test(o.text) && o.cy > H * 0.15 && o.cy < H * 0.85)
+  const left = pr.find(o => o.cx < W * 0.5 && pr.some(p => p.cx > W * 0.5 && Math.abs(p.cy - o.cy) < 12) && words.some(p => /^share$/i.test(p.text) && p.cx > W * 0.5 && Math.abs(p.cy - o.cy) < 12))
+  return left ? { x: Math.round(left.cx), y: Math.round(left.cy) } : null
 }
 /** Page « Edit profile » / « Complete your profile » : ligne « Bio » ET champs du profil (Name / Username / Pronouns /
  *  Edit picture). « Bio » seul ne suffit plus (la bio du profil, ou la feuille des comptes, le faisaient croire). Pure. */
@@ -3010,23 +3021,39 @@ async function setBioLinkOnEditProfile(key: string, deviceId: string, W: number,
   await tap(pt.x, pt.y); await sleep(600)
   if (editor === 'edit') { await sendAction(key, deviceId, { type: 'press', modifiers: ['gui'], key: 'a' }); await sleep(500) }
   await sendAction(key, deviceId, { type: 'text', text: bioLinkUrl(link) })
-  let typed = false
-  for (let k = 0; k < 6 && !typed; k++) { await sleep(1500); const r = await read(); typed = !!r && sameBioLink(urlFieldText(r.words, W, H), link) }
+  // le point gris qu'iRemoTech laisse au DERNIER toucher se posait en plein sur l'adresse (champ touché au milieu) et
+  // brouillait la lecture (vu en vrai le 12/12/2026 : 3 « lien pas relu » sur 11) → un toucher dans le blanc du bas de
+  // l'écran l'en écarte (rien n'y est touchable sur « Add link » / « Edit link »)
+  await sleep(1200)
+  await tap(0.6 * W, 0.8 * H)
+  let typed = false, last = '', same = 0
+  for (let k = 0; k < 10 && !typed && same < 3; k++) {
+    await sleep(1500)
+    const r = await read()
+    const txt = r ? urlFieldText(r.words, W, H) : ''
+    typed = sameBioLink(txt, link)
+    same = txt && txt === last ? same + 1 : 0; last = txt
+  }
   if (!typed) { log('   ⚠ lien pas relu en entier dans le champ URL → annulé'); await cancel(); return false }
   if (DRY_RUN.has(deviceId)) { log('🧪 TEST : lien tapé et relu dans le champ URL → annulé (rien n’est changé)'); await cancel(); return true }
   // 4. ✓ en haut à droite (le bouton AssistiveTouch s'y pose parfois : rangé avant), puis lien relu sur la page « Links »
   await clearAssistiveTouch(key, deviceId, hooks, 'left')
-  let ok = false
-  for (let k = 0; k < 2 && !ok; k++) {
-    await tap(0.9 * W, 0.063 * H); await sleep(3000)
-    const r = await read()
-    if (!r) continue
-    const pg = bioLinksPage(r.words, W, H)
-    ok = (!!pg && pg.links.some(l => sameBioLink(l.text, link))) || bioLinkAddedToast(r.words)
-    if (!ok && bioLinkEditor(r.words, H)) {
-      const why = bioLinkRefusal(r.words, H)
-      if (why) { log(`   ❌ Instagram refuse le lien : « ${why} »`); break }
-    } else if (!ok) break
+  // l'enregistrement peut prendre quelques secondes : la page « Links » est relue jusqu'à 4 fois avant de juger, et le ✓
+  // n'est touché une 2e fois que si l'éditeur est toujours là (vu en vrai : 1 « lien pas confirmé » sur 11)
+  let ok = false, refused = false
+  for (let k = 0; k < 2 && !ok && !refused; k++) {
+    await tap(0.9 * W, 0.063 * H); await sleep(2500)
+    let editorLeft = false
+    for (let t = 0; t < 4 && !ok; t++) {
+      if (t) await sleep(2000)
+      const r = await read()
+      if (!r) continue
+      const pg = bioLinksPage(r.words, W, H)
+      ok = (!!pg && pg.links.some(l => sameBioLink(l.text, link))) || bioLinkAddedToast(r.words)
+      editorLeft = !bioLinkEditor(r.words, H)
+      if (!ok && !editorLeft) { const why = bioLinkRefusal(r.words, H); if (why) { log(`   ❌ Instagram refuse le lien : « ${why} »`); refused = true; break } }
+    }
+    if (!ok && editorLeft) break   // éditeur fermé mais lien pas relu : jamais un 2e ✓ à l'aveugle
   }
   if (!ok) { log('   ⚠ lien pas confirmé sur la page « Links » → annulé'); await cancel(); return false }
   log('   ✓ lien en bio enregistré')

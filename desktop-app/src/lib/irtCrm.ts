@@ -10,7 +10,7 @@ import { tierOf, type Tier } from './irtReels'
 import { hasNote, type CrmNote, type CrmNotes } from './irtCrmNotes'
 import type { IgStatus } from './irtIgStatus'
 
-export interface CrmAccount { name: string; device: string; phone: string; /** groupe de l'iPhone (ex. une modèle) */ group?: string | null; market?: Market | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; ctaLink?: string | null; ctaManual?: string | null; ig?: IgStatus | null; /** page GetMySocial du lien CTA : infos, null = aucune page, absent = pas lue */ gms?: GmsInfo | null; /** professionnel ou non, toutes sources (statut Instagram, ou bascule faite par ScaleFlow depuis) ; absent = d'après `ig` */ pro?: boolean | null }   // ctaLink = lien CTA du compte (sans https://)
+export interface CrmAccount { name: string; device: string; phone: string; /** groupe de l'iPhone (ex. une modèle) */ group?: string | null; market?: Market | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; ctaLink?: string | null; ctaManual?: string | null; ig?: IgStatus | null; /** page GetMySocial du lien CTA : infos, null = aucune page, absent = pas lue */ gms?: GmsInfo | null; /** lien mis en bio par ScaleFlow (marque partagée) */ bioMark?: { link: string; at: number } | null; /** professionnel ou non, toutes sources (statut Instagram, ou bascule faite par ScaleFlow depuis) ; absent = d'après `ig` */ pro?: boolean | null }   // ctaLink = lien CTA du compte (sans https://)
 export interface CrmInputs {
   stats: Record<string, IgStat>
   sfReels?: Map<string, number>      // Reels / carrousels publiés par ScaleFlow aujourd'hui (clé « iPhone::@compte » en minuscules)

@@ -34,6 +34,8 @@ type Bridge = {
   wseenPut?: (runId: string, dev: string, entries: unknown) => Promise<void>
   /** setup : compte passé en professionnel → ligne partagée __sf_pro__ (programme serveur VERSION 14+) */
   wpro?: (runId: string, username: string) => Promise<void>
+  /** setup : lien mis en bio → ligne partagée __sf_biolink__ (programme serveur VERSION 23+) */
+  wbiolink?: (runId: string, username: string, link: string) => Promise<void>
 }
 const w = window as unknown as Bridge & { irtRunPhone: unknown; irtReady: boolean; irtVersion: string; irtKinds: ServerKind[] }
 
@@ -93,6 +95,7 @@ w.irtRunPhone = async (runId: string, key: string, phone: ServerPhone, opts: Ser
       accounts: (dev, list) => { void w.waccounts?.(runId, dev, list) },
       seen: (dev, list, read) => noteSeen(dev, read, true, list),
       pro: c => { void w.wpro?.(runId, c) },
+      biolink: (c, l) => { void w.wbiolink?.(runId, c, l) },
       stats: batch => { void w.wstats?.(runId, batch as unknown as Record<string, unknown>) },
       status: batch => { void w.wstatus?.(runId, batch as unknown as Record<string, unknown>) },
       // photo générée / aux métadonnées uniques : envoyée en base64 au relais iRemoTech du programme serveur

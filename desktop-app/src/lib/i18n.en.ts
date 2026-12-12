@@ -5360,6 +5360,7 @@ export const EN: Dict = {
     "aucune page GetMySocial active pour son lien": "no active GetMySocial page for its link",
     "pas de lien CTA (aucun domaine réglé pour ce compte)": "no CTA link (no domain set for this account)",
     "aucune page GetMySocial": "no GetMySocial page",
+    "✓ mis en bio par ScaleFlow": "✓ put in bio by ScaleFlow",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+vi.mock('./supabase', () => ({ supabase: {} }))
 import fx from './irtBioLink.fixture.json'
 import { gmsOf } from './gmsLinks'
-import { bioState, bioLinkKey, sameBioLink, bioLinkUrl, editProfileLinksRow, bioLinksPage, bioLinkEditor, urlFieldText, urlFieldPoint, bioLinkRefusal, bioLinkAddedToast, type BioWord } from './irtBioLink'
+import { editProfileButton } from './iremotechVision'
+import { bioState, bioShown, parseBioMarks, mergeBioMarks, bioLinkKey, sameBioLink, bioLinkUrl, editProfileLinksRow, bioLinksPage, bioLinkEditor, urlFieldText, urlFieldPoint, bioLinkRefusal, bioLinkAddedToast, type BioWord } from './irtBioLink'
 
 // mots OCR de vraies captures (iPhone 406 × 720, 12/12/2026 ; compte et domaine remplacés par des exemples)
 const W = 406, H = 720
@@ -83,5 +85,31 @@ describe('page GetMySocial d’un lien', () => {
     expect(gmsOf(map, 'monlien.online/vide')).toBeNull()
     expect(gmsOf(map, 'monlien.online/autre')).toBeUndefined()
     expect(gmsOf(null, LINK)).toBeUndefined()
+  })
+})
+
+describe('lien mis en bio par ScaleFlow : pastille tout de suite', () => {
+  const T = Date.UTC(2026, 11, 12, 18)
+  it('marques lues proprement, la plus récente gagne', () => {
+    expect(parseBioMarks({ '@Modele.Un': { link: 'https://MonLien.online/modeleun/', at: 5 }, bad: { link: '', at: 1 }, 'x y': { link: 'a.com/b', at: 2 } })).toEqual({ 'modele.un': { link: 'monlien.online/modeleun', at: 5 } })
+    expect(mergeBioMarks({ a: { link: 'x.com/a', at: 1 } }, { a: { link: 'y.com/a', at: 3 } }).a.link).toBe('y.com/a')
+    expect(mergeBioMarks({ a: { link: 'x.com/a', at: 9 } }, { a: { link: 'y.com/a', at: 3 } }).a.link).toBe('x.com/a')
+  })
+  it('marque plus récente que la lecture du profil → « en bio » ; plus ancienne → le profil fait foi', () => {
+    const mark = { link: LINK, at: T }
+    expect(bioShown([], new Date(T - 3600_000).toISOString(), mark, LINK)).toBe('cta')     // lu avant l'ajout
+    expect(bioShown(undefined, null, mark, LINK)).toBe('cta')                              // jamais lu avec les liens
+    expect(bioShown([], new Date(T + 3600_000).toISOString(), mark, LINK)).toBe('none')    // relu APRÈS : retiré depuis
+    expect(bioShown([], T - 1, { link: 'autre.site/x', at: T }, LINK)).toBe('none')        // marque d'un autre lien
+    expect(bioShown(undefined, null, null, LINK)).toBeNull()
+  })
+})
+
+describe('profil : bouton « Edit profile » quand « Edit » est caché', () => {
+  it('retrouvé par « profile » à gauche de « Share profile »', () => {
+    expect(editProfileButton(words('p4'), W, H)).toEqual({ x: 126, y: 434 })     // capture réelle (lien en bio + bannières)
+    const hidden = words('p4').filter(o => !/^edit$/i.test(o.text))               // « Edit » caché par la bulle
+    expect(editProfileButton(hidden, W, H)).toEqual({ x: 126, y: 434 })
+    expect(editProfileButton(words('l1'), W, H)).toBeNull()
   })
 })
