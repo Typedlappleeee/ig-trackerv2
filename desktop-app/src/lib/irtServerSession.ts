@@ -50,6 +50,8 @@ export interface ServerOpts {
   trial?: boolean             // Reel : Reel d'essai (« Trial ») — interrupteur vérifié, sinon rien n'est publié
   setupPfp?: boolean          // setup : photo de profil générée
   setupPro?: boolean          // setup : passer le compte en compte professionnel (Creator)
+  setupLink?: boolean         // setup : lien CTA du compte (`job.link`) ajouté dans les liens du profil (lien en bio)
+  setupLinkReplace?: boolean  // … en remplaçant un autre lien déjà en bio
   proFirst?: boolean          // Reel d'essai : passer d'abord le compte en professionnel s'il ne l'est pas (une fois par compte)
   warmup?: ServerWarmup       // warm-up : durée et rythme
 }
@@ -320,7 +322,7 @@ async function postingPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Se
 
 // ── Setup de profil : photo générée + bio (déjà écrite dans le plan) ─────────────────────────────────────────────
 async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: ServerHooks, log: (m: string) => void, vh: Vh, rec: Rec): Promise<void> {
-  const pfp = !!opts.setupPfp, wantPro = !!opts.setupPro
+  const pfp = !!opts.setupPfp, wantPro = !!opts.setupPro, wantLink = !!opts.setupLink, linkReplace = !!opts.setupLinkReplace
   for (const [ji, job] of p.jobs.entries()) {
     if (h.shouldStop()) { log('⏹ arrêt demandé'); break }
     const c = job.container
@@ -336,15 +338,20 @@ async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Serv
         await sleep(9000)
       }
       const bio = job.bio || undefined
-      // ni photo ni bio demandées (passage en pro seul) : la page « Edit profile » n'est pas ouverte
-      const r = pfp || bio ? await setupProfileByVision(key, p.dev, { pfp, bio }, vh) : { pfp: null, bio: null }
+      // lien en bio = lien CTA du compte mis dans le plan par la page (aucun lien → rien n'est tapé)
+      const link = wantLink ? (job.link ?? '').trim() : ''
+      if (wantLink && !link) log(`⚠ ${c} : pas de lien CTA (aucun domaine réglé pour ce compte) → lien en bio non fait`)
+      // ni photo, ni bio, ni lien demandés (passage en pro seul) : la page « Edit profile » n'est pas ouverte
+      const r = pfp || bio || link ? await setupProfileByVision(key, p.dev, { pfp, bio, link: link || undefined, linkReplace }, vh) : { pfp: null, bio: null, link: null }
+      if (wantLink && !link) r.link = false
       // partie ratée : l'IA remet l'écran au propre, on rouvre le compte et on refait SEULEMENT ce qui manque
-      if (((pfp && r.pfp === false) || (bio && r.bio === false)) && !h.shouldStop() && await claudeCleanup(key, p.dev, vh)) {
-        log(`🔁 2e essai du setup (${[pfp && r.pfp === false ? 'photo' : '', bio && r.bio === false ? 'bio' : ''].filter(Boolean).join(' + ')})`)
+      if (((pfp && r.pfp === false) || (bio && r.bio === false) || (link && r.link === false)) && !h.shouldStop() && await claudeCleanup(key, p.dev, vh)) {
+        log(`🔁 2e essai du setup (${[pfp && r.pfp === false ? 'photo' : '', bio && r.bio === false ? 'bio' : '', link && r.link === false ? 'lien' : ''].filter(Boolean).join(' + ')})`)
         if (await openTargetByVision(key, p.dev, c, vh)) {
-          const r2 = await setupProfileByVision(key, p.dev, { pfp: pfp && r.pfp === false, bio: r.bio === false ? bio : undefined }, vh)
+          const r2 = await setupProfileByVision(key, p.dev, { pfp: pfp && r.pfp === false, bio: r.bio === false ? bio : undefined, link: link && r.link === false ? link : undefined, linkReplace }, vh)
           if (r.pfp === false && r2.pfp) r.pfp = true
           if (r.bio === false && r2.bio) r.bio = true
+          if (r.link === false && r2.link) r.link = true
         }
       }
       // compte professionnel (Creator) : après la photo et la bio, jamais retenté seul (écran laissé propre par le pilote)
@@ -354,11 +361,11 @@ async function setupPhone(key: string, p: ServerPhone, opts: ServerOpts, h: Serv
         pro = sp !== 'fail'
         if (pro && c.startsWith('@')) h.pro?.(c)
       }
-      const good = (r.pfp ?? true) && (r.bio ?? true) && (pro ?? true)
-      log(`${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}${wantPro ? ` · pro ${pro == null ? '—' : pro ? '✓' : '✗'}` : ''}`)
+      const good = (r.pfp ?? true) && (r.bio ?? true) && (r.link ?? true) && (pro ?? true)
+      log(`${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}${wantLink ? ` · lien ${r.link == null ? '—' : r.link ? '✓' : '✗'}` : ''}${wantPro ? ` · pro ${pro == null ? '—' : pro ? '✓' : '✗'}` : ''}`)
       if (!good && !h.shouldStop()) { log('🧹 setup raté → Instagram fermé (reprise propre)'); await forceCloseForegroundApp(key, p.dev, vh) }
       h.tick(good)
-      rec(c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${wantPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`, ji)
+      rec(c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${wantLink ? ` · lien ${r.link === false ? (link ? '✗' : 'aucun lien CTA') : '✓'}` : ''}${wantPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`, ji)
     } catch (e) {
       log(`❌ erreur inattendue : ${e instanceof Error ? e.message : String(e)} → compte suivant`)
       try { await forceCloseForegroundApp(key, p.dev, vh) } catch { /* noop */ }

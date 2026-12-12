@@ -249,6 +249,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [setupPfp, setSetupPfp] = useState(true)
   const [setupBio, setSetupBio] = useState(true)
   const [setupPro, setSetupPro] = useState(false)   // setup : passer le compte en compte professionnel (Creator)
+  const [setupLink, setSetupLink] = useState(false) // setup : lien CTA du compte ajouté dans les liens du profil (lien en bio)
+  const [setupLinkReplace, setSetupLinkReplace] = useState(false) // … en remplaçant un autre lien déjà en bio
   const [trialReel, setTrialReel] = useState<TrialReel | null>(null)   // Reel gagnant à relancer en Reels d'essai (fenêtre ouverte)
   const [capLocation, setCapLocation] = useState(() => { try { return localStorage.getItem('sf-irt-cap-location') !== '0' } catch { return true } })
   // marché de chaque compte (`${dev}::${cible}`) ; absent = marché par défaut (capMarket)
@@ -1648,14 +1650,15 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // ── Setup compte : photo de profil générée (unique) + bio selon le marché, compte par compte ──────────────────
   /** `over` = lancement DIRECT (« 💼 Passer en pro » d'un compte du Suivi) : cases imposées pour ce lancement seulement,
    *  sans toucher à l'écran Setup ; sur le serveur, la session part tout de suite (jamais « Plus tard »). */
-  async function runSetup(only?: Record<string, string[]>, over?: { pfp: boolean; bio: boolean; pro: boolean }) {
+  async function runSetup(only?: Record<string, string[]>, over?: { pfp: boolean; bio: boolean; pro: boolean; link?: boolean }) {
     const key = irt.key
     if (!key || running) return
     const doPfp = over ? over.pfp : setupPfp, doBio = over ? over.bio : setupBio, doPro = over ? over.pro : setupPro
+    const doLink = over ? !!over.link : setupLink, linkReplace = !over && setupLinkReplace
     const { sel, selConts } = targetsOf(only)
     const failed: Record<string, Set<string>> = {}
     const fail = (dev: string, c: string) => { (failed[dev] ??= new Set()).add(c) }
-    if (!doPfp && !doBio && !doPro) { setLogs(['⚠ Coche au moins « Photo de profil », « Bio » ou « Compte professionnel ».']); return }
+    if (!doPfp && !doBio && !doPro && !doLink) { setLogs(['⚠ Coche au moins « Photo de profil », « Bio », « Lien en bio » ou « Compte professionnel ».']); return }
     const byPhone = [...sel].map(dev => ({ dev, name: (() => { const x = devices.find(d => d.public_id === dev); return x ? deviceLabel(x) : dev })(), targets: [...(selConts[dev] ?? [])] })).filter(p => p.targets.length)
     const total = byPhone.reduce((n, p) => n + p.targets.length, 0)
     if (!total) { setLogs(['⚠ Choisis au moins un compte (étape 1).']); return }
@@ -1675,8 +1678,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     // ☁ Sur le serveur : bios déjà générées, la photo de profil est dessinée par le serveur
     if (serverMode) {
       const plan: ServerPlan = {
-        kind: 'setup', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel, setupPfp: doPfp, setupPro: doPro },
-        phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map(c => ({ container: c, vids: [], caption: '', bio: doBio ? (bios[marketOf(p.dev, c)].shift() ?? null) : null })) })),
+        kind: 'setup', opts: { airplaneOn: false, gapMin: 0, gapScroll: false, parallel, setupPfp: doPfp, setupPro: doPro, setupLink: doLink, setupLinkReplace: linkReplace },
+        phones: byPhone.map(p => ({ dev: p.dev, name: p.name, jobs: p.targets.map(c => ({ container: c, vids: [], caption: '', bio: doBio ? (bios[marketOf(p.dev, c)].shift() ?? null) : null, ...(doLink ? { link: linkOf(p.dev, c) } : {}) })) })),
       }
       await sendToServer(plan, push, !!over)
       R.finish(); setRunning(false); setRunId(null)
@@ -1703,15 +1706,20 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         }
         const m = marketOf(p.dev, c)
         const bio = doBio ? bios[m].shift() : undefined
-        // ni photo ni bio demandées (passage en pro seul) : la page « Edit profile » n'est pas ouverte
-        const r = doPfp || bio ? await setupProfileByVision(key, p.dev, { pfp: doPfp, bio }, hooks) : { pfp: null, bio: null }
-        // partie ratée (photo et/ou bio) : l'IA remet l'écran au propre, on rouvre le compte et on refait SEULEMENT ce qui manque
-        if (((doPfp && r.pfp === false) || (bio && r.bio === false)) && !R.isCancelled() && await claudeCleanup(key, p.dev, hooks)) {
-          push(`${tag} 🔁 2e essai du setup (${[doPfp && r.pfp === false ? 'photo' : '', bio && r.bio === false ? 'bio' : ''].filter(Boolean).join(' + ')})`)
+        // lien en bio = le lien CTA du compte (écrit à la main, sinon domaine/nomducompte) ; aucun lien → rien n'est tapé
+        const link = doLink ? linkOf(p.dev, c) : ''
+        if (doLink && !link) push(`${tag} ⚠ ${c} : pas de lien CTA (aucun domaine réglé pour ce compte) → lien en bio non fait`)
+        // ni photo, ni bio, ni lien demandés (passage en pro seul) : la page « Edit profile » n'est pas ouverte
+        const r = doPfp || bio || link ? await setupProfileByVision(key, p.dev, { pfp: doPfp, bio, link: link || undefined, linkReplace }, hooks) : { pfp: null, bio: null, link: null }
+        if (doLink && !link) r.link = false
+        // partie ratée (photo, bio et/ou lien) : l'IA remet l'écran au propre, on rouvre le compte et on refait SEULEMENT ce qui manque
+        if (((doPfp && r.pfp === false) || (bio && r.bio === false) || (link && r.link === false)) && !R.isCancelled() && await claudeCleanup(key, p.dev, hooks)) {
+          push(`${tag} 🔁 2e essai du setup (${[doPfp && r.pfp === false ? 'photo' : '', bio && r.bio === false ? 'bio' : '', link && r.link === false ? 'lien' : ''].filter(Boolean).join(' + ')})`)
           if (await openTargetByVision(key, p.dev, c, hooks)) {
-            const r2 = await setupProfileByVision(key, p.dev, { pfp: doPfp && r.pfp === false, bio: r.bio === false ? bio : undefined }, hooks)
+            const r2 = await setupProfileByVision(key, p.dev, { pfp: doPfp && r.pfp === false, bio: r.bio === false ? bio : undefined, link: link && r.link === false ? link : undefined, linkReplace }, hooks)
             if (r.pfp === false && r2.pfp) r.pfp = true
             if (r.bio === false && r2.bio) r.bio = true
+            if (r.link === false && r2.link) r.link = true
           }
         }
         // compte professionnel (Creator) : après la photo et la bio (même enchaînement que sur le serveur)
@@ -1721,14 +1729,14 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           pro = sp !== 'fail'
           if (pro && c.startsWith('@')) void saveProMark(teamScope, c).then(setProMarks)
         }
-        const good = (r.pfp ?? true) && (r.bio ?? true) && (pro ?? true)
+        const good = (r.pfp ?? true) && (r.bio ?? true) && (r.link ?? true) && (pro ?? true)
         if (good) ok++
-        push(`${tag} ${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}${doPro ? ` · pro ${pro == null ? '—' : pro ? '✓' : '✗'}` : ''}`)
+        push(`${tag} ${good ? '✅' : '⚠'} ${c} : photo ${r.pfp == null ? '—' : r.pfp ? '✓' : '✗'} · bio ${r.bio == null ? '—' : r.bio ? '✓' : '✗'}${doLink ? ` · lien ${r.link == null ? '—' : r.link ? '✓' : '✗'}` : ''}${doPro ? ` · pro ${pro == null ? '—' : pro ? '✓' : '✗'}` : ''}`)
         if (!good) fail(p.dev, c)
         // setup raté : Instagram fermé → le compte suivant repart d'un écran propre (comme le posting)
         if (!good && !R.isCancelled()) { push(`${tag} 🧹 setup raté → Instagram fermé (reprise propre)`); await forceCloseForegroundApp(key, p.dev, hooks) }
         R.tick(good)
-        L.rec(p.dev, p.name, c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${doPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`)
+        L.rec(p.dev, p.name, c, good, good ? undefined : `photo ${r.pfp === false ? '✗' : '✓'} · bio ${r.bio === false ? '✗' : '✓'}${doLink ? ` · lien ${r.link === false ? (link ? '✗' : 'aucun lien CTA') : '✓'}` : ''}${doPro ? ` · pro ${pro === false ? '✗' : '✓'}` : ''}`)
       }
     }
     // Annuler = arrêt IMMÉDIAT : plus aucune action envoyée aux iPhones de ce lancement (sinon chaque iPhone finissait son
@@ -2421,7 +2429,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       }
     })()
   }
-  const launchOn = (kind: 'reel' | 'story' | 'warmup' | 'pro', accs: { device: string; name: string }[]) => {
+  const launchOn = (kind: 'reel' | 'story' | 'warmup' | 'pro' | 'link', accs: { device: string; name: string }[]) => {
     const by: Record<string, Set<string>> = {}
     for (const a of accs) (by[a.device] ??= new Set()).add(a.name)
     // « 💼 Passer en pro » (fiche d'un compte, comptes cochés du Suivi) : lancé TOUT DE SUITE, sans changer d'écran —
@@ -2430,6 +2438,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       if (running) { toast('Une automatisation tourne déjà sur ce PC : relance le passage en pro après', 'bad'); return }
       toast(serverMode ? `💼 Passage en compte professionnel envoyé au serveur pour ${accs.length} compte(s) : le badge PRO s’affiche dès que c’est fait` : `💼 Passage en compte professionnel lancé sur ce PC pour ${accs.length} compte(s) : le badge PRO s’affiche dès que c’est fait`, 'ok')
       void runSetup(Object.fromEntries(Object.entries(by).map(([d, v]) => [d, [...v]])), { pfp: false, bio: false, pro: true })
+      return
+    }
+    // « 🔗 Lien en bio » (fiche d'un compte, comptes cochés du Suivi) : même principe, seul le lien CTA du compte est ajouté
+    // dans les liens du profil (rien n'est fait s'il y est déjà ; un autre lien n'est jamais retiré depuis ce bouton)
+    if (kind === 'link') {
+      if (running) { toast('Une automatisation tourne déjà sur ce PC : relance le lien en bio après', 'bad'); return }
+      const none = accs.filter(a => !linkOf(a.device, a.name))
+      if (none.length === accs.length) { toast('Aucun lien CTA pour ces comptes : règle d’abord le domaine des liens (écran Story CTA)', 'bad'); return }
+      toast(`🔗 Lien en bio ${serverMode ? 'envoyé au serveur' : 'lancé sur ce PC'} pour ${accs.length - none.length} compte(s)${none.length ? ` (${none.length} sans lien CTA)` : ''}`, 'ok')
+      void runSetup(Object.fromEntries(Object.entries(by).map(([d, v]) => [d, [...v]])), { pfp: false, bio: false, pro: false, link: true })
       return
     }
     setSel(new Set(Object.keys(by))); setSelConts(by)
@@ -2658,6 +2676,8 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: INK, cursor: 'pointer' }}><input type="checkbox" checked={setupPfp} disabled={running} onChange={e => setSetupPfp(e.target.checked)} />🎨 Photo de profil unique</label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: INK, cursor: 'pointer' }}><input type="checkbox" checked={setupBio} disabled={running} onChange={e => setSetupBio(e.target.checked)} />✏️ Bio selon le marché</label>
+            <label title="Ajoute le lien CTA de chaque compte (domaine/nomducompte, ou le lien écrit à la main) dans les liens de son profil Instagram. Rien n’est fait si le lien y est déjà. Un compte sans lien CTA est laissé de côté." style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: INK, cursor: 'pointer' }}><input type="checkbox" checked={setupLink} disabled={running} onChange={e => setSetupLink(e.target.checked)} />🔗 Lien en bio</label>
+            {setupLink && <label title="Si le profil a déjà un AUTRE lien (ancien domaine…), il est remplacé par le lien CTA du compte. Sans cette case, le lien CTA est ajouté en plus et l’autre lien reste." style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: DIM, cursor: 'pointer' }}><input type="checkbox" checked={setupLinkReplace} disabled={running} onChange={e => setSetupLinkReplace(e.target.checked)} />Remplacer un autre lien déjà en bio</label>}
             <label title="Passe chaque compte coché en compte professionnel (type Creator, catégorie « Digital creator ») : nécessaire pour le Reel d’essai (Trial). Un compte déjà professionnel n’est pas touché. Bêta : commence par un ou deux comptes." style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: INK, cursor: 'pointer' }}><input type="checkbox" checked={setupPro} disabled={running} onChange={e => setSetupPro(e.target.checked)} />💼 Compte professionnel <span style={{ fontSize: 10.5, fontWeight: 700, color: GOLD, padding: '1px 6px', borderRadius: 99, border: '1px solid rgba(233,196,106,0.4)' }}>bêta</span></label>
           </div>
           {setupBio && (<>
@@ -2698,7 +2718,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
             {aiBadge} {setupBio && !aiOn ? 'Il faut une clé Groq (Réglages › Intégrations) pour générer les bios.' : 'Chaque compte reçoit une bio dans la langue de son marché. Ces marchés servent aussi aux descriptions du Posting.'}
           </div>
         </div>
-        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à mettre en place` : 'Choisis des comptes à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={onServer ? `Envoyer ${totalJobs} compte(s) au serveur` : `Mettre en place ${totalJobs} compte(s)`} disabled={!totalJobs || running || (!setupPfp && !setupBio && !setupPro)} running={running} onClick={() => void runSetup()} />
+        <LaunchBar n={3} summary={totalJobs ? `${totalJobs} compte${totalJobs > 1 ? 's' : ''} à mettre en place` : 'Choisis des comptes à l’étape 1'} options={<>{serverToggle}<OptionsCard {...{ airplaneOn, setAirplaneOn, uniqueUse, setUniqueUse, parallel, setParallel }} /></>} label={onServer ? `Envoyer ${totalJobs} compte(s) au serveur` : `Mettre en place ${totalJobs} compte(s)`} disabled={!totalJobs || running || (!setupPfp && !setupBio && !setupPro && !setupLink)} running={running} onClick={() => void runSetup()} />
         {serverRuns}
         {LogPanel()}
       </>)}

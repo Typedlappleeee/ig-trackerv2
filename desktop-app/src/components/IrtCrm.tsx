@@ -101,7 +101,7 @@ export interface CrmProps {
   loading?: boolean                                   // données partagées pas encore arrivées : blocs gris, aucun chiffre
   reading?: { done: number; total: number } | null    // relecture des stats en cours
   onRefresh?: () => void
-  onLaunch?: (kind: 'reel' | 'story' | 'warmup' | 'pro', accs: { device: string; name: string }[]) => void
+  onLaunch?: (kind: 'reel' | 'story' | 'warmup' | 'pro' | 'link', accs: { device: string; name: string }[]) => void
   onLink?: (device: string, name: string, url: string) => void   // lien CTA du compte modifié depuis sa fiche
   onStatus?: (accs: { device: string; name: string }[]) => void   // lire le statut Instagram maintenant (iRemoTech)
   statusRun?: StatusRun                                           // lectures en cours / finies, clé « iPhone::@compte »
@@ -160,7 +160,7 @@ export default function IrtCrm(p: CrmProps) {
   const setGroup = (g: CrmGroupBy) => { setGroupBy(g); lsSet('sf-irt-crm-group', g); setClosed(new Set()) }
   const toggle = (keys: string[], on: boolean) => setChecked(c => { const n = new Set(c); for (const k of keys) on ? n.add(k) : n.delete(k); return n })
   const sortBy = (k: SortKey) => setSort(s => s.k === k ? { k, d: s.d === -1 ? 1 : -1 } : { k, d: k === 'name' ? 1 : -1 })
-  const launch = (kind: 'reel' | 'story' | 'warmup' | 'pro', list: CrmRow[]) => { if (list.length) p.onLaunch?.(kind, list.map(r => ({ device: r.device, name: r.name }))) }
+  const launch = (kind: 'reel' | 'story' | 'warmup' | 'pro' | 'link', list: CrmRow[]) => { if (list.length) p.onLaunch?.(kind, list.map(r => ({ device: r.device, name: r.name }))) }
   const exportCsv = () => {
     const blob = new Blob(['﻿' + toCsv(visible, m => (m ? mLabel(m) : ''))], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `comptes-${new Date().toISOString().slice(0, 10)}.csv`; a.click()
@@ -353,6 +353,7 @@ export default function IrtCrm(p: CrmProps) {
             <button style={GOLD_BTN} onClick={() => launch('story', picked)}>🔗 Story CTA</button>
             <button style={GOLD_BTN} onClick={() => launch('warmup', picked)}>🔥 Warm-up</button>
             {picked.some(r => proState(r) !== true) && <button style={BTN} title="Passe tout de suite ces comptes en compte professionnel (type Creator). Un compte déjà professionnel n’est pas touché ; ni la photo ni la bio ne changent." onClick={() => { launch('pro', picked.filter(r => proState(r) !== true)); setChecked(new Set()) }}>💼 Passer en pro</button>}
+            <button style={BTN} title="Ajoute tout de suite le lien CTA de chaque compte dans les liens de son profil Instagram. Rien n’est fait si le lien y est déjà ; un autre lien n’est jamais retiré." onClick={() => { launch('link', picked); setChecked(new Set()) }}>🔗 Lien en bio</button>
           </>}
           {p.onStatus && <button style={BTN} title="iRemoTech vérifie le statut Instagram de chaque compte coché, environ 2 minutes par compte (un compte à la fois par iPhone). Ne touche pas à ces iPhones pendant ce temps." onClick={() => { p.onStatus?.(picked.map(r => ({ device: r.device, name: r.name }))); setChecked(new Set()) }}>🩺 Lire le statut</button>}
           <button style={BTN} onClick={() => void navigator.clipboard.writeText(picked.map(r => r.name).join('\n')).then(() => toast(`${picked.length} identifiant(s) copié(s)`, 'ok'), () => toast('Copie impossible', 'bad'))}>Copier les @</button>
@@ -424,7 +425,7 @@ function statePill(r: CrmRow): React.ReactNode {
   if (r.ig?.level === 'warn' && (r.health === 'ok' || r.health === 'unknown')) return <Pill color={BAD} title={`Non recommandé par Instagram : ${r.ig.issues.join(', ')}`}><Dot color={BAD} />Non recommandé</Pill>
   return r.health === 'unknown' ? null : <Pill color={HCOL[r.health]} title={HEALTH_LABEL[r.health]}><Dot color={HCOL[r.health]} />{HEALTH_SHORT[r.health]}</Pill>
 }
-function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, onStatus, repost, onStopRepost }: { repost?: WinnerState; onStopRepost?: () => void; run?: StatusRun[string]; onStatus?: () => void; r: CrmRow; entries: IrtResultEntry[]; onClose: () => void; onNote: (p: { tag?: CrmTag | null; note?: string }) => void; onLaunch: (k: 'reel' | 'story' | 'warmup' | 'pro') => void; canLaunch: boolean; onLink?: (url: string) => void }) {
+function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, onStatus, repost, onStopRepost }: { repost?: WinnerState; onStopRepost?: () => void; run?: StatusRun[string]; onStatus?: () => void; r: CrmRow; entries: IrtResultEntry[]; onClose: () => void; onNote: (p: { tag?: CrmTag | null; note?: string }) => void; onLaunch: (k: 'reel' | 'story' | 'warmup' | 'pro' | 'link') => void; canLaunch: boolean; onLink?: (url: string) => void }) {
   const [note, setNote] = useState(r.note?.note ?? '')
   // champ = lien écrit À LA MAIN ; vide, le compte utilise son lien automatique (domaine/nomducompte), montré en gris
   const manual = r.ctaManual ?? (r.ctaManual === undefined ? r.ctaLink ?? '' : ''), auto = !manual && r.ctaLink ? r.ctaLink : ''
@@ -466,6 +467,7 @@ function Sheet({ r, entries, onClose, onNote, onLaunch, canLaunch, onLink, run, 
           <button style={GOLD_BTN} onClick={() => onLaunch('story')}>🔗 Story CTA</button>
           <button style={BTN} onClick={() => onLaunch('warmup')}>🔥 Warm-up</button>
           {proState(r) !== true && <button style={{ ...BTN, color: '#93C5FD', borderColor: 'rgba(96,165,250,0.5)' }} title="Passe tout de suite ce compte en compte professionnel (type Creator), nécessaire pour le Reel d’essai (Trial). Ni la photo ni la bio ne changent." onClick={() => onLaunch('pro')}>💼 Passer en pro</button>}
+          {r.ctaLink && <button style={BTN} title="Ajoute tout de suite le lien CTA de ce compte dans les liens de son profil Instagram. Rien n’est fait si le lien y est déjà ; un autre lien n’est jamais retiré." onClick={() => onLaunch('link')}>🔗 Lien en bio</button>}
         </div>}
 
         {head('Suivi du manager')}

@@ -12,6 +12,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-12b',
+    date: '2026-12-12',
+    title: { fr: 'iRemoTech : lien en bio automatique', en: 'iRemoTech: automatic link in bio' },
+    items: {
+      fr: [
+        'Setup compte : nouvelle case « 🔗 Lien en bio ». Le lien CTA de chaque compte est ajouté dans les liens de son profil Instagram, puis vérifié. Rien n’est fait si le lien y est déjà.',
+        'Suivi des comptes : bouton « 🔗 Lien en bio » sur la fiche d’un compte et sur les comptes cochés, lancé tout de suite.',
+        'Option « Remplacer un autre lien déjà en bio » pour changer un ancien lien.',
+        'Correction : la page « Edit profile » n’était pas trouvée sur un profil avec un lien en bio.',
+      ],
+      en: [
+        'Account setup: new « 🔗 Link in bio » box. Each account’s CTA link is added to its Instagram profile links, then checked. Nothing is done if the link is already there.',
+        'Account tracking: « 🔗 Link in bio » button on an account’s card and on ticked accounts, started right away.',
+        'Option « Replace another link already in bio » to change an old link.',
+        'Fix: the « Edit profile » page was not found on a profile with a link in bio.',
+      ],
+    },
+  },
+  {
     id: '2026-12-12',
     date: '2026-12-12',
     title: { fr: 'Liens CTA : un domaine par groupe d’iPhones', en: 'CTA links: one domain per iPhone group' },

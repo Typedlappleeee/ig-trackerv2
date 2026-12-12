@@ -8,6 +8,7 @@ import { isInstagramText, withJoined } from './ocrMatch'
 import { parseProfileCounts, saveScreenStats, parseCount } from './irtAccounts'
 import { askBrain, hasVisionBrain, visionBrainName, type BrainOpts } from './visionBrain'
 import { proStage, PRO_GOAL, PRO_FORBID } from './irtPro'
+import { bioLinkKey, sameBioLink, bioLinkUrl, editProfileLinksRow, bioLinksPage, bioLinkEditor, urlFieldText, urlFieldPoint, bioLinkRefusal, bioLinkAddedToast } from './irtBioLink'
 import { findGalleryThumb, findMatchingCell } from './screenMatch'
 
 // Barre d'onglets d'Instagram : l'ancienne barre pleine largeur (Accueil 0,1 · Reels 0,3 · … · Profil 0,9 W, à 0,962 H)
@@ -2796,7 +2797,9 @@ async function openEditProfile(key: string, deviceId: string, W: number, H: numb
     }
     // page « Complete your profile » (compte récent) = équivalent d'« Edit profile » (photo, Bio…)
     if (scr?.words.some(o => /^complete$/i.test(o.text) && o.cy < H * 0.25) && scr.words.some(o => /^bio$/i.test(o.text)) && scr.words.some(o => /^(name|username|pronouns|picture|avatar)$/i.test(o.text))) return true
-    const e = scr?.words.find(o => /^edit$/i.test(o.text) && o.cy < H * 0.6 && scr.words.some(p => /^profile$/i.test(p.text) && Math.abs(p.cy - o.cy) < 12 && p.cx > o.cx))
+    // bouton « Edit profile » : plus bas qu'avant quand le profil a un lien en bio + « Add banners » (0,6 H sur LINAGER10
+    // le 12/12/2026 : « page Edit profile non atteinte ») → cherché jusqu'à 0,85 H (la barre d'onglets est à 0,945 H)
+    const e = scr?.words.find(o => /^edit$/i.test(o.text) && o.cy < H * 0.85 && scr.words.some(p => /^profile$/i.test(p.text) && Math.abs(p.cy - o.cy) < 12 && p.cx > o.cx))
     if (e) { await tap(e.cx + 20, e.cy); await sleep(3500); continue }
     // COMPTE RÉCENT (vu en vrai le 26/11/2026 sur SEDRA3) : pas de bouton « Edit profile » mais « 0 of 4 steps complete »
     // → page « Set up your professional account » → ligne « Complete your profile »
@@ -2960,6 +2963,77 @@ async function setBioOnEditProfile(key: string, deviceId: string, W: number, H: 
   return ok
 }
 
+/** LIEN EN BIO (demande du propriétaire, 12/12/2026) : depuis « Edit profile », ligne « Links » → page « Links » → lien
+ *  déjà là = rien à faire ; sinon « + Add link » (ou, avec `replace`, le 1er autre lien ouvert en « Edit link » et son
+ *  adresse remplacée) → adresse tapée puis relue EN ENTIER dans le champ URL → ✓ → lien relu sur la page « Links ».
+ *  Parcours relevé en vrai sur LINAGER10 le 12/12/2026 (lecture pure des écrans : irtBioLink.ts). Finit sur « Edit
+ *  profile ». Mode test (DRY_RUN) : lien tapé et relu, puis annulé sans ✓. */
+async function setBioLinkOnEditProfile(key: string, deviceId: string, W: number, H: number, link: string, replace: boolean, hooks?: VisionHooks): Promise<boolean> {
+  const tap = (x: number, y: number) => sendAction(key, deviceId, { type: 'tap', x: Math.round(x), y: Math.round(y) })
+  const back = async () => { await tap(0.1 * W, 0.064 * H); await sleep(2000) }
+  const read = () => readScreenWords(key, deviceId)
+  const log = (m: string) => hooks?.log?.(m)
+  log(`🔗 Lien en bio : ${bioLinkKey(link)}…`)
+  // 1. ligne « Links » d'« Edit profile » (sous la bio : un petit défilement si une longue bio la pousse hors de l'écran)
+  let row: ReturnType<typeof editProfileLinksRow> = null
+  for (let k = 0; k < 2 && !row; k++) {
+    const r = await read()
+    row = r ? editProfileLinksRow(r.words, W, H) : null
+    if (!row && r && editProfileShown(r.words, H)) { await sendAction(key, deviceId, { type: 'swipe', x1: Math.round(W / 2), y1: Math.round(H * 0.75), x2: Math.round(W / 2), y2: Math.round(H * 0.5), duration_ms: 400 }); await sleep(1500) }
+  }
+  if (!row && await rescue(key, deviceId, 'Go to the "Edit profile" page of this Instagram account where the "Links" line is visible (close any editor or popup without saving changes). Do not change anything.',
+    async () => { const r = await read(); return !!r && !!editProfileLinksRow(r.words, W, H) }, hooks)) { const r = await read(); row = r ? editProfileLinksRow(r.words, W, H) : null }
+  if (!row) { log('   ⚠ ligne « Links » introuvable'); return false }
+  await tap(W * 0.5, row.cy); await sleep(2500)
+  // 2. page « Links » : lien déjà là → rien ; sinon « Add link » (ou un autre lien remplacé)
+  let scr = await read()
+  let page = scr ? bioLinksPage(scr.words, W, H) : null
+  let editor = scr ? bioLinkEditor(scr.words, H) : null
+  if (!page && !editor) { await sleep(2000); scr = await read(); page = scr ? bioLinksPage(scr.words, W, H) : null; editor = scr ? bioLinkEditor(scr.words, H) : null }
+  if (!page && !editor) { log('   ⚠ page « Links » non ouverte'); await back(); return false }
+  if (page) {
+    if (page.links.some(l => sameBioLink(l.text, link))) { log('   ✓ lien déjà en bio : rien à changer'); await back(); return true }
+    const other = page.links[0]
+    if (other && replace) { log(`   autre lien en bio (${other.text}) → remplacé par le lien du compte`); await tap(W * 0.5, other.cy) }
+    else {
+      if (other) log(`   ${page.links.length} autre(s) lien(s) déjà en bio (${page.links.map(l => l.text).join(', ')}) → lien du compte AJOUTÉ en plus (« remplacer » non coché)`)
+      await tap(page.add.cx + 20, page.add.cy)
+    }
+    await sleep(2500)
+    scr = await read(); editor = scr ? bioLinkEditor(scr.words, H) : null
+  }
+  if (!editor || !scr) { log('   ⚠ écran « Add link » non ouvert'); await back(); return false }
+  const cancel = async () => { await back(); await discardEditIfAsked(key, deviceId, hooks); const r = await read(); if (r && (bioLinksPage(r.words, W, H) || bioLinkEditor(r.words, H))) await back() }
+  // 3. champ URL : touché, vidé si c'est un lien existant, adresse tapée puis relue EN ENTIER (la frappe d'iRemoTech
+  //    arrive lettre par lettre : relue trop tôt, elle est coupée — vu en vrai)
+  const pt = urlFieldPoint(scr.words, W, H)
+  await tap(pt.x, pt.y); await sleep(600)
+  if (editor === 'edit') { await sendAction(key, deviceId, { type: 'press', modifiers: ['gui'], key: 'a' }); await sleep(500) }
+  await sendAction(key, deviceId, { type: 'text', text: bioLinkUrl(link) })
+  let typed = false
+  for (let k = 0; k < 6 && !typed; k++) { await sleep(1500); const r = await read(); typed = !!r && sameBioLink(urlFieldText(r.words, W, H), link) }
+  if (!typed) { log('   ⚠ lien pas relu en entier dans le champ URL → annulé'); await cancel(); return false }
+  if (DRY_RUN.has(deviceId)) { log('🧪 TEST : lien tapé et relu dans le champ URL → annulé (rien n’est changé)'); await cancel(); return true }
+  // 4. ✓ en haut à droite (le bouton AssistiveTouch s'y pose parfois : rangé avant), puis lien relu sur la page « Links »
+  await clearAssistiveTouch(key, deviceId, hooks, 'left')
+  let ok = false
+  for (let k = 0; k < 2 && !ok; k++) {
+    await tap(0.9 * W, 0.063 * H); await sleep(3000)
+    const r = await read()
+    if (!r) continue
+    const pg = bioLinksPage(r.words, W, H)
+    ok = (!!pg && pg.links.some(l => sameBioLink(l.text, link))) || bioLinkAddedToast(r.words)
+    if (!ok && bioLinkEditor(r.words, H)) {
+      const why = bioLinkRefusal(r.words, H)
+      if (why) { log(`   ❌ Instagram refuse le lien : « ${why} »`); break }
+    } else if (!ok) break
+  }
+  if (!ok) { log('   ⚠ lien pas confirmé sur la page « Links » → annulé'); await cancel(); return false }
+  log('   ✓ lien en bio enregistré')
+  await back()   // page « Links » → « Edit profile »
+  return true
+}
+
 /** Fenêtre « Discard changes? / Unsaved changes » en quittant un éditeur → « Discard » (mode test : rien n'est gardé). */
 async function discardEditIfAsked(key: string, deviceId: string, hooks?: VisionHooks): Promise<void> {
   for (let k = 0; k < 2; k++) {
@@ -2972,11 +3046,11 @@ async function discardEditIfAsked(key: string, deviceId: string, hooks?: VisionH
 }
 
 /** Mise en place du compte ouvert : photo de profil (la plus récente de la pellicule) et/ou bio. */
-export async function setupProfileByVision(key: string, deviceId: string, opts: { bio?: string; pfp?: boolean }, hooks?: VisionHooks): Promise<{ pfp: boolean | null; bio: boolean | null }> {
+export async function setupProfileByVision(key: string, deviceId: string, opts: { bio?: string; pfp?: boolean; link?: string; linkReplace?: boolean }, hooks?: VisionHooks): Promise<{ pfp: boolean | null; bio: boolean | null; link: boolean | null }> {
   const s0 = await readScreenWords(key, deviceId)
-  if (!s0) return { pfp: null, bio: null }
+  if (!s0) return { pfp: null, bio: null, link: null }
   const { W, H } = s0
-  if (!await openEditProfile(key, deviceId, W, H, hooks)) { hooks?.log?.('❌ page « Edit profile » non atteinte'); return { pfp: opts.pfp ? false : null, bio: opts.bio ? false : null } }
+  if (!await openEditProfile(key, deviceId, W, H, hooks)) { hooks?.log?.('❌ page « Edit profile » non atteinte'); return { pfp: opts.pfp ? false : null, bio: opts.bio ? false : null, link: opts.link ? false : null } }
   const pfp = opts.pfp ? await setPfpOnEditProfile(key, deviceId, W, H, hooks) : null
   // la photo a pu laisser un autre écran ouvert : retour à « Edit profile » (ligne « Bio » visible) avant la bio
   // (SEDRA2, 26/11/2026 : 4 comptes « photo ✓ · bio ✗ » — deux retours ‹ à l'aveugle quittaient « Edit profile ») → UN seul
@@ -2996,6 +3070,13 @@ export async function setupProfileByVision(key: string, deviceId: string, opts: 
     }
   }
   const bio = opts.bio ? await setBioOnEditProfile(key, deviceId, W, H, opts.bio, hooks) : null
+  // lien en bio : après la bio, toujours depuis « Edit profile » (rouvert si la bio a laissé un autre écran)
+  let link: boolean | null = null
+  if (opts.link) {
+    const cur = await readScreenWords(key, deviceId)
+    if (cur && !editProfileShown(cur.words, H)) { await discardEditIfAsked(key, deviceId, hooks); await openEditProfile(key, deviceId, W, H, hooks) }
+    link = await setBioLinkOnEditProfile(key, deviceId, W, H, opts.link, !!opts.linkReplace, hooks)
+  }
   await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.06 * W), y: Math.round(0.056 * H) }) // retour au profil
   await sleep(1500)
   if (DRY_RUN.has(deviceId)) await discardEditIfAsked(key, deviceId, hooks)
@@ -3004,7 +3085,7 @@ export async function setupProfileByVision(key: string, deviceId: string, opts: 
   if (after?.words.some(o => /^professional$/i.test(o.text) && o.cy < H * 0.3) && after.words.some(o => /^steps$/i.test(o.text))) {
     await sendAction(key, deviceId, { type: 'tap', x: Math.round(0.9 * W), y: Math.round(0.063 * H) }); await sleep(1500)
   }
-  return { pfp, bio }
+  return { pfp, bio, link }
 }
 
 // ── Carrousel photo (post feed à plusieurs photos) ──────────────────────────────
