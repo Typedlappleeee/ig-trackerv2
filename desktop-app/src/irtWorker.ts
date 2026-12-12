@@ -119,7 +119,7 @@ type RoutineBridge = {
   wrseen?: () => Promise<unknown>
   /** ligne `__sf_igstats__` brute (programme serveur VERSION 20+) */
   wrigstats?: () => Promise<unknown>
-  wrteam?: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string; linkDomains?: Partial<Record<'fr' | 'us' | 'de', string>>; linkPhones?: Record<string, string>; raw?: unknown }>
+  wrteam?: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string; linkDomains?: Partial<Record<'fr' | 'us' | 'de', string>>; linkPhones?: Record<string, string>; linkGroups?: Record<string, string>; raw?: unknown }>
   wrdevices?: () => Promise<{ dev: string; name: string }[]>
   wrbusy?: () => Promise<string[]>
   /** winners repostés chaque jour (programme serveur VERSION 16+) */

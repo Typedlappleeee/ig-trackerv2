@@ -275,6 +275,15 @@ describe('routine Story : le lien automatique prend le domaine du marché du com
     const old = await buildRoutinePlan({ ...base, story: { ...base.story!, phoneDomains: { d2: 'modele-b.com' } } }, mkEnv({ posted: {}, links: {}, linkDomain: 'defaut.com' }))
     expect(linkOf(old, '@lea')).toBe('modele-b.com/lea')         // programme serveur ancien : gardé dans la recette
   })
+  it('un domaine par groupe d’iPhones : après celui de l’iPhone, avant celui du marché', async () => {
+    const plan = await buildRoutinePlan(base, mkEnv({ posted: {}, links: {}, linkDomain: 'defaut.com', linkDomains: { us: 'us-links.com' }, linkGroups: { 'Modèle 1': 'modele1.com' }, raw: { markets: { d1: 'us' }, groups: { d1: 'Modèle 1' } } }))
+    expect(linkOf(plan, '@amy')).toBe('modele1.com/amy')          // groupe relu au moment du passage
+    expect(linkOf(plan, '@lea')).toBe('defaut.com/lea')           // iPhone sans groupe → comme avant
+    const both = await buildRoutinePlan(base, mkEnv({ posted: {}, links: {}, linkDomain: 'defaut.com', linkPhones: { d1: 'tel.com' }, linkGroups: { 'Modèle 1': 'modele1.com' }, raw: { groups: { d1: 'Modèle 1' } } }))
+    expect(linkOf(both, '@amy')).toBe('tel.com/amy')              // l'iPhone passe avant son groupe
+    const old = await buildRoutinePlan({ ...base, story: { ...base.story!, groupDomains: { 'Modèle 2': 'modele2.com' }, phoneGroups: { d2: 'Modèle 2' } } }, mkEnv({ posted: {}, links: {}, linkDomain: 'defaut.com' }))
+    expect(linkOf(old, '@lea')).toBe('modele2.com/lea')           // programme serveur ancien : gardé dans la recette
+  })
 })
 
 describe('série : « à partir de 14 h, un passage toutes les 3 h, N fois »', () => {

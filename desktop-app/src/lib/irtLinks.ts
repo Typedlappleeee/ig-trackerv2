@@ -33,16 +33,17 @@ export function resolveLink(manual: string | null | undefined, domain: string | 
 }
 
 // ── Réglage partagé du domaine (lecture / écriture : irtLinksStore.ts) ───────────────────────────────────────────
-export interface CtaDomain { domain: string; domains?: Partial<Record<Market, string>>; phones?: Record<string, string>; at: number; by?: string | null }
+export interface CtaDomain { domain: string; domains?: Partial<Record<Market, string>>; phones?: Record<string, string>; groups?: Record<string, string>; at: number; by?: string | null }
 const CTA_MARKETS: Market[] = ['fr', 'us', 'de']
-type CtaSet = Pick<CtaDomain, 'domain' | 'domains' | 'phones'>
-/** Domaine des liens d'un compte : celui assigné à son iPHONE, sinon celui de son MARCHÉ, sinon le domaine par défaut. Pure. */
-export function domainFor(cta: CtaSet | null | undefined, market: Market | null | undefined, dev?: string | null): string {
-  return (dev && cleanDomain(cta?.phones?.[dev])) || (market && cleanDomain(cta?.domains?.[market])) || cleanDomain(cta?.domain) || ''
+type CtaSet = Pick<CtaDomain, 'domain' | 'domains' | 'phones' | 'groups'>
+/** Domaine des liens d'un compte : celui assigné à son iPHONE, sinon celui du GROUPE de son iPhone (une modèle — demande
+ *  du propriétaire, 11/12/2026 : « les liens sont par groupe »), sinon celui de son MARCHÉ, sinon le domaine par défaut. Pure. */
+export function domainFor(cta: CtaSet | null | undefined, market: Market | null | undefined, dev?: string | null, group?: string | null): string {
+  return (dev && cleanDomain(cta?.phones?.[dev])) || (group && cleanDomain(cta?.groups?.[group])) || (market && cleanDomain(cta?.domains?.[market])) || cleanDomain(cta?.domain) || ''
 }
-/** Au moins un domaine est réglé (par défaut, pour un marché ou pour un iPhone). Pure. */
+/** Au moins un domaine est réglé (par défaut, pour un marché, un groupe ou un iPhone). Pure. */
 export function hasDomain(cta: CtaSet | null | undefined): boolean {
-  return !!cleanDomain(cta?.domain) || CTA_MARKETS.some(m => !!cleanDomain(cta?.domains?.[m])) || Object.values(cta?.phones ?? {}).some(v => !!cleanDomain(v))
+  return !!cleanDomain(cta?.domain) || CTA_MARKETS.some(m => !!cleanDomain(cta?.domains?.[m])) || [...Object.values(cta?.phones ?? {}), ...Object.values(cta?.groups ?? {})].some(v => !!cleanDomain(v))
 }
 /** Domaine assigné à TOUS ces iPhones : le même pour tous → lui ; aucun → '' ; plusieurs différents → null. Pure. */
 export function commonPhoneDomain(cta: CtaSet | null | undefined, devs: string[]): string | null {
@@ -64,5 +65,8 @@ export function parseCta(raw: unknown): CtaDomain {
   const ph = o.phones && typeof o.phones === 'object' && !Array.isArray(o.phones) ? o.phones as Record<string, unknown> : {}
   const phones: Record<string, string> = {}
   for (const [k, v] of Object.entries(ph).slice(0, 600)) { const d = cleanDomain(typeof v === 'string' ? v : ''); if (d && k.length <= 80) phones[k] = d }
-  return { domain: cleanDomain(typeof o.domain === 'string' ? o.domain : ''), domains, phones, at: Number(o.at) || 0, by: typeof o.by === 'string' ? o.by.slice(0, 60) : null }
+  const gr = o.groups && typeof o.groups === 'object' && !Array.isArray(o.groups) ? o.groups as Record<string, unknown> : {}
+  const groups: Record<string, string> = {}
+  for (const [k, v] of Object.entries(gr).slice(0, 100)) { const d = cleanDomain(typeof v === 'string' ? v : ''); if (d && k.trim() && k.length <= 80) groups[k] = d }
+  return { domain: cleanDomain(typeof o.domain === 'string' ? o.domain : ''), domains, phones, groups, at: Number(o.at) || 0, by: typeof o.by === 'string' ? o.by.slice(0, 60) : null }
 }

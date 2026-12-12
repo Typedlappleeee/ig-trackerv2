@@ -35,9 +35,9 @@ describe('liens CTA automatiques', () => {
     expect(resolveLink('', '', '@kenza.fr')).toBe('')
   })
   it('réglage partagé lu proprement', () => {
-    expect(parseCta({ domain: 'https://MyMain.page/', at: 5, by: 'Quentin' })).toEqual({ domain: 'mymain.page', domains: {}, phones: {}, at: 5, by: 'Quentin' })
-    expect(parseCta(null)).toEqual({ domain: '', domains: {}, phones: {}, at: 0, by: null })
-    expect(parseCta({ domain: 42 })).toEqual({ domain: '', domains: {}, phones: {}, at: 0, by: null })
+    expect(parseCta({ domain: 'https://MyMain.page/', at: 5, by: 'Quentin' })).toEqual({ domain: 'mymain.page', domains: {}, phones: {}, groups: {}, at: 5, by: 'Quentin' })
+    expect(parseCta(null)).toEqual({ domain: '', domains: {}, phones: {}, groups: {}, at: 0, by: null })
+    expect(parseCta({ domain: 42 })).toEqual({ domain: '', domains: {}, phones: {}, groups: {}, at: 0, by: null })
   })
 })
 
@@ -56,8 +56,8 @@ describe('liens CTA : un domaine par marché', () => {
     expect(autoLink(domainFor(cta, 'fr'), '@lea')).toBe('defaut.com/lea')
   })
   it('réglage lu : domaines par marché nettoyés, valeurs invalides jetées, ancien réglage (un seul domaine) gardé', () => {
-    expect(parseCta({ domain: 'https://A.com/', domains: { fr: 'fr.page', us: 'pas un domaine', xx: 'autre.com' }, phones: { d1: 'Tel.page/', d2: 'non' }, at: 5 })).toEqual({ domain: 'a.com', domains: { fr: 'fr.page' }, phones: { d1: 'tel.page' }, at: 5, by: null })
-    expect(parseCta({ domain: 'seul.com', at: 1 })).toEqual({ domain: 'seul.com', domains: {}, phones: {}, at: 1, by: null })
+    expect(parseCta({ domain: 'https://A.com/', domains: { fr: 'fr.page', us: 'pas un domaine', xx: 'autre.com' }, phones: { d1: 'Tel.page/', d2: 'non' }, at: 5 })).toEqual({ domain: 'a.com', domains: { fr: 'fr.page' }, phones: { d1: 'tel.page' }, groups: {}, at: 5, by: null })
+    expect(parseCta({ domain: 'seul.com', at: 1 })).toEqual({ domain: 'seul.com', domains: {}, phones: {}, groups: {}, at: 1, by: null })
     expect(hasDomain(parseCta({ domains: { de: 'de.page' } }))).toBe(true)
     expect(hasDomain(parseCta({}))).toBe(false)
   })
@@ -85,5 +85,22 @@ describe('liens CTA : un domaine assigné à des iPhones', () => {
     expect(commonPhoneDomain(p, ['d1', 'd9'])).toBeNull()             // un avec, un sans : pas le même
     expect(commonPhoneDomain(p, [])).toBe('')
     expect(hasDomain({ domain: '', phones: { d1: 'a.com' } })).toBe(true)
+  })
+})
+
+describe('liens CTA : un domaine par groupe d’iPhones (une modèle)', () => {
+  const cta = { domain: 'defaut.com', domains: { fr: 'fr-links.com' }, phones: { d1: 'tel.com' }, groups: { 'Modèle 1': 'modele1.com', 'Modèle 2': 'modele2.com' } }
+  it('ordre : iPhone → groupe → marché → défaut', () => {
+    expect(domainFor(cta, 'fr', 'd1', 'Modèle 1')).toBe('tel.com')            // l'iPhone passe avant tout
+    expect(domainFor(cta, 'fr', 'd2', 'Modèle 1')).toBe('modele1.com')        // deux modèles du même marché…
+    expect(domainFor(cta, 'fr', 'd3', 'Modèle 2')).toBe('modele2.com')        // … ont chacune leur domaine
+    expect(domainFor(cta, 'fr', 'd4', 'Sans domaine')).toBe('fr-links.com')   // groupe sans domaine → marché
+    expect(domainFor(cta, 'fr', 'd4', null)).toBe('fr-links.com')
+    expect(domainFor(cta, 'us', 'd4')).toBe('defaut.com')
+  })
+  it('réglage lu : domaines de groupe nettoyés, invalides jetés ; un groupe seul suffit pour « réglé »', () => {
+    expect(parseCta({ groups: { 'Modèle 1': 'https://M1.com/', 'Modèle 2': 'pas un domaine', '': 'x.com' } }).groups).toEqual({ 'Modèle 1': 'm1.com' })
+    expect(hasDomain(parseCta({ groups: { A: 'a.com' } }))).toBe(true)
+    expect(parseCta({ domain: 'a.com' }).groups).toEqual({})                  // ancien réglage sans groupes
   })
 })

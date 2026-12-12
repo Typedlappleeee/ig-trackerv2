@@ -34,7 +34,7 @@ export interface RoutineDef {
   // domain / domains = domaines des liens automatiques (par défaut / par marché) au moment de la création ; markets /
   // acctMarkets = marché de chaque iPhone / compte à ce moment-là — secours quand le programme serveur est trop ancien
   // pour les relire (VERSION < 11)
-  story?: { links: Record<string, string>; defaultLink: string; texts: RoutineText; domain?: string; domains?: Partial<Record<Market, string>>; phoneDomains?: Record<string, string>; markets?: Record<string, Market>; acctMarkets?: Record<string, Market> }
+  story?: { links: Record<string, string>; defaultLink: string; texts: RoutineText; domain?: string; domains?: Partial<Record<Market, string>>; phoneDomains?: Record<string, string>; groupDomains?: Record<string, string>; phoneGroups?: Record<string, string>; markets?: Record<string, Market>; acctMarkets?: Record<string, Market> }
   opts: ServerOpts
   /** TRIALS DES MEILLEURES VIDÉOS (demande du propriétaire, 06/12/2026 : « les trials, pas besoin de choisir de fichiers,
    *  ça reprend juste les vidéos qui ont le plus marché sur le compte ») : pas de dossier — chaque compte reposte en Reel
@@ -194,7 +194,7 @@ export function routineFacts(def: RoutineDef): RoutineFacts {
     else if (st?.texts.list?.length) text = `${st.texts.list.length} texte(s) de sticker de la liste`
     else text = 'Sticker sans texte (le lien seul)'
     const manual = Object.keys(st?.links ?? {}).length
-    const domains = [st?.domain, ...Object.values(st?.domains ?? {}), ...Object.values(st?.phoneDomains ?? {})].filter((x): x is string => !!x)
+    const domains = [st?.domain, ...Object.values(st?.domains ?? {}), ...Object.values(st?.groupDomains ?? {}), ...Object.values(st?.phoneDomains ?? {})].filter((x): x is string => !!x)
     link = [manual ? `${manual} lien(s) écrit(s) à la main` : '', domains.length ? `lien automatique (${[...new Set(domains)].join(', ')})` : '', st?.defaultLink ? `lien par défaut ${st.defaultLink}` : ''].filter(Boolean).join(' · ') || 'lien automatique de chaque compte'
     options.push('nouvelle IP avant chaque compte')
     if (o.storyUnique) options.push('métadonnées uniques sur les photos')
@@ -296,7 +296,7 @@ export interface RoutineEnv {
   /** vidéos d'origine déjà publiées par compte (`dev::compte` → titres de base) et liens CTA de l'équipe */
   // linkDomain / linkDomains = domaines des liens CTA automatiques, par défaut / par marché (irtLinks.ts) ; raw = réglages
   // d'équipe bruts (marché des iPhones et des comptes) — ces deux derniers : programme serveur VERSION 11+
-  team: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string; linkDomains?: Partial<Record<Market, string>>; linkPhones?: Record<string, string>; raw?: unknown }>
+  team: () => Promise<{ posted: Record<string, string[]>; links: Record<string, string>; jb?: string[]; linkDomain?: string; linkDomains?: Partial<Record<Market, string>>; linkPhones?: Record<string, string>; linkGroups?: Record<string, string>; raw?: unknown }>
   /** tous les iPhones de l'espace à cet instant (scan quotidien) — absent sur un programme serveur trop ancien */
   devices?: () => Promise<{ dev: string; name: string }[]>
   /** médias déjà pris par une session en attente / en cours (jamais donnés deux fois) */
@@ -477,7 +477,9 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
       // lien automatique : domaine assigné à l'iPHONE, sinon celui du MARCHÉ du compte (le sien, sinon celui de son iPhone),
       // sinon le domaine par défaut
       const market = liveTeam ? accountMarket(liveTeam, p.dev, c, p.name) : st.acctMarkets?.[`${p.dev}::${c}`] ?? st.markets?.[p.dev] ?? null
-      const link = team.links[`${p.dev}::${c}`] || autoLink(domainFor({ domain: team.linkDomain ?? st.domain ?? '', domains: team.linkDomains ?? st.domains, phones: team.linkPhones ?? st.phoneDomains }, market, p.dev), c) || st.links[`${p.dev}::${c}`] || st.defaultLink
+      // lien automatique : … puis celui du GROUPE de l'iPhone (une modèle), avant celui du marché
+      const group = liveTeam ? liveTeam.groups[p.dev] ?? null : st.phoneGroups?.[p.dev] ?? null
+      const link = team.links[`${p.dev}::${c}`] || autoLink(domainFor({ domain: team.linkDomain ?? st.domain ?? '', domains: team.linkDomains ?? st.domains, phones: team.linkPhones ?? st.phoneDomains, groups: team.linkGroups ?? st.groupDomains }, market, p.dev, group), c) || st.links[`${p.dev}::${c}`] || st.defaultLink
       if (!link) return null   // compte sans lien CTA : sauté
       const v = pool.pop()!
       return { container: c, vids: [toVid(v, isVideo(v) ? 'mp4' : 'jpg')], caption: st.texts.mode === 'ai' ? (texts.pop() ?? '') : (tl.length ? tl[Math.floor(rnd() * tl.length)] : ''), link }

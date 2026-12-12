@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '21'
+const VERSION = '22'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -437,7 +437,7 @@ async function routinePage() {
     // domaines par marché (France, USA, Allemagne) + réglages d'équipe bruts : la page moteur y lit le marché de chaque
     // iPhone / compte pour donner à chacun le domaine de SON marché
     const linkDomains = cta?.accounts && typeof cta.accounts === 'object' && cta.accounts.domains && typeof cta.accounts.domains === 'object' ? cta.accounts.domains : {}
-    return { posted: t.posted && typeof t.posted === 'object' ? t.posted : {}, links: t.links && typeof t.links === 'object' ? t.links : {}, jb: Array.isArray(t.jb) ? t.jb.filter(x => typeof x === 'string') : [], linkDomain, linkDomains, linkPhones: cta?.accounts && typeof cta.accounts === 'object' && cta.accounts.phones && typeof cta.accounts.phones === 'object' ? cta.accounts.phones : {}, raw: t }
+    return { posted: t.posted && typeof t.posted === 'object' ? t.posted : {}, links: t.links && typeof t.links === 'object' ? t.links : {}, jb: Array.isArray(t.jb) ? t.jb.filter(x => typeof x === 'string') : [], linkDomain, linkDomains, linkPhones: cta?.accounts && typeof cta.accounts === 'object' && cta.accounts.phones && typeof cta.accounts.phones === 'object' ? cta.accounts.phones : {}, linkGroups: cta?.accounts && typeof cta.accounts === 'object' && cta.accounts.groups && typeof cta.accounts.groups === 'object' ? cta.accounts.groups : {}, raw: t }
   })
   // tous les iPhones de l'espace (scan quotidien) : lus chez iRemoTech avec la clé de l'espace
   await page.exposeFunction('wrdevices', async () => {

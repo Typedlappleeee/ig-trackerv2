@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-12',
+    date: '2026-12-12',
+    title: { fr: 'Liens CTA : un domaine par groupe d’iPhones', en: 'CTA links: one domain per iPhone group' },
+    items: {
+      fr: ['Story CTA : un champ de domaine par groupe d’iPhones (une modèle). Deux modèles du même marché ont chacune leurs liens automatiques. Ordre : domaine de l’iPhone, puis du groupe, puis du marché, puis le domaine par défaut. Les routines et les presets en tiennent compte.'],
+      en: ['Story CTA: one domain field per iPhone group (one model). Two models on the same market each get their own automatic links. Order: the iPhone’s domain, then the group’s, then the market’s, then the default domain. Routines and presets use it too.'],
+    },
+  },
+  {
     id: '2026-12-11',
     date: '2026-12-11',
     title: { fr: 'Serveur iRemoTech : jamais une vidéo d’un autre dossier', en: 'iRemoTech server: never a video from another folder' },
