@@ -1225,3 +1225,42 @@ export async function studioPoll(account: string, kind: 'image' | 'video', jobId
   }
   return out
 }
+
+/** STUDIO LIBRE, mode Genjutsu (demande du propriétaire, 13/12/2026 : « mets le mode Genjutsu comme il y a sur ScaleFlow,
+ *  avec le système de référence, prompt, etc. ») : MÊME enchaînement qu'un rendu Genjutsu (`launch`) — vidéo source résolue
+ *  (reel Instagram, lien de partage, TikTok, fichier du PC), coupée à 15 s pour WAN 3.0, importée sur le compte, photo(s)
+ *  de la modèle déposées sur le compte si elles viennent d'un autre, même modèle et mêmes paramètres —, mais lancé tout de
+ *  suite et rangé à part (hfStudio.ts : jamais dans la Banque ni dans les rendus de l'équipe). */
+export async function studioGenjutsu(account: string, o: { source: string; model: GjModelRef; model2?: GjModelRef | null; engine: GjEngine; res: string; prompt: string }): Promise<{ jobIds: string[]; credits: number | null; error?: string; trimmedFrom?: number }> {
+  const src = await resolveVideo(o.source)
+  const wan = o.engine === 'wan'
+  let secs = await videoSeconds(src.url).catch(() => 0)
+  let refUrl = src.url, trimmedFrom: number | undefined
+  if (wan && secs > WAN_MAX_S) { refUrl = await trimForWan(src.url); trimmedFrom = Math.round(secs * 10) / 10; secs = WAN_CUT_S }
+  const vid = await patient(() => importVideo(account, refUrl))
+  const imgId = await patient(() => refFor(account, o.model))
+  const img2 = o.model2 ? await patient(() => refFor(account, o.model2!)) : null
+  const medias = [{ value: vid, role: 'video_references' }, { value: imgId, role: 'image_references' }, ...(img2 ? [{ value: img2, role: 'image_references' }] : [])]
+  const prompt = o.prompt.trim()
+  const params: Record<string, unknown> = wan
+    ? { model: await wanModelId(account), resolution: o.res, use_unlim: false, aspect_ratio: '9:16', ...(secs ? { duration: Math.max(1, Math.min(WAN_MAX_S, Math.round(secs))) } : {}), medias, ...(prompt ? { prompt } : {}) }
+    : { model: 'hf_mult_motion_control', resolution: o.res, use_unlim: false, ...(noRatio ? {} : { aspect_ratio: '9:16' }), medias, ...(prompt ? { prompt } : {}) }
+  const ctx = wan ? 'Éditer la vidéo de référence : remplacer la personne par celle de l’image de référence (WAN 3.0), même durée que la vidéo.' : undefined
+  return oneAtATime(account, async () => {
+    const before = await readCredits(account).catch(() => null)
+    let r: Any
+    try { r = await generate(account, params, ctx) } catch (e) {
+      const m = errMsg(e)
+      // refus de validation (rien n'est créé) : on retire le paramètre refusé et on renvoie une fois — comme `launch`
+      if (!wan && params.aspect_ratio && /aspect|ratio/i.test(m)) { noRatio = true; delete params.aspect_ratio }
+      else if (wan && params.duration != null && /duration/i.test(m) && /invalid|not allowed|must|unsupported|enum|value/i.test(m)) delete params.duration
+      else throw new Error(friendly(e))
+      r = await generate(account, params, ctx)
+    }
+    const ids = [...new Set((JSON.stringify(r ?? {}).match(/"(?:job_id|id)":"([0-9a-f-]{36})"/gi) ?? []).map(x => x.match(UUID)![0]))]
+    const job = r?.job_id || r?.jobs?.[0]?.job_id || ids.find(x => x !== vid && x !== imgId && x !== img2)
+    let credits: number | null = null
+    if (before != null && job) { await sleep(1500); const after = await readCredits(account).catch(() => null); if (after != null) credits = Math.round((before - after) * 10) / 10 }
+    return job ? { jobIds: [String(job)], credits, ...(trimmedFrom ? { trimmedFrom } : {}) } : { jobIds: [], credits: null, error: reasonIn(r) || 'Higgsfield n’a lancé aucune génération.' }
+  })
+}

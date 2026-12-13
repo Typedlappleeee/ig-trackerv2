@@ -565,7 +565,9 @@ export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }
           {space === 'studio' && <span style={{ fontSize: 12, color: MUTED }}>N’importe quel modèle Higgsfield, avec n’importe quel compte de l’équipe.</span>}
         </div>
       )}
-      {studioAllowed && space === 'studio' && <HfStudio userId={user.id} accounts={accounts ?? []} account={account} />}
+      {studioAllowed && space === 'studio' && <HfStudio userId={user.id} accounts={accounts ?? []} account={account}
+        models={(models ?? []).filter(m => m.ready && m.mediaId && !hiddenModels().includes(m.id)).map(m => ({ id: m.id, name: m.name, mediaId: m.mediaId!, photo: m.photo, account: m.account ?? refAccount }))}
+        teamPresets={mine.map(p => ({ id: p.id, name: p.name, prompt: p.prompt }))} genPresets={presets} />}
 
       <div style={{ display: studioAllowed && space === 'studio' ? 'none' : 'grid', gridTemplateColumns: narrow ? '1fr' : 'minmax(420px, 500px) 1fr', gap: 14, alignItems: 'start' }}>
         {/* ── colonne de gauche : les 3 étapes ── */}

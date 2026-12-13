@@ -8,7 +8,7 @@ import type { HfCatalogModel, HfParam } from './genjutsuHF'
 
 export const STUDIO_ROW = '__sf_hfstudio__'
 export const STUDIO_MAX = 300
-export type StudioKind = 'image' | 'video'
+export type StudioKind = 'image' | 'video' | 'genjutsu'   // genjutsu = rendu Genjutsu / WAN 3.0 (résultat vidéo)
 export interface StudioJob {
   id: string
   at: number                       // lancement
