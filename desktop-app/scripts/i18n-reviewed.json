@@ -1208,5 +1208,7 @@
  "Raisons des ratés :",
  "Journal — lignes d’erreur ({0} sur {1}) :",
  "irtPresets",
- "Go to the \"Edit profile\" page of this Instagram account where the \"Links\" line is visible (close any editor or popup without saving changes). Do not change anything."
+ "Go to the \"Edit profile\" page of this Instagram account where the \"Links\" line is visible (close any editor or popup without saving changes). Do not change anything.",
+ "{\"seed\": 42}",
+ "Génération libre lancée par l’administrateur depuis ScaleFlow."
 ]

@@ -1129,3 +1129,99 @@ export async function syncJobs(): Promise<boolean> {
   else void pushMine()
   return true
 }
+
+/* ── STUDIO LIBRE (super-admin seulement — demande du propriétaire, 13/12/2026 : « une partie admin sur Genjutsu où je
+ *    peux générer n'importe quel contenu avec n'importe quel Higgsfield, le résultat s'affiche que pour moi ») :
+ *    n'importe quel modèle du catalogue Higgsfield (images et vidéos, lu par `models_explore`), par n'importe quel compte
+ *    de l'équipe, avec ses propres paramètres. Mêmes règles que Genjutsu : jamais de 2e envoi après une erreur qui a pu
+ *    créer (et facturer) la génération ; seul un refus 429 est réessayé. Résultats rangés à part (hfStudio.ts). ── */
+export interface HfParam { name: string; type: string; options?: string[]; def?: unknown; min?: number; max?: number; desc?: string; required?: boolean }
+export interface HfCatalogModel { id: string; name: string; kind: 'image' | 'video'; provider: string; desc: string; purpose: string; params: HfParam[]; roles: string[]; aspects: string[] }
+const catalogCache = new Map<string, { at: number; list: HfCatalogModel[] }>()
+/** Catalogue des modèles d'un type, lu par le compte choisi (gardé 30 min). */
+export async function listCatalog(account: string, kind: 'image' | 'video'): Promise<HfCatalogModel[]> {
+  const key = `${account}|${kind}`, c = catalogCache.get(key)
+  if (c && Date.now() - c.at < 30 * 60_000) return c.list
+  const items: Any[] = []
+  let after: string | null = null
+  for (let k = 0; k < 6; k++) {
+    const r: Any = await tool<Any>(account, 'models_explore', { action: 'list', type: kind, limit: 100, ...(after ? { after } : {}) })
+    items.push(...((r?.items ?? []) as Any[]))
+    after = r?.has_more ? String(r?.next_page_token ?? '') || null : null
+    if (!after) break
+  }
+  const seen = new Set<string>()
+  const list = items.filter(m => m?.id && !seen.has(m.id) && seen.add(m.id)).map((m): HfCatalogModel => ({
+    id: String(m.id), name: String(m.name ?? m.id), kind, provider: String(m.provider_name ?? ''), desc: String(m.description ?? ''), purpose: String(m.purpose ?? ''),
+    params: ((m.parameters ?? []) as Any[]).filter(p => p?.name && !/^(folder_id|drama_ads_id|preset_session_id|run_id|draft_job_id)$/.test(p.name)).map(p => ({
+      name: String(p.name), type: String(p.type ?? 'string'), ...(Array.isArray(p.options) ? { options: p.options.map(String) } : {}), ...(p.default !== undefined ? { def: p.default } : {}),
+      ...(typeof p.min === 'number' ? { min: p.min } : {}), ...(typeof p.max === 'number' ? { max: p.max } : {}), ...(p.description ? { desc: String(p.description) } : {}), ...(p.required === 'required' ? { required: true } : {}),
+    })),
+    roles: [...new Set(((m.medias ?? []) as Any[]).flatMap(x => (x?.roles ?? []) as string[]).map(String))],
+    aspects: ((m.aspect_ratios ?? []) as Any[]).map(String),
+  }))
+  catalogCache.set(key, { at: Date.now(), list })
+  return list
+}
+/** Photo de référence déposée sur le compte (JPEG ré-encodé, comme les modèles) → media_id. */
+export async function studioUploadImage(account: string, file: Blob): Promise<string> {
+  const img = await shrinkImage(file)
+  const r = await relay<{ media_id?: string }>({ a: 'televerser', compte: account, nom: 'reference.jpg', type: 'image/jpeg', donnees: await toBase64(img) })
+  if (!r.media_id) throw new Error('Higgsfield n’a pas pris la photo')
+  return r.media_id
+}
+/** Vidéo de référence du PC : déposée sur le relais puis importée sur le compte → media_id. */
+export async function studioUploadVideo(account: string, file: File): Promise<string> {
+  return importVideo(account, await uploadLocalVideo(file))
+}
+/** Toutes les adresses de résultat d'une réponse (plusieurs images possibles), hors dépôts et vignettes. */
+function urlsIn(o: Any, out: string[] = [], depth = 0): string[] {
+  if (!o || typeof o !== 'object' || depth > 7) return out
+  for (const [k, v] of Object.entries(o)) {
+    if (typeof v === 'string' && /^https:\/\//.test(v) && /^(rawUrl|raw_url|result_url|video_url|image_url|url|output_url)$/i.test(k) && !/upload\.higgsfield/.test(v) && !out.includes(v)) out.push(v)
+    else if (v && typeof v === 'object' && !/thumb|preview|avatar|icon|input|reference|media_input/i.test(k)) urlsIn(v, out, depth + 1)
+  }
+  return out
+}
+/** Lance UNE génération (image ou vidéo) → identifiants des jobs + crédits réellement utilisés (solde avant / après). */
+export async function studioGenerate(account: string, kind: 'image' | 'video', params: Record<string, unknown>): Promise<{ jobIds: string[]; credits: number | null; error?: string }> {
+  const name = kind === 'image' ? 'generate_image' : 'generate_video'
+  const ctx = 'Génération libre lancée par l’administrateur depuis ScaleFlow.'
+  return oneAtATime(account, async () => {
+    const before = await readCredits(account).catch(() => null)
+    let r: Any = null, last: unknown = null
+    for (let k = 0; k < 4; k++) {
+      try { r = await tool<Any>(account, name, { params: { ...params, use_unlim: false }, context: ctx }); last = null; break } catch (e) {
+        last = e
+        if (k >= 3 || !/HTTP 429|rate.?limit|too many/i.test(errMsg(e))) break   // seul un refus 429 garantit que rien n'est parti
+        await sleep(5000 * 2 ** k)
+      }
+    }
+    if (last) throw new Error(friendly(last))
+    const txt = JSON.stringify(r ?? {})
+    const ids = [...new Set([r?.job_id, ...((r?.jobs ?? []) as Any[]).map(j => j?.job_id), ...(txt.match(/"job_id":"([0-9a-f-]{36})"/gi) ?? []).map(x => x.match(UUID)![0])].filter(Boolean).map(String))]
+    let credits: number | null = null
+    if (before != null && ids.length) { await sleep(1500); const after = await readCredits(account).catch(() => null); if (after != null) credits = Math.round((before - after) * 10) / 10 }
+    return ids.length ? { jobIds: ids, credits } : { jobIds: [], credits: null, error: reasonIn(r) || 'Higgsfield n’a lancé aucune génération.' }
+  })
+}
+/** Où en sont ces jobs (attente de 15 s chez Higgsfield) : terminés → adresses des résultats (copie durable pour une vidéo). */
+export async function studioPoll(account: string, kind: 'image' | 'video', jobIds: string[]): Promise<{ id: string; status: 'running' | 'done' | 'failed'; urls: string[]; reason: string }[]> {
+  const w: Any = await tool<Any>(account, 'jobs_wait', { jobs: jobIds.map((job_id, index) => ({ index, job_id })), timeout_seconds: 15 })
+  const out: { id: string; status: 'running' | 'done' | 'failed'; urls: string[]; reason: string }[] = []
+  for (const id of jobIds) {
+    const st: Any = ((w?.jobs ?? []) as Any[]).find(x => x?.job_id === id)
+    const s = String(st?.status ?? '')
+    if (s === 'completed') {
+      let urls = urlsIn(st)
+      for (let k = 0; !urls.length && k < 3; k++) { if (k) await sleep(4000 * k); try { urls = urlsIn(await tool<Any>(account, 'job_display', { id })) } catch { /* réessayé */ } }
+      if (kind === 'video') urls = await Promise.all(urls.map(async u => { try { return (await relay<{ url?: string }>({ a: 'video_garder', url: u })).url || u } catch { return u } }))
+      out.push({ id, status: urls.length ? 'done' : 'failed', urls, reason: urls.length ? '' : 'terminé, mais Higgsfield n’a pas rendu l’adresse du résultat' })
+    } else if (FAIL.includes(s)) {
+      let why = reasonIn(st)
+      if (!why) { try { why = reasonIn(await tool(account, 'job_display', { id })) } catch { /* sans détail */ } }
+      out.push({ id, status: 'failed', urls: [], reason: `${s === 'nsfw' ? 'refusée par le filtre de Higgsfield' : s.startsWith('cancel') ? 'annulée chez Higgsfield' : 'échec côté Higgsfield'}${why ? ` : ${why}` : ''}` })
+    } else out.push({ id, status: 'running', urls: [], reason: '' })
+  }
+  return out
+}

@@ -14,6 +14,7 @@ import type { CSSProperties, ReactNode, RefObject } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import BankPicker, { type PickerResult } from '@/components/BankPicker'
+import HfStudio from '@/components/HfStudio'
 import { themeFor } from '@/lib/theme'
 import type { OrgState } from '@/lib/data'
 import { Icon, Toggle, Segmented, toast, useNarrow, confirmDialog, promptDialog, SkeletonRows } from '@/lib/ui'
@@ -104,6 +105,10 @@ export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }
   const [reco, setReco] = useState<Record<string, boolean>>({})        // compte à reconnecter
   const [login, setLogin] = useState<{ name: string; reconnect: boolean } | null>(null)
   const setAccount = (a: string) => { setAccountState(a); writeJson(ACC_KEY, a) }
+  // « 🛡 Studio libre » : super-admin seulement (jamais un VA création), résultats privés (HfStudio / hfStudio.ts)
+  const studioAllowed = isSuperAdmin && !limited
+  const [space, setSpace] = useState<'gj' | 'studio'>(() => studioAllowed && readJson<string>('sf-gj-space', 'gj') === 'studio' ? 'studio' : 'gj')
+  const pickSpace = (m: 'gj' | 'studio') => { setSpace(m); writeJson('sf-gj-space', m) }
   const loadAccounts = useCallback(async (select?: string) => {
     setRelayErr(null)
     try {
@@ -554,7 +559,15 @@ export default function GenjutsuVip({ user, org, isSuperAdmin, limited = false }
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr' : 'minmax(420px, 500px) 1fr', gap: 14, alignItems: 'start' }}>
+      {studioAllowed && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Segmented value={space} onChange={pickSpace} options={[{ v: 'gj', l: '✨ Genjutsu' }, { v: 'studio', l: '🛡 Studio libre (admin)' }]} />
+          {space === 'studio' && <span style={{ fontSize: 12, color: MUTED }}>N’importe quel modèle Higgsfield, avec n’importe quel compte de l’équipe.</span>}
+        </div>
+      )}
+      {studioAllowed && space === 'studio' && <HfStudio userId={user.id} accounts={accounts ?? []} account={account} />}
+
+      <div style={{ display: studioAllowed && space === 'studio' ? 'none' : 'grid', gridTemplateColumns: narrow ? '1fr' : 'minmax(420px, 500px) 1fr', gap: 14, alignItems: 'start' }}>
         {/* ── colonne de gauche : les 3 étapes ── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <Step n={1} title="La modèle" sub="Sa photo de référence remplace la fille de la vidéo. Plusieurs modèles = une version par modèle."

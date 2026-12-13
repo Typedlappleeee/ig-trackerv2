@@ -12,6 +12,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-13',
+    date: '2026-12-13',
+    title: { fr: 'Genjutsu : studio libre (administrateur)', en: 'Genjutsu: free studio (administrator)' },
+    items: {
+      fr: ['Onglet « 🛡 Studio libre » réservé à l’administrateur : n’importe quel modèle Higgsfield (images et vidéos), avec ses réglages et des références, par n’importe quel compte de l’équipe. Les résultats ne sont visibles que par lui.'],
+      en: ['« 🛡 Free studio » tab for the administrator only: any Higgsfield model (images and videos), with its settings and references, through any team account. Results are visible to them only.'],
+    },
+  },
+  {
     id: '2026-12-12c',
     date: '2026-12-12',
     title: { fr: 'Comptes : lien en bio et Bridge visibles', en: 'Accounts: link in bio and Bridge shown' },
