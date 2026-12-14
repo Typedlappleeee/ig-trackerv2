@@ -250,6 +250,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `notes/brain-template.html` — [[Listes gardées pour le propriétaire]]
 - `notes/brain3d-template.html` — [[Listes gardées pour le propriétaire]]
 - `notes/build-vault.mjs` — [[Listes gardées pour le propriétaire]]
+- `notes/souvenirs.json` — [[Listes gardées pour le propriétaire]]
 
 ## notes/.obsidian
 

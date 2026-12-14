@@ -5,6 +5,7 @@
 // (les notes perso vont ailleurs dans notes/).
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -292,14 +293,14 @@ const askName = new Map()
     const cnt = new Map(); for (const u of us) cnt.set(u.rub, (cnt.get(u.rub) || 0) + 1)
     const top = [...cnt].sort((a, b) => b[1] - a[1])[0]?.[0]
     add('f:' + f, codeName.get(f), 'code', `Code/${codeDir(f)}/${codeName.get(f)}`, `${f}\nUtilisé dans : ${[...us].map(u => u.name).join(' · ')}`)
-    nodes[nodes.length - 1].c = tint(hex6(COLORS[top] ?? 0x4CC9F0)); nodes[nodes.length - 1].rub = top
+    nodes[nodes.length - 1].c = tint(hex6(COLORS[top] ?? 0x4CC9F0)); nodes[nodes.length - 1].rub = top; nodes[nodes.length - 1].near = idOf.get([...us][0])
   }
-  for (const a of asks) { add(a, askName.get(a), 'demande', `Demandes/${askName.get(a)}`, `« ${a.quote} » (${a.date})`); nodes[nodes.length - 1].rub = units.find(x => x.name === a.note)?.rub }
+  for (const a of asks) { const u0 = units.find(x => x.name === a.note); add(a, askName.get(a), 'demande', `Demandes/${askName.get(a)}`, `« ${a.quote} » (${a.date})`); nodes[nodes.length - 1].rub = u0?.rub; nodes[nodes.length - 1].near = u0 ? idOf.get(u0) : undefined }
   for (const [id, us] of mechUnits) {
     const cnt = new Map(); for (const u of us) cnt.set(u.rub, (cnt.get(u.rub) || 0) + 1)
     const top = [...cnt].sort((a, b) => b[1] - a[1])[0]?.[0]
     add('m:' + id, id, 'concept', null, `Mécanisme cité dans : ${[...us].map(u => u.name).join(' · ')}`)
-    nodes[nodes.length - 1].c = tint(hex6(COLORS[top] ?? 0x9B5DE5)); nodes[nodes.length - 1].rub = top
+    nodes[nodes.length - 1].c = tint(hex6(COLORS[top] ?? 0x9B5DE5)); nodes[nodes.length - 1].rub = top; nodes[nodes.length - 1].near = idOf.get([...us][0])
   }
   const seen = new Set()
   const L = (a, b) => { const x = idOf.get(a), y = idOf.get(b); if (x == null || y == null || x === y) return; const k = x < y ? x + ':' + y : y + ':' + x; if (seen.has(k)) return; seen.add(k); links.push({ source: x, target: y }) }
@@ -311,13 +312,91 @@ const askName = new Map()
   for (const [f, us] of fileMap) for (const u of us) L('f:' + f, u)
   for (const a of asks) { const u = units.find(x => x.name === a.note); if (u) L(a, u) }
   for (const [id, us] of mechUnits) for (const u of us) L('m:' + id, u)
+  // ---------- Le reste du cerveau : autres projets, souvenirs de travail (commits), conversations ----------
+  const rubOfPath = p => {
+    if (/^dreamymeow\//.test(p)) return 'p:dreamymeow'
+    if (/^website\//.test(p)) return 'p:website'
+    if (/^selfhost\//.test(p)) return 'p:selfhost'
+    if (/^(main|app|make_icon)\.py$|^templates\//.test(p)) return 'p:igtracker'
+    if (/^notes\//.test(p)) return 't:Second cerveau'
+    if (/genjutsu|hfStudio|HfStudio|gj[A-Z]/i.test(p)) return 'Genjutsu'
+    if (/irt|iremotech|BlowAutoPilot|irt-worker/i.test(p)) return 'iRemoTech'
+    if (/bank/i.test(p)) return 'Banque'
+    if (/geelark|MassPosting|StoryLink|Warmup|run-scheduled|Tasks|Scheduled/i.test(p)) return 'GeeLark'
+    if (/duoplus|\/fb\.js|FbComposer|\/v1\.js|\/link\.js|Subtitles/i.test(p)) return 'Autres services'
+    if (/teamRoles|rolePreview|Settings|invite/i.test(p)) return 'Équipe & rôles'
+    if (/Shell|App\.tsx|SfHome|Viral|Landing|Intro|mobile|spaces|pageLink/i.test(p)) return 'Espaces & interface'
+    return 'Architecture'
+  }
+  const EXTRA_COL = {
+    'p:dreamymeow': '#FF8FAB', 'p:website': '#FFD166', 'p:selfhost': '#90E0EF', 'p:igtracker': '#ADB5BD',
+    't:Contenu & IA': '#FF9E00', 't:Vie perso': '#FF5D8F', 't:PC & Windows': '#8D99AE', 't:Organisation': '#B8F2E6', 't:Divers': '#CDB4DB', 't:Second cerveau': '#C77DFF',
+  }
+  const colOfRub = r => EXTRA_COL[r] || hex6(COLORS[r] ?? 0x8D99AE)
+  const hubOfRub = r => r.startsWith('p:') || r.startsWith('t:') ? r : 'rub:' + r
+  const PROJ = {
+    'p:dreamymeow': ['Dreamymeow', 'Site Dreamymeow : comptes, licences, banque de vidéos.'],
+    'p:website': ['Site vitrine', 'Le site web (Vite + Tailwind).'],
+    'p:selfhost': ['Téléphones maison', 'Cloud phones maison branchés sur ScaleFlow.'],
+    'p:igtracker': ['IG Tracker (ancien)', 'L’ancien tableau de bord Python, avant ScaleFlow.'],
+  }
+  for (const [k, [name, txt]] of Object.entries(PROJ)) { add(k, name, 'projet', null, txt); Object.assign(nodes[nodes.length - 1], { rub: k, hub: true, c: EXTRA_COL[k] }) }
+  for (const t of ['Contenu & IA', 'Vie perso', 'PC & Windows', 'Organisation', 'Second cerveau', 'Divers']) {
+    add('t:' + t, t, 'sujet', null, `Sujet de conversation : ${t}`); Object.assign(nodes[nodes.length - 1], { rub: 't:' + t, hub: true, c: EXTRA_COL['t:' + t] })
+  }
+  L('home', 't:Second cerveau')
+  let repoFilesList = []
+  try { repoFilesList = execSync('git ls-files', { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 }).split('\n').filter(Boolean) } catch {}
+  for (const f of repoFilesList) {
+    const r = rubOfPath(f); if (!r.startsWith('p:')) continue
+    if (/\/(vendor|ffmpeg|public)\/|package-lock|\.(png|jpe?g|webp|ico|svg|wasm)$/.test(f)) continue
+    add('pf:' + f, f.slice(f.lastIndexOf('/') + 1), 'projet', null, f); Object.assign(nodes[nodes.length - 1], { rub: r, c: tint(EXTRA_COL[r]) })
+    nodes[nodes.length - 1].near = idOf.get(r); L('pf:' + f, r)
+  }
+  // Souvenirs de travail : chaque commit, relié aux fichiers qu'il a touchés
+  let commits = []
+  try {
+    const raw = execSync('git log --no-merges --date=short --format=%x1e%h%x1f%ad%x1f%s --name-only', { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 << 20 })
+    commits = raw.split('\x1e').filter(Boolean).map(b => { const [head, ...rest] = b.split('\n'); const [h, date, subj] = head.split('\x1f'); return { h, date, subj, files: rest.map(x => x.trim()).filter(Boolean) } })
+  } catch {}
+  for (const c of commits) {
+    const cnt = new Map(); for (const f of c.files) { const r = rubOfPath(f); cnt.set(r, (cnt.get(r) || 0) + 1) }
+    const r = [...cnt].sort((a, b) => b[1] - a[1])[0]?.[0] || 'Architecture'
+    const nm = c.subj.length > 70 ? c.subj.slice(0, 70).replace(/\s+\S*$/, '') + '…' : c.subj
+    add('k:' + c.h, nm, 'souvenir', null, `Commit du ${c.date.split('-').reverse().join('/')} · ${c.files.length} fichier(s)\n${c.files.slice(0, 10).join('\n')}`)
+    Object.assign(nodes[nodes.length - 1], { rub: r, c: tint(colOfRub(r)), date: c.date })
+    let n = 0; for (const f of c.files) if (idOf.has('f:' + f) && n < 5) { L('k:' + c.h, 'f:' + f); n++ }
+    if (!n) L('k:' + c.h, hubOfRub(r))
+  }
+  // Conversations avec Claude : seulement la date et le sujet (notes/souvenirs.json, jamais le texte)
+  let convo = []
+  try { convo = JSON.parse(readFileSync(join(ROOT, 'notes', 'souvenirs.json'), 'utf8')).list || [] } catch {}
+  const TOPIC_HUB = { iRemoTech: 'rub:iRemoTech', Genjutsu: 'rub:Genjutsu', Banque: 'rub:Banque', GeeLark: 'rub:GeeLark', Dreamymeow: 'p:dreamymeow', ScaleFlow: 'home' }
+  const unitNamed = re => units.find(u => re.test(u.name))
+  const linkBio = unitNamed(/^Lien en bio$/), veille = unitNamed(/^Veille de contenu/)
+  convo.forEach((m, i) => {
+    let hub = TOPIC_HUB[m.topic] || ('t:' + m.topic)
+    if (m.topic === 'Lien en bio & CTA') hub = linkBio || 'rub:iRemoTech'
+    if (m.topic === 'Veille') hub = veille || 'rub:Espaces & interface'
+    if (!idOf.has(hub)) hub = 't:Divers'
+    const hn = nodes[idOf.get(hub)]
+    const when = m.at ? `${m.at.slice(8, 10)}/${m.at.slice(5, 7)} ${m.at.slice(11, 16)}` : ''
+    add('c:' + i, `Conversation · ${when}`, 'conversation', null, `Message à Claude du ${when} · sujet : ${m.topic}`)
+    const r = hn.rub || 'Architecture'
+    Object.assign(nodes[nodes.length - 1], { rub: r, c: tint(colOfRub(r)), date: m.at.slice(0, 10) })
+    L('c:' + i, hub)
+  })
   const hex = n => '#' + n.toString(16).padStart(6, '0')
   const groups = { accueil: { label: '🏠 Accueil', color: '#EF476F' } }
   for (const r of RUB_ORDER) groups[r] = { label: r, color: hex(COLORS[r] ?? 0x8D99AE) }
   groups.code = { label: 'Code', color: '#4CC9F0' }
   groups.demande = { label: 'Demandes', color: '#F8F9FA' }
   groups.concept = { label: 'Mécanismes', color: '#C77DFF' }
-  const data = JSON.stringify({ nodes, links, groups, vault: 'notes', built: new Date().toISOString().slice(0, 10) }).replace(/</g, '\\u003c')
+  groups.projet = { label: 'Autres projets', color: '#FF8FAB' }
+  groups.sujet = { label: 'Sujets perso', color: '#FF9E00' }
+  groups.souvenir = { label: 'Souvenirs de travail', color: '#9FB4FF' }
+  groups.conversation = { label: 'Conversations', color: '#FFD6A5' }
+  const data = JSON.stringify({ nodes, links, groups, regionColors: Object.fromEntries([...RUB_ORDER.map(r => [r, colOfRub(r)]), ...Object.entries(EXTRA_COL)]), vault: 'notes', built: new Date().toISOString().slice(0, 10) }).replace(/</g, '\\u003c')
   // 3D (page principale) et 2D (repli, appareils sans WebGL)
   const fill = (tpl, out) => writeFileSync(join(ROOT, 'notes', out), readFileSync(join(ROOT, 'notes', tpl), 'utf8').replace('/*DATA*/null', () => data))
   fill('brain3d-template.html', 'Cerveau ScaleFlow.html')
