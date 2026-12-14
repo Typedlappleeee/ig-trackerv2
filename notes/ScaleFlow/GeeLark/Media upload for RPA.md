@@ -10,6 +10,6 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[GeeLark]]
-- Dans : [[GeeLark API access & the CORS-serverless pattern]]
+- Dans : [[GeeLark API access & the CORS-serverless…]]
 - Voir aussi : [[Desktop vs Web — the key architectural split]]
 - Fichiers : `electron-app/src/lib/webAPI.ts`, `electron-app/electron/main.ts`, `desktop-app/api/geelark-upload.js`

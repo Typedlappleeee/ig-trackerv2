@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[Genjutsu]]
-- Voir aussi : [[Genjutsu — « 🛡 STUDIO LIBRE »]]
+- Voir aussi : [[« 🛡 studio libre »]]
 - Fichiers : `desktop-app/src/pages/GenjutsuVip.tsx`, `desktop-app/src/lib/genjutsuHF.ts`, `desktop-app/src/lib/gjSave.test.ts`, `desktop-app/src/lib/bankFolders.ts`, `desktop-app/src/components/BankSpoof.tsx`, `desktop-app/src/lib/gjLayout.ts`, `desktop-app/api/ig-share.js`, `desktop-app/api/ig-share.test.js`, `desktop-app/api/tiktok.js`, `desktop-app/api/tiktok.test.js`, `desktop-app/src/lib/gjPresets.ts`

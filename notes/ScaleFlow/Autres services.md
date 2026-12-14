@@ -11,7 +11,7 @@ DuoPlus, Reels Facebook, API publique ScaleFlow Link, sous-titres.
 
 - [[ScaleFlow Link]]
 - [[Reels Facebook]]
-- [[DuoPlus (téléphones virtuels, accès Blowsome uniquement)]]
+- [[DuoPlus (téléphones virtuels, accès Blowsome…]]
 - [[Sous-titres automatiques]]
 
 ← [[🏠 Accueil]]

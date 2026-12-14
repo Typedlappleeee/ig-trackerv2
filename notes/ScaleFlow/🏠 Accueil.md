@@ -20,8 +20,8 @@ Toute la doc de ScaleFlow, rangée par rubrique. Ouvre la **vue graphique** (Ctr
 
 ## Index
 
-- [[Demandes du propriétaire]] — 32 demandes, par date
-- [[Fichiers du code]] — 199 fichiers et les notes qui en parlent
+- [[Demandes du propriétaire]] — 33 demandes, par date
+- [[Fichiers du code]] — 200 fichiers et les notes qui en parlent
 - [[veille-comptes-par-marche]] — comptes de veille par marché
 
 ## En bref

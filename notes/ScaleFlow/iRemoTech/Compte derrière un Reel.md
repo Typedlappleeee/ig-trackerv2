@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[LIEN EN BIO]] · [[iRemoTech — stats Instagram]] · [[API des stats AU CHOIX - HikerAPI - Trendlytic]] · [[Statut Instagram des comptes]]
+- Voir aussi : [[Lien en bio]] · [[Stats Instagram]] · [[API des stats au choix - HikerAPI - Trendlytic]] · [[Statut Instagram des comptes]]
 - Fichiers : `desktop-app/api/iremotech.js`

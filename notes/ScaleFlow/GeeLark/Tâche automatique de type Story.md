@@ -10,4 +10,4 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[GeeLark]]
-- Dans : [[Tâches automatiques — type Publication vs Story]]
+- Dans : [[Tâches automatiques — type Publication vs…]]

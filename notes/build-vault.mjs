@@ -47,7 +47,13 @@ function shortTitle(t) {
   const cut = s.search(/\s\((?!s\))|\s:\s«|\s—\s(?:demande|signalé)/)
   if (cut >= 8) s = s.slice(0, cut)
   s = s.replace(/[\\/:*?"<>|#^[\]]/g, '-').replace(/\s+/g, ' ').trim().replace(/[\s,.;:–—-]+$/, '')
-  if (s.length > 72) s = s.slice(0, 72).replace(/\s+\S*$/, '') + '…'
+  // Plus de MAJUSCULES criées dans les titres (sigles gardés), préfixe de la rubrique retiré.
+  const SIGLES = new Set(['CTA', 'API', 'IP', 'JB', 'PC', 'ADB', 'RPA', 'CORS', 'WAN', 'SQL', 'VA', 'OCR', 'IA', 'CRM', 'MCP', 'RTI', 'URL', 'UX', 'UI'])
+  const PROPRES = { PARIS: 'Paris' }
+  s = s.replace(/(?<![A-Za-zÀ-ÿ])[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ]+(?![a-zà-ÿ])/g, w => SIGLES.has(w) ? w : (PROPRES[w] ?? w.toLowerCase()))
+  s = s.replace(/^(iRemoTech|Banque|Genjutsu)\s+—\s+/, '')
+  if (/^[a-zà-ÿ][a-zà-ÿ]/.test(s)) s = s.charAt(0).toUpperCase() + s.slice(1)
+  if (s.length > 46) s = s.slice(0, 46).replace(/\s+\S*$/, '').replace(/[\s,.;:–—-]+$/, '') + '…'
   return s || 'Sans titre'
 }
 const used = new Map()
@@ -141,7 +147,7 @@ for (const u of units) {
     if (s >= 2) scored.push([s, v])
   }
   scored.sort((a, b) => b[0] - a[0])
-  u.related = scored.slice(0, 6).map(x => x[1])
+  u.related = scored.slice(0, 4).map(x => x[1])
 }
 
 // ---------- 5. Demandes du propriétaire (frise) ----------
@@ -227,5 +233,25 @@ const home = [header(['scaleflow', 'accueil']), '# 🏠 ScaleFlow\n',
   `Généré à partir de \`CLAUDE.md\` par \`node notes/build-vault.mjs\` (${units.length} notes). Ce dossier est refait à chaque fois : écris tes notes perso ailleurs dans \`notes/\`.\n`,
 ]
 write('🏠 Accueil.md', home.filter(x => x !== null).join('\n'))
+
+// Réglages de la vue graphique du coffre (notes/.obsidian/graph.json, versionné).
+const COLORS = {
+  iRemoTech: 0xE9C46A, Genjutsu: 0x9B5DE5, Banque: 0x2A9D8F, GeeLark: 0x3A86FF,
+  'Espaces & interface': 0xF15BB5, Architecture: 0x8D99AE, 'Équipe & rôles': 0xFB8500, 'Autres services': 0x06D6A0,
+}
+const graph = {
+  'collapse-filter': true,
+  search: '-file:"Fichiers du code" -file:"Demandes du propriétaire" -path:SCALEFLOW1',
+  showTags: false, showAttachments: false, hideUnresolved: true, showOrphans: false,
+  'collapse-color-groups': true,
+  colorGroups: [
+    { query: 'file:"🏠 Accueil"', color: { a: 1, rgb: 0xEF476F } },
+    ...RUB_ORDER.map(r => ({ query: `path:"ScaleFlow/${r}" OR file:"${r}"`, color: { a: 1, rgb: COLORS[r] ?? 0x8D99AE } })),
+  ],
+  'collapse-display': true, showArrow: false, textFadeMultiplier: 1.2, nodeSizeMultiplier: 1.4, lineSizeMultiplier: 0.6,
+  'collapse-forces': true, centerStrength: 0.45, repelStrength: 16, linkStrength: 0.7, linkDistance: 160, scale: 0.6, close: true,
+}
+mkdirSync(join(ROOT, 'notes', '.obsidian'), { recursive: true })
+writeFileSync(join(ROOT, 'notes', '.obsidian', 'graph.json'), JSON.stringify(graph, null, 2) + '\n')
 
 console.log(`${units.length} notes · ${asks.length} demandes · ${fileMap.size} fichiers → notes/ScaleFlow/`)

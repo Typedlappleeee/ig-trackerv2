@@ -10,7 +10,7 @@ Rendus Higgsfield (Genjutsu, WAN, studio libre), modèles, presets de prompt.
 ## Notes
 
 - [[Genjutsu]]
-- [[Genjutsu — « 🛡 STUDIO LIBRE »]]
+- [[« 🛡 studio libre »]]
 - [[Higgsfield en local]]
 
 ← [[🏠 Accueil]]

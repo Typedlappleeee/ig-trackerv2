@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[TÉLÉPHONE]]
+- Voir aussi : [[Téléphone]]
 - Fichiers : `desktop-app/src/components/CopyIgLink.tsx`, `desktop-app/src/components/IrtCrm.tsx`, `desktop-app/src/components/IrtReelsBoard.tsx`, `desktop-app/src/components/IrtAccounts.tsx`

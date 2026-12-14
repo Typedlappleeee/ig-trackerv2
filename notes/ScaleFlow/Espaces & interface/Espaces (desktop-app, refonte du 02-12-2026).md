@@ -21,9 +21,9 @@ Demande du propriétaire : « séparer GeeLark de la Banque, la Banque sert pour
 - [[Marques]]
 - [[Page publique]]
 - [[Animation d'entrée]]
-- [[TÉLÉPHONE]]
+- [[Téléphone]]
 - [[Mise à jour pendant qu'un onglet est ouvert]]
-- [[PERFORMANCE — règles]]
+- [[Performance — règles]]
 - [[Un lien par page]]
 
 ## Liens

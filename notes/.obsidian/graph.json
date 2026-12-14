@@ -1,0 +1,86 @@
+{
+  "collapse-filter": true,
+  "search": "-file:\"Fichiers du code\" -file:\"Demandes du propriétaire\" -path:SCALEFLOW1",
+  "showTags": false,
+  "showAttachments": false,
+  "hideUnresolved": true,
+  "showOrphans": false,
+  "collapse-color-groups": true,
+  "colorGroups": [
+    {
+      "query": "file:\"🏠 Accueil\"",
+      "color": {
+        "a": 1,
+        "rgb": 15681391
+      }
+    },
+    {
+      "query": "path:\"ScaleFlow/Architecture\" OR file:\"Architecture\"",
+      "color": {
+        "a": 1,
+        "rgb": 9279918
+      }
+    },
+    {
+      "query": "path:\"ScaleFlow/Espaces & interface\" OR file:\"Espaces & interface\"",
+      "color": {
+        "a": 1,
+        "rgb": 15817653
+      }
+    },
+    {
+      "query": "path:\"ScaleFlow/iRemoTech\" OR file:\"iRemoTech\"",
+      "color": {
+        "a": 1,
+        "rgb": 15320170
+      }
+    },
+    {
+      "query": "path:\"ScaleFlow/Genjutsu\" OR file:\"Genjutsu\"",
+      "color": {
+        "a": 1,
+        "rgb": 10182117
+      }
+    },
+    {
+      "query": "path:\"ScaleFlow/Banque\" OR file:\"Banque\"",
+      "color": {
+        "a": 1,
+        "rgb": 2792847
+      }
+    },
+    {
+      "query": "path:\"ScaleFlow/GeeLark\" OR file:\"GeeLark\"",
+      "color": {
+        "a": 1,
+        "rgb": 3835647
+      }
+    },
+    {
+      "query": "path:\"ScaleFlow/Équipe & rôles\" OR file:\"Équipe & rôles\"",
+      "color": {
+        "a": 1,
+        "rgb": 16483584
+      }
+    },
+    {
+      "query": "path:\"ScaleFlow/Autres services\" OR file:\"Autres services\"",
+      "color": {
+        "a": 1,
+        "rgb": 448160
+      }
+    }
+  ],
+  "collapse-display": true,
+  "showArrow": false,
+  "textFadeMultiplier": 1.2,
+  "nodeSizeMultiplier": 1.4,
+  "lineSizeMultiplier": 0.6,
+  "collapse-forces": true,
+  "centerStrength": 0.45,
+  "repelStrength": 16,
+  "linkStrength": 0.7,
+  "linkDistance": 160,
+  "scale": 0.6,
+  "close": true
+}

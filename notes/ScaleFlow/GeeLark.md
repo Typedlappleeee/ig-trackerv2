@@ -9,7 +9,7 @@ Téléphones cloud GeeLark : posting, stories, tâches automatiques, crédits, s
 
 ## Notes
 
-- [[GeeLark API access & the CORS-serverless pattern]]
+- [[GeeLark API access & the CORS-serverless…]]
   - [[Media upload for RPA]]
 - [[Posting execution model]]
   - [[In‑memory + persisted run state]]
@@ -24,7 +24,7 @@ Téléphones cloud GeeLark : posting, stories, tâches automatiques, crédits, s
 - [[Coûts des actions]]
 - [[Tâches automatiques]]
 - [[Crédits — implémentation]]
-- [[Tâches automatiques — type Publication vs Story]]
+- [[Tâches automatiques — type Publication vs…]]
   - [[Tâche automatique de type Story]]
 - [[Tâches automatiques — sous-tâches - séquences]]
 - [[Exécution serveur des Stories]]

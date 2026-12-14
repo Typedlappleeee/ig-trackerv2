@@ -20,9 +20,9 @@ Espaces (ScaleFlow, services), navigation, accueil, Veille, téléphone, perform
   - [[Marques]]
   - [[Page publique]]
   - [[Animation d'entrée]]
-  - [[TÉLÉPHONE]]
+  - [[Téléphone]]
   - [[Mise à jour pendant qu'un onglet est ouvert]]
-  - [[PERFORMANCE — règles]]
+  - [[Performance — règles]]
   - [[Un lien par page]]
 
 ← [[🏠 Accueil]]

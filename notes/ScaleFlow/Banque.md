@@ -10,8 +10,8 @@ Banque de contenus : modèles, dossiers, spoof, Références.
 ## Notes
 
 - [[Banque par modèle]]
-- [[Page « RÉFÉRENCES » des modèles]]
-- [[Banque — médias fantômes]]
-- [[Banque — sous-dossiers]]
+- [[Page « références » des modèles]]
+- [[Médias fantômes]]
+- [[Sous-dossiers]]
 
 ← [[🏠 Accueil]]

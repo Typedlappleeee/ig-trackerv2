@@ -1,0 +1,14 @@
+---
+tags: [scaleflow, banque]
+source: CLAUDE.md
+---
+
+# Page « références » des modèles
+
+**Page « RÉFÉRENCES » des modèles** (page `refs`, espace ScaleFlow, menu « Contenu » sous Banque et menu des VA création — demandes du propriétaire du 07/12/2026 : « un endroit pour mettre les comptes exemple par modèle, directement les IG référence » + « l'espace pour mettre les liens de référence des photos », puis « met pas dans Banque » : la 1re version, un bloc dans la Banque qui téléchargeait les photos dans `<modèle>/Références`, a été RETIRÉE le jour même) : `src/pages/ModelRefs.tsx` — menu « Modèle » (modèles de la Banque groupées par marché, hors banques « hors modèle », dernière ouverte `sf-refs-model`), carte « Comptes Instagram exemples » (pastilles cliquables, ✕, ajout depuis un texte collé `igUsernamesFrom`, « Copier la liste ») et carte « Photos de référence » (liens collés `linksFrom` : https:// ajouté, `igsh` / `utm_…` retirés ; 300 max par modèle `REF_LINKS_MAX` ; « Copier tous les liens ») — RIEN n'est rangé dans la Banque. Liens de posts INSTAGRAM (demande du 07/12/2026 : « c'est surtout par Instagram ») = grille de PHOTOS (`RefPhoto`, composant à part) : aperçu lu à l'arrivée à l'écran par `igPreview` (`src/lib/igLink.ts` : edge function `viral: 'media'` = HikerAPI, session suffisante — VA création compris ; 3 lectures à la fois ; liens des images gardés 2 jours dans le navigateur `sf-ig-prev`, 400 posts ; relu une fois si l'image a expiré ; `toPreview` pur + test), images par le proxy public `?img=` (`igImg`), badges « ⧉ N » (carrousel) / « ▶ Reel », visionneuse `RefViewer` en portail (toutes les photos, flèches / clavier, « Ouvrir sur Instagram »). Autres liens (Pinterest, Drive…) = liste « site + chemin ». Données = tags de la ligne sentinelle de la modèle (aucun SQL, partagés, modifiables par un VA création — `iremotech_device_meta` est en lecture seule pour eux) : `ref:<compte>` (`REF_PREFIX`) et `reflink:<lien>` (`REF_LINK_PREFIX`), lus / écrits par `src/lib/modelRefs.ts` (`loadModelRefs`, `updateModelTags` : une écriture par modification, tags relus juste avant). Purs + tests `bankSpaces.test.ts`. Références GÉNÉRALES sans modèle (demande du 07/12/2026 : « pas être obligé de choisir une modèle ») : 1re entrée du menu « Aucune (général) », ouverte par défaut (`GENERAL_REFS`, toujours 1re de `loadModelRefs`) ; rangées sur une ligne sentinelle SANS dossier (`folder` null, `title` vide, tag `refs:general` = `GENERAL_TAG`, créée au 1er ajout par `refRows`) — aucun dossier n'apparaît dans la Banque, aucun lecteur ne la prend pour un média. La page n'affiche plus « Aucune modèle » quand la Banque n'en a pas.
+
+## Liens
+
+- Rubrique : [[Banque]]
+- Voir aussi : [[Presets de lancement]] · [[VA création]]
+- Fichiers : `desktop-app/src/pages/ModelRefs.tsx`, `desktop-app/src/lib/igLink.ts`, `desktop-app/src/lib/modelRefs.ts`, `desktop-app/src/lib/bankSpaces.test.ts`

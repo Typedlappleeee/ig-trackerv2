@@ -11,5 +11,5 @@ source: CLAUDE.md
 
 - Rubrique : [[Espaces & interface]]
 - Dans : [[Espaces (desktop-app, refonte du 02-12-2026)]]
-- Voir aussi : [[Un lien par page]] · [[TÉLÉPHONE]] · [[VA création]] · [[« Voir l'appli comme… »]]
+- Voir aussi : [[Un lien par page]] · [[Téléphone]] · [[VA création]] · [[« Voir l'appli comme… »]]
 - Fichiers : `desktop-app/src/App.tsx`, `desktop-app/src/Shell.tsx`, `desktop-app/src/lib/spaces.ts`

@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[iRemoTech sur SERVEUR]] · [[LIEN EN BIO]] · [[Liens CTA AUTOMATIQUES]] · [[iRemoTech — création de comptes]] · [[iRemoTech — compte PLUS DÉTECTÉ sur son iPhone depuis 48 h → retiré de…]] · [[WINNER reposté chaque jour, en premier, tant qu'il marche]]
+- Voir aussi : [[iRemoTech sur serveur]] · [[Lien en bio]] · [[Liens CTA automatiques]] · [[Création de comptes]]
 - Fichiers : `desktop-app/src/lib/irtServerSession.ts`, `desktop-app/src/lib/iremotech.ts`, `desktop-app/src/lib/irtStatusGate.ts`, `desktop-app/src/lib/irtRoutine.ts`, `desktop-app/public/irt-worker/worker.mjs`, `desktop-app/src/lib/irtIgStatus.ts`, `desktop-app/src/lib/irtIgStatusStore.ts`, `desktop-app/src/pages/BlowAutoPilot.tsx`, `desktop-app/src/components/IrtCrm.tsx`, `desktop-app/api/iremotech.js`

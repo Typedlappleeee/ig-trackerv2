@@ -14,5 +14,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[GeeLark]]
-- Voir aussi : [[Tâches automatiques — type Publication vs Story]]
+- Voir aussi : [[Tâches automatiques — type Publication vs…]]
 - Fichiers : `supabase/migrations/20260619b_task_steps.sql`
