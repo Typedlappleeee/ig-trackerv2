@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[« 💼 Passer en pro » en un clic]] · [[Winner reposté chaque jour, en premier, tant…]]
+- Voir aussi : [[« 💼 Passer en pro » en un clic]] · [[Bilan du posting]] · [[Winner reposté chaque jour, en premier, tant…]]
 - Fichiers : `desktop-app/src/components/IrtTrialRelaunch.tsx`, `desktop-app/src/pages/BlowAutoPilot.tsx`, `desktop-app/src/lib/irtTrialPrep.ts`

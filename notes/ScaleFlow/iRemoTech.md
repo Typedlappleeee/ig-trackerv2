@@ -27,6 +27,7 @@ Automatisation des iPhones : posting, Story CTA, setup, lien en bio, serveur, ro
 - [[« 💼 Passer en pro » en un clic]]
 - [[« 🧪 Reposter en Trial »]]
 - [[Page Résultats]]
+- [[Bilan du posting]]
 - [[Listes gardées pour le propriétaire]]
 - [[Compte derrière un Reel]]
 - [[Stats Instagram]]

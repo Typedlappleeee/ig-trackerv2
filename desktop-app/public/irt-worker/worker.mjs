@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '23'
+const VERSION = '24'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -293,7 +293,7 @@ async function runSession(run) {
       e.c++; skipped.set(k, e)
     })
     await page.exposeFunction('wtrash', async (_id, mediaId) => { await db.from('content_bank').update({ deleted_at: now() }).eq('id', mediaId) })
-    await page.exposeFunction('wrec', (_id, e) => { if (e && e.name) taskResults.push({ d: String(e.device || ''), p: String(e.phone || ''), n: String(e.name), ok: !!e.ok, ...(e.error ? { e: String(e.error).slice(0, 160) } : {}), ...(typeof e.job === 'number' ? { j: e.job } : {}), ...(e.tapped ? { t: true } : {}) }); if (e && e.name) results.push({ name: String(e.name), ok: !!e.ok, ...(e.error ? { error: String(e.error).slice(0, 200) } : {}), device: String(e.device || ''), phone: String(e.phone || ''), at: Date.now(), action: kind }) })
+    await page.exposeFunction('wrec', (_id, e) => { if (e && e.name) taskResults.push({ d: String(e.device || ''), p: String(e.phone || ''), n: String(e.name), ok: !!e.ok, ...(e.error ? { e: String(e.error).slice(0, 160) } : {}), ...(typeof e.job === 'number' ? { j: e.job } : {}), ...(e.tapped ? { t: true } : {}) }); if (e && e.name) results.push({ name: String(e.name), ok: !!e.ok, ...(e.error ? { error: String(e.error).slice(0, 200) } : {}), device: String(e.device || ''), phone: String(e.phone || ''), at: Date.now(), action: kind, ...(kind === 'reel' && run.plan?.opts?.trial ? { trial: true } : {}) }) })
     await page.exposeFunction('wteam', (_id, patch) => { teamPatch(patch) })
     // scan quotidien : comptes de l'iPhone (colonne containers) et stats Instagram (ligne __sf_igstats__, fusionnées)
     await page.exposeFunction('waccounts', async (_id, dev, list) => {

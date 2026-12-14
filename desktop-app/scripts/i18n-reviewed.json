@@ -1210,5 +1210,16 @@
  "irtPresets",
  "Go to the \"Edit profile\" page of this Instagram account where the \"Links\" line is visible (close any editor or popup without saving changes). Do not change anything.",
  "{\"seed\": 42}",
- "Génération libre lancée par l’administrateur depuis ScaleFlow."
+ "Génération libre lancée par l’administrateur depuis ScaleFlow.",
+ "noPost",
+ "noCta",
+ "ctaBad",
+ "Posting — {0}",
+ "{0}/{1} comptes à {2}",
+ "{0}/{1} comptes",
+ "{0} pas vu(s) sur Instagram",
+ "{0} ratée(s)",
+ "-> Posting Reels {0} : {1}",
+ "-> Story CTA {0} : {1}",
+ "-> Total : {0} Reels · Story CTA {1}/{2} comptes"
 ]

@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[iRemoTech sur serveur]] · [[Fiche d'une routine]] · [[Statut Instagram des comptes]] · [[Performance — règles]]
+- Voir aussi : [[Bilan du posting]] · [[iRemoTech sur serveur]] · [[Fiche d'une routine]] · [[Statut Instagram des comptes]]
 - Fichiers : `desktop-app/src/components/IrtCrm.tsx`, `desktop-app/src/lib/irtCrm.ts`, `desktop-app/src/lib/irtCrmNotes.ts`, `desktop-app/src/components/IrtServerDay.tsx`, `desktop-app/src/lib/irtServer.ts`, `desktop-app/src/pages/BlowAutoPilot.tsx`

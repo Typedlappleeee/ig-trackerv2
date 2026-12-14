@@ -14,6 +14,7 @@ Fichier `desktop-app/public/irt-worker/worker.mjs`
 - [[Passage en compte professionnel]]
 - [[Lien en bio]]
 - [[Page Résultats]]
+- [[Bilan du posting]]
 - [[iRemoTech sur serveur]]
 - [[Série « toutes les X heures, N fois »]]
 - [[Routines - toujours les comptes réels des…]]

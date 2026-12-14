@@ -60,12 +60,12 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 
 - `desktop-app/public/irt-worker/install.ps1` — [[iRemoTech sur serveur]]
 - `desktop-app/public/irt-worker/install.sh` — [[iRemoTech sur serveur]]
-- `desktop-app/public/irt-worker/worker.mjs` — [[Liens CTA automatiques]] · [[Compte plus détecté sur son iPhone depuis 48…]] · [[Passage en compte professionnel]] · [[Lien en bio]] · [[Page Résultats]] · [[iRemoTech sur serveur]]
+- `desktop-app/public/irt-worker/worker.mjs` — [[Liens CTA automatiques]] · [[Compte plus détecté sur son iPhone depuis 48…]] · [[Passage en compte professionnel]] · [[Lien en bio]] · [[Page Résultats]] · [[Bilan du posting]]
 
 ## desktop-app/scripts
 
 - `desktop-app/scripts/i18n-extract.cjs` — [[i18n]]
-- `desktop-app/scripts/i18n-reviewed.json` — [[iRemoTech sur serveur]] · [[i18n]]
+- `desktop-app/scripts/i18n-reviewed.json` — [[Bilan du posting]] · [[iRemoTech sur serveur]] · [[i18n]]
 
 ## desktop-app/src
 
@@ -87,6 +87,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/components/IrtAccounts.tsx` — [[Téléphone]] · [[Performance — règles]] · [[Copier le lien d'un compte]]
 - `desktop-app/src/components/IrtCrm.tsx` — [[Téléphone]] · [[Suivi des comptes]] · [[Copier le lien d'un compte]] · [[Lien en bio]] · [[« 💼 Passer en pro » en un clic]] · [[Statut Instagram des comptes]]
 - `desktop-app/src/components/IrtCtaDomains.tsx` — [[Liens CTA automatiques]]
+- `desktop-app/src/components/IrtDayReport.tsx` — [[Bilan du posting]]
 - `desktop-app/src/components/IrtPresets.tsx` — [[Presets de lancement]]
 - `desktop-app/src/components/IrtReelsBoard.tsx` — [[Copier le lien d'un compte]] · [[Stats Instagram]]
 - `desktop-app/src/components/IrtResults.tsx` — [[Page Résultats]] · [[API des stats au choix - HikerAPI - Trendlytic]]
@@ -142,6 +143,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/lib/irtContainers.ts` — [[Liste des comptes partagée de chaque iPhone]] · [[Routines - toujours les comptes réels des…]]
 - `desktop-app/src/lib/irtCrm.ts` — [[Suivi des comptes]]
 - `desktop-app/src/lib/irtCrmNotes.ts` — [[Suivi des comptes]]
+- `desktop-app/src/lib/irtDayReport.ts` — [[Bilan du posting]]
 - `desktop-app/src/lib/irtDetect.test.ts` — [[Comptes frères du même iPhone]]
 - `desktop-app/src/lib/irtFileNames.ts` — [[iRemoTech sur serveur]]
 - `desktop-app/src/lib/irtIgMissing.test.ts` — [[Instagram plus installé sur l'iPhone]] · [[Profil d'Instagram, nouvelle mise en page]]

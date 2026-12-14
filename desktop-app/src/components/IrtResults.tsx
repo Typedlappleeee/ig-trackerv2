@@ -9,6 +9,7 @@ import { ago } from '@/lib/irtAccounts'
 import { lastStatsError, statsApi, setStatsApi, type IgStat, type StatsApi } from '@/lib/irtStats'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import IrtReelsBoard from '@/components/IrtReelsBoard'
+import IrtDayReport from '@/components/IrtDayReport'
 import type { WinnerState } from '@/lib/irtWinnerRepost'
 import { pullWinners, saveWinners, harvestWinners, type WinArchive } from '@/lib/irtWinners'
 import IrtCrm, { type StatusRun } from '@/components/IrtCrm'
@@ -50,7 +51,9 @@ const TABLE_WRAP: CSSProperties = { borderRadius: 14, border: `1px solid ${EDGE}
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
 type Acc = { name: string; device: string; phone: string; group?: string | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; market?: Market | null }   // fresh = ajouté il y a moins de 24 h ; market = marché du compte (le sien, sinon celui de son iPhone)
 
-export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink, onStatus, statusRun, onTrial, reposting, repostOf, onStopRepost }: {
+export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink, onStatus, statusRun, onTrial, reposting, repostOf, onStopRepost, lastStory, autoVerify }: {
+  lastStory?: Record<string, number>   // Story CTA notées dans les réglages d'équipe (bilan du posting)
+  autoVerify?: { on: boolean; set: (v: boolean) => void }   // vérification automatique sur Instagram après un posting
   reposting?: Record<string, { n: number; done: boolean }>   // winners repostés chaque jour, par code du Reel
   repostOf?: (user: string) => WinnerState | undefined
   onStopRepost?: (user: string) => void
@@ -91,7 +94,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
     setWins(next)
     if (changed) void saveWinners(scope, next).then(w => { winsRef.current = w; setWins(w) }, () => undefined)
   }, [igstats, loading, winsPulled])   // eslint-disable-line react-hooks/exhaustive-deps
-  const [view, setView] = useState<'crm' | 'reels' | 'auto'>(() => { const v = lsGet<string>('sf-irt-res-view', 'crm'); return v === 'reels' || v === 'auto' ? v : 'crm' })
+  const [view, setView] = useState<'crm' | 'day' | 'reels' | 'auto'>(() => { const v = lsGet<string>('sf-irt-res-view', 'crm'); return v === 'reels' || v === 'auto' || v === 'day' ? v : 'crm' })
   const [period, setPeriod] = useState(() => { try { return localStorage.getItem('sf-irt-res-period') ?? '7' } catch { return '7' } })
   const [phone, setPhone] = useState('')
   const [mkt, setMkt] = useState<Market | ''>(() => lsGet<Market | ''>('sf-irt-res-mkt', ''))
@@ -124,7 +127,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   const tot = (k: IrtAction) => rows.reduce((n, a) => n + a.by[k].ok, 0)
   const totErr = (k: IrtAction) => rows.reduce((n, a) => n + a.by[k].err, 0)
   const setP = (k: string) => { setPeriod(k); try { localStorage.setItem('sf-irt-res-period', k) } catch { /* noop */ } }
-  const setV = (v: 'crm' | 'reels' | 'auto') => { setView(v); lsSet('sf-irt-res-view', v) }
+  const setV = (v: 'crm' | 'day' | 'reels' | 'auto') => { setView(v); lsSet('sf-irt-res-view', v) }
   // « Relire les stats » : avec Trendlytic (test, lent et payant au compte), seulement les comptes affichés par les
   // filtres (iPhone, marché, recherche), et confirmation au-delà de 10 comptes
   const refresh = onRefreshStats ? async () => {
@@ -155,6 +158,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
           <button onClick={() => setV('crm')} style={seg(view === 'crm')}>👥 Comptes</button>
+          <button onClick={() => setV('day')} style={seg(view === 'day')} title="Combien de Reels et de Story CTA ont été publiés, et ce qu’on en retrouve sur Instagram">📊 Bilan</button>
           <button onClick={() => setV('reels')} style={seg(view === 'reels')}>🏆 Reels</button>
           <button onClick={() => setV('auto')} style={seg(view === 'auto')}>Automatisations</button>
         </div>
@@ -174,7 +178,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
           </select>
         )}
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un compte…" style={{ ...FIELD, width: 220 }} />
-        {view !== 'auto' && onRefreshStats && (
+        {view !== 'auto' && view !== 'day' && onRefreshStats && (
           <select value={api} onChange={e => setApi(e.target.value as StatsApi)} aria-label="API des stats"
             title="API utilisée par « Relire les stats » sur ce PC. Trendlytic (test) : environ 1 min pour 2 comptes, 2 jetons par compte, seulement les comptes affichés par les filtres. Les lectures automatiques restent sur HikerAPI."
             style={{ ...FIELD, cursor: 'pointer', ...(api === 'trendlytic' ? { borderColor: 'rgba(251,191,36,0.5)', color: '#FBBF24' } : {}) }}>
@@ -190,6 +194,10 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
         {view === 'auto' && <button onClick={() => setTick(n => n + 1)} style={{ ...FIELD, cursor: 'pointer' }}>↻ Actualiser</button>}
       </div>
 
+      {view === 'day' && (
+        <IrtDayReport scope={scope} loading={loading} reading={reading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} entries={entries90 ?? entries} lastStory={lastStory} auto={autoVerify}
+          onLaunch={onLaunch} onVerify={onRefreshStats ? users => onRefreshStats(users.map(u => `@${u}`)) : undefined} />
+      )}
       {view === 'reels' && (
         <IrtReelsBoard onTrial={onTrial} reposting={reposting} loading={loading} reading={reading} igstats={igstats} wins={wins} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} busy={statsBusy} error={statsErr}
           onRefresh={refresh} />

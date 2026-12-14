@@ -25,6 +25,8 @@ import { herosmsBuy, herosmsWaitCode, herosmsFinish, herosmsCancel, herosmsPing,
 import { smspoolBuy, smspoolWaitCode, smspoolFinish, smspoolCancel, smspoolPing, smspoolPrice } from '@/lib/smspool'
 import IrtAccounts from '@/components/IrtAccounts'
 import { CrmInbox } from '@/components/IrtCrm'
+import IrtDayReport from '@/components/IrtDayReport'
+import { buildDayRows, verifyDue } from '@/lib/irtDayReport'
 import { buildRows, inSegment, SEGMENTS, type SegKey } from '@/lib/irtCrm'
 import IrtResults from '@/components/IrtResults'
 import IrtServerRuns from '@/components/IrtServerRuns'
@@ -763,6 +765,36 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   // sinon. `setLogs` garde l'ordre : un remplacement efface les lignes en attente, un ajout passe après elles.
   const irtOnScreen = useIrtVisible()
   const onScreenRef = useRef(irtOnScreen); onScreenRef.current = irtOnScreen
+  // VÉRIFICATION AUTOMATIQUE APRÈS UN POSTING (demande du propriétaire, 14/12/2026 : « flemme de vérifier à chaque fois
+  // que ça a bien posté ») : quand un Reel ou une Story CTA publié par ScaleFlow est plus récent que la dernière lecture
+  // des stats du compte, son profil Instagram est relu (10 min après le post au plus tôt) pour confirmer qu'il est bien
+  // en ligne — le bilan du posting passe alors de « à vérifier » à « vu » ou « pas vu ». Une lecture par compte publié,
+  // 80 comptes par passage, un compte déjà essayé n'est pas relu avant 30 min ; jamais quand iRemoTech est caché.
+  // Réglage de ce navigateur (`sf-irt-autoverify`, activé d'origine).
+  const [autoVerify, setAutoVerifyState] = useState(() => { try { return localStorage.getItem('sf-irt-autoverify') !== '0' } catch { return true } })
+  const setAutoVerify = (v: boolean) => { setAutoVerifyState(v); try { localStorage.setItem('sf-irt-autoverify', v ? '1' : '0') } catch { /* noop */ } }
+  const verifyTried = useRef(new Map<string, number>())
+  const verifyFn = useRef<() => Promise<void>>(async () => undefined)
+  verifyFn.current = async () => {
+    if (!irt.key || statsBusy.current) return
+    // stats partagées d'abord : un compte déjà vérifié par un collègue (autre PC) n'est pas relu
+    const st = await pullIgStats(teamScope).catch(() => null)
+    if (st) { igRef.current = mergeStats(igRef.current, st); setIgstats(cur => mergeStats(cur, st)) }
+    const now = Date.now()
+    const accounts = devices.filter(d => kindOf(d.public_id) !== 'jb').flatMap(d => (conts[d.public_id] ?? []).filter(c => c.startsWith('@')).map(c => ({ name: c, device: d.public_id, phone: '' })))
+    const storyAt = new Map(Object.entries(teamRef.current.lastStory).map(([k, at]) => { const i = k.indexOf('::'); return [i < 0 ? k : `${k.slice(0, i)}::${k.slice(i + 2).toLowerCase()}`, at] as [string, number] }))
+    const rows = buildDayRows(accounts, { stats: igRef.current, entries: resEntries, storyAt, from: now - 24 * 3600_000, to: now, now })
+    const due = verifyDue(rows, now).filter(u => now - (verifyTried.current.get(u) ?? 0) > 30 * 60_000).slice(0, 80)
+    if (!due.length || statsBusy.current) return
+    for (const u of due) verifyTried.current.set(u, now)
+    await refreshIgStats(true, due.map(u => `@${u}`))
+  }
+  useEffect(() => {
+    if (!irt.key || !dataReady || !irtOnScreen || !autoVerify) return
+    const tick = () => { if (document.visibilityState === 'visible' && onScreenRef.current) void verifyFn.current() }
+    const first = setTimeout(tick, 25_000), t = setInterval(tick, 4 * 60_000)
+    return () => { clearTimeout(first); clearInterval(t) }
+  }, [irt.key, dataReady, irtOnScreen, autoVerify]) // eslint-disable-line react-hooks/exhaustive-deps
   // Pages GetMySocial des liens CTA (demande du propriétaire, 12/12/2026 : « vérifier que le lien est bien », « bridge doit
   // se montrer sur les comptes où y a ça ») : relues toutes les 30 min, ou quand la liste des liens change, et seulement
   // quand iRemoTech est à l'écran. Sans clé GetMySocial sur Vercel : rien n'est affiché, rien n'est bloqué.
@@ -1471,7 +1503,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     if (src.mode === 'folder') push(kind === 'story' ? `📁 « ${src.folder} » : ${pool.length} média(s)` : isImg ? `📁 « ${src.folder} » : ${pool.length} photo(s)` : `📁 « ${src.folder} » : ${pool.length} vidéo(s)`)
     const R = startRun('farm', `iRemoTech ${kind} · ${byPhone.length} tel × ${totalJobs * perAcct}`, totalJobs * perAcct)
     setRunId(R.id)
-    const L = startIrtLog(teamScope, kind === 'story' ? 'story' : kind === 'carousel' ? 'carousel' : 'reel') // page « Résultats »
+    const L = startIrtLog(teamScope, kind === 'story' ? 'story' : kind === 'carousel' ? 'carousel' : 'reel', { trial: kind === 'reel' && trialOn }) // page « Résultats » (Reel d'essai marqué : pas vérifiable sur le profil)
 
     const runPhone = async (p: typeof byPhone[number]) => {
       const tag = `[${p.name}]`
@@ -2647,8 +2679,11 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           </div>
         )
         const head = (t: string) => <div style={{ fontSize: 13, fontWeight: 700, color: INK, margin: '6px 0 10px' }}>{t}</div>
+        const followed = followedAccounts()
         return (<>
-          <CrmInbox scope={teamScope} loading={!dataReady} reading={statsProg} accounts={followedAccounts()} igstats={igstats} entries={resEntries} phonesDown={devices.length - onlineN} onPhones={() => goTab('phones')}
+          <IrtDayReport compact scope={teamScope} loading={!dataReady} reading={statsProg} accounts={followed} igstats={igstats} entries={resEntries} lastStory={team.lastStory}
+            onOpen={() => { try { localStorage.setItem('sf-irt-res-view', JSON.stringify('day')) } catch { /* noop */ } goTab('resultats') }} />
+          <CrmInbox scope={teamScope} loading={!dataReady} reading={statsProg} accounts={followed} igstats={igstats} entries={resEntries} phonesDown={devices.length - onlineN} onPhones={() => goTab('phones')}
             onOpen={(seg, market) => { try { localStorage.setItem('sf-irt-crm-seg', seg); localStorage.setItem('sf-irt-res-view', JSON.stringify('crm')); localStorage.setItem('sf-irt-res-mkt', JSON.stringify(market ?? '')) } catch { /* noop */ } goTab('resultats') }} />
           {head('Aujourd’hui')}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginBottom: 20 }}>
@@ -2821,7 +2856,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
       })()}
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={!dataReady} reading={statsProg}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
-        accounts={followedAccounts()} entries90={resEntries} byName={myName} onLaunch={launchOn} onLink={setLink} onStatus={irt.key ? readStatusNow : undefined} statusRun={statusRun}
+        accounts={followedAccounts()} entries90={resEntries} lastStory={team.lastStory} autoVerify={{ on: autoVerify, set: setAutoVerify }} byName={myName} onLaunch={launchOn} onLink={setLink} onStatus={irt.key ? readStatusNow : undefined} statusRun={statusRun}
         onRefreshStats={(only, api) => refreshIgStats(true, only, api)} onTrial={running ? undefined : setTrialReel}
         reposting={!repostState.enabled ? undefined : Object.fromEntries(Object.values(repostState.winners).map(w => [w.code, { n: w.reposts.filter(e => !e.lost).length, done: w.status === 'done' }]))}
         repostOf={u => repostState.enabled ? repostState.winners[u] : undefined} onStopRepost={u => { editReposts(st => stopWinner(st, u, Date.now())); toast('Reposts du winner arrêtés', 'ok') }} />}

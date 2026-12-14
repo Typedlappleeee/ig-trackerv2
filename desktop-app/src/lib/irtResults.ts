@@ -14,10 +14,11 @@ export interface IrtResultEntry {
   phone: string         // nom affiché de l'iPhone
   at: number            // horodatage (ms)
   action: IrtAction
+  trial?: boolean       // Reel d'essai (Trial) : jamais sur le profil, donc pas vérifiable sur Instagram (bilan du posting)
 }
 
 /** Journal d'un lancement : `rec` ajoute un compte traité (écrit en base par paquets), `finish` force l'écriture. */
-export function startIrtLog(scope: { userId: string; orgId: string | null }, action: IrtAction) {
+export function startIrtLog(scope: { userId: string; orgId: string | null }, action: IrtAction, opts: { trial?: boolean } = {}) {
   const entries: IrtResultEntry[] = []
   let id: string | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -43,7 +44,7 @@ export function startIrtLog(scope: { userId: string; orgId: string | null }, act
   }
   return {
     rec(device: string, phone: string, name: string, ok: boolean, error?: string) {
-      entries.push({ name, ok, ...(error ? { error } : {}), device, phone, at: Date.now(), action })
+      entries.push({ name, ok, ...(error ? { error } : {}), device, phone, at: Date.now(), action, ...(opts.trial && action === 'reel' ? { trial: true } : {}) })
       if (!timer) timer = setTimeout(() => { void flush() }, 2500)
     },
     finish: () => flush(),

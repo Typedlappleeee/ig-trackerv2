@@ -12,6 +12,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-14',
+    date: '2026-12-14',
+    title: { fr: 'iRemoTech : bilan du posting sur 24 h', en: 'iRemoTech: 24-hour posting report' },
+    items: {
+      fr: [
+        'Accueil iRemoTech : carte « 📊 Posting — dernières 24 h » avec les Reels publiés, ceux retrouvés sur Instagram, les comptes sans Reel et les Story CTA faites, par groupe d’iPhones.',
+        'Suivi des comptes : nouvelle vue « 📊 Bilan » (dernières 24 h, aujourd’hui ou hier), par groupe, marché ou iPhone, avec un objectif de Reels par compte.',
+        'Chaque Reel publié est comparé au profil Instagram : « vu », « pas vu » ou « à vérifier ». Une Story publiée est notée en ligne avec le lien, sans le lien, ou plus en ligne.',
+        'Vérification automatique : après un posting, le profil des comptes publiés est relu tout seul (réglable dans la vue Bilan).',
+        '« 🧯 À rattraper » : les comptes sans Reel, sans Story CTA ou avec un échec, et un bouton qui prépare le lancement sur ces comptes.',
+        '« 📋 Copier le bilan » : une ligne Reels et une ligne Story CTA par groupe, prêtes à coller.',
+      ],
+      en: [
+        'iRemoTech home: “📊 Posting — last 24 h” card with Reels posted, those found on Instagram, accounts with no Reel and CTA Stories done, per iPhone group.',
+        'Account tracking: new “📊 Report” view (last 24 h, today or yesterday), by group, market or iPhone, with a Reels-per-account target.',
+        'Each posted Reel is compared with the Instagram profile: “seen”, “not seen” or “to check”. A posted Story is marked live with the link, without the link, or no longer live.',
+        'Automatic check: after a posting, the profile of posted accounts is read again on its own (can be switched off in the Report view).',
+        '“🧯 To catch up”: accounts with no Reel, no CTA Story or a failure, and a button that prepares the launch on those accounts.',
+        '“📋 Copy the report”: one Reels line and one CTA Story line per group, ready to paste.',
+      ],
+    },
+  },
+  {
     id: '2026-12-12c',
     date: '2026-12-12',
     title: { fr: 'Comptes : lien en bio et Bridge visibles', en: 'Accounts: link in bio and Bridge shown' },

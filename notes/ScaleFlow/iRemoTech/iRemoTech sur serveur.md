@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[Statut Instagram des comptes]] · [[Liste des comptes partagée de chaque iPhone]] · [[Compte plus détecté sur son iPhone depuis 48…]] · [[Routines - toujours les comptes réels des…]]
+- Voir aussi : [[Statut Instagram des comptes]] · [[Liste des comptes partagée de chaque iPhone]] · [[Compte plus détecté sur son iPhone depuis 48…]] · [[Bilan du posting]]
 - Fichiers : `desktop-app/src/lib/irtServer.ts`, `desktop-app/src/components/IrtServerRuns.tsx`, `desktop-app/public/irt-worker/worker.mjs`, `desktop-app/public/irt-worker/install.sh`, `desktop-app/public/irt-worker/install.ps1`, `desktop-app/irt-worker.html`, `desktop-app/src/irtWorker.ts`, `desktop-app/src/lib/irtServerSession.ts`, `desktop-app/src/pages/BlowAutoPilot.tsx`, `desktop-app/src/lib/irtFileNames.ts`, `desktop-app/src/lib/irtServerFlows.test.ts`, `desktop-app/src/lib/irtServer.test.ts`

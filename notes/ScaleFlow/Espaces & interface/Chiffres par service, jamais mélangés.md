@@ -11,4 +11,5 @@ source: CLAUDE.md
 
 - Rubrique : [[Espaces & interface]]
 - Dans : [[Espaces (desktop-app, refonte du 02-12-2026)]]
+- Voir aussi : [[Bilan du posting]]
 - Fichiers : `desktop-app/src/lib/runSource.ts`, `desktop-app/src/lib/activitySeries.ts`

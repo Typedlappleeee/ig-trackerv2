@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[Suivi des comptes]] · [[iRemoTech sur serveur]]
+- Voir aussi : [[Suivi des comptes]] · [[Bilan du posting]] · [[iRemoTech sur serveur]]
 - Fichiers : `desktop-app/src/components/IrtResults.tsx`, `desktop-app/src/lib/irtResults.ts`, `desktop-app/public/irt-worker/worker.mjs`

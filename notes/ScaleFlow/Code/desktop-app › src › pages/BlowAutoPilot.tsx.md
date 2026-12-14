@@ -20,6 +20,7 @@ Fichier `desktop-app/src/pages/BlowAutoPilot.tsx`
 - [[Lien en bio]]
 - [[« 💼 Passer en pro » en un clic]]
 - [[« 🧪 Reposter en Trial »]]
+- [[Bilan du posting]]
 - [[iRemoTech sur serveur]]
 - [[Presets de lancement]]
 - [[Comptes frères du même iPhone]]
