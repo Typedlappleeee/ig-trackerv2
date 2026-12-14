@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark, 0-daily, 1bis, credits_charged_date, recurring_tasks, task_daily, task_per_run, CREDIT_COSTS]
 source: CLAUDE.md
 ---
 

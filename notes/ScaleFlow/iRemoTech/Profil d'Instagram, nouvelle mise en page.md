@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, openAccountSheet, profileHeaderUsername]
 source: CLAUDE.md
 ---
 

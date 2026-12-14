@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, autres-services]
+tags: [autres-services, whisper-large-v3-turbo, groq-transcription]
 source: CLAUDE.md
 ---
 

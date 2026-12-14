@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, iremotech_device_meta_containers, saveLiveRead, latestRead, list_accounts, updated_at, containersWrittenAt, readToApply, onScanned, sf, isMetaRow, scanDrift, next, reconcileWithIrt, listDrift, syncListsFromIrt, dataReady, driftFns, autoSynced, seenSt, sf_seen, pullSeenState]
 source: CLAUDE.md
 ---
 

@@ -157,6 +157,14 @@ for (const u of units) for (const m of u.text.matchAll(ASK_RE)) asks.push({ date
 const dkey = d => d.split('/').reverse().join('')
 asks.sort((a, b) => dkey(b.date).localeCompare(dkey(a.date)))
 
+// ---------- 5 bis. Mécanismes : identifiants cités entre `…` (fonctions, lignes sentinelles, réglages) ----------
+const GENERIC = new Set(['null', 'true', 'false', 'over', 'pending', 'status', 'stats', 'queued', 'scheduled', 'failed', 'cancelled', 'deleted', 'routine', 'running', 'done', 'image', 'video', 'link', 'reel', 'story', 'setup', 'warmup', 'scan', 'carousel', 'space', 'folder', 'title', 'type', 'name', 'action', 'details', 'error', 'ok'])
+const isMech = id => id.length >= 4 && id.length <= 48 && !/\s/.test(id) && !FILE_RE.test(id) && /[A-Za-z]/.test(id) && !GENERIC.has(id.toLowerCase()) && !/^https?:/.test(id)
+FILE_RE.lastIndex = 0
+const mechUnits = new Map()
+for (const u of units) for (const id of u.ids) { FILE_RE.lastIndex = 0; if (!isMech(id)) continue; if (!mechUnits.has(id)) mechUnits.set(id, new Set()); mechUnits.get(id).add(u) }
+const tagOf = id => { const t = id.replace(/[^A-Za-z0-9_/-]+/g, '_').replace(/^[_/-]+|[_/-]+$/g, ''); return /[A-Za-z]/.test(t) ? t : '' }
+
 // ---------- 6. Écriture ----------
 if (existsSync(OUT)) rmSync(OUT, { recursive: true, force: true })
 mkdirSync(OUT, { recursive: true })
@@ -166,7 +174,8 @@ const write = (rel, content) => { const p = join(OUT, rel); mkdirSync(dirname(p)
 const header = (tags, extra = '') => `---\ntags: [${tags.join(', ')}]\nsource: CLAUDE.md${extra}\n---\n`
 
 for (const u of units) {
-  const parts = [header(['scaleflow', slug(u.rub)]), `# ${u.name}\n`]
+  const mtags = [...u.ids].filter(id => mechUnits.has(id)).map(tagOf).filter(Boolean).slice(0, 40)
+  const parts = [header([slug(u.rub), ...new Set(mtags)]), `# ${u.name}\n`]
   if (u.text) parts.push(u.text + '\n')
   const kids = (u.children || []).filter(c => c.rub === u.rub)
   if (kids.length) parts.push('## Sous-notes\n\n' + kids.map(c => `- ${link(c)}`).join('\n') + '\n')
@@ -275,17 +284,23 @@ const askName = new Map()
   const nodes = [], links = [], idOf = new Map()
   const add = (key, name, group, path, text) => { idOf.set(key, nodes.length); nodes.push({ id: nodes.length, name, group, path, text }) }
   add('home', '🏠 Accueil', 'accueil', '🏠 Accueil', 'Le sommaire du cerveau de ScaleFlow.')
-  for (const r of RUB_ORDER) if (byRub.get(r)?.length) add('rub:' + r, r, r, r, RUB_INFO[r] || '')
-  for (const u of units) add(u, u.name, u.rub, `${u.rub}/${u.name}`, plain(u.text).slice(0, 520))
+  for (const r of RUB_ORDER) if (byRub.get(r)?.length) { add('rub:' + r, r, r, r, RUB_INFO[r] || ''); nodes[nodes.length - 1].rub = r }
+  for (const u of units) { add(u, u.name, u.rub, `${u.rub}/${u.name}`, plain(u.text).slice(0, 520)); nodes[nodes.length - 1].rub = u.rub }
   const hex6 = n => '#' + n.toString(16).padStart(6, '0')
-  const tint = h => { const n = parseInt(h.slice(1), 16); const m = c => Math.round(c + (255 - c) * 0.35); return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(m).map(v => v.toString(16).padStart(2, '0')).join('') }
+  const tint = h => { const n = parseInt(h.slice(1), 16); const m = c => Math.round(c + (255 - c) * 0.18); return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(m).map(v => v.toString(16).padStart(2, '0')).join('') }
   for (const [f, us] of fileMap) {
     const cnt = new Map(); for (const u of us) cnt.set(u.rub, (cnt.get(u.rub) || 0) + 1)
     const top = [...cnt].sort((a, b) => b[1] - a[1])[0]?.[0]
     add('f:' + f, codeName.get(f), 'code', `Code/${codeDir(f)}/${codeName.get(f)}`, `${f}\nUtilisé dans : ${[...us].map(u => u.name).join(' · ')}`)
-    nodes[nodes.length - 1].c = tint(hex6(COLORS[top] ?? 0x4CC9F0))
+    nodes[nodes.length - 1].c = tint(hex6(COLORS[top] ?? 0x4CC9F0)); nodes[nodes.length - 1].rub = top
   }
-  for (const a of asks) add(a, askName.get(a), 'demande', `Demandes/${askName.get(a)}`, `« ${a.quote} » (${a.date})`)
+  for (const a of asks) { add(a, askName.get(a), 'demande', `Demandes/${askName.get(a)}`, `« ${a.quote} » (${a.date})`); nodes[nodes.length - 1].rub = units.find(x => x.name === a.note)?.rub }
+  for (const [id, us] of mechUnits) {
+    const cnt = new Map(); for (const u of us) cnt.set(u.rub, (cnt.get(u.rub) || 0) + 1)
+    const top = [...cnt].sort((a, b) => b[1] - a[1])[0]?.[0]
+    add('m:' + id, id, 'concept', null, `Mécanisme cité dans : ${[...us].map(u => u.name).join(' · ')}`)
+    nodes[nodes.length - 1].c = tint(hex6(COLORS[top] ?? 0x9B5DE5)); nodes[nodes.length - 1].rub = top
+  }
   const seen = new Set()
   const L = (a, b) => { const x = idOf.get(a), y = idOf.get(b); if (x == null || y == null || x === y) return; const k = x < y ? x + ':' + y : y + ':' + x; if (seen.has(k)) return; seen.add(k); links.push({ source: x, target: y }) }
   for (const r of RUB_ORDER) L('home', 'rub:' + r)
@@ -295,21 +310,25 @@ const askName = new Map()
   }
   for (const [f, us] of fileMap) for (const u of us) L('f:' + f, u)
   for (const a of asks) { const u = units.find(x => x.name === a.note); if (u) L(a, u) }
+  for (const [id, us] of mechUnits) for (const u of us) L('m:' + id, u)
   const hex = n => '#' + n.toString(16).padStart(6, '0')
   const groups = { accueil: { label: '🏠 Accueil', color: '#EF476F' } }
   for (const r of RUB_ORDER) groups[r] = { label: r, color: hex(COLORS[r] ?? 0x8D99AE) }
   groups.code = { label: 'Code', color: '#4CC9F0' }
   groups.demande = { label: 'Demandes', color: '#F8F9FA' }
+  groups.concept = { label: 'Mécanismes', color: '#C77DFF' }
   const data = JSON.stringify({ nodes, links, groups, vault: 'notes', built: new Date().toISOString().slice(0, 10) }).replace(/</g, '\\u003c')
-  const tpl = readFileSync(join(ROOT, 'notes', 'brain-template.html'), 'utf8')
-  writeFileSync(join(ROOT, 'notes', 'Cerveau ScaleFlow.html'), tpl.replace('/*DATA*/null', data))
+  // 3D (page principale) et 2D (repli, appareils sans WebGL)
+  const fill = (tpl, out) => writeFileSync(join(ROOT, 'notes', out), readFileSync(join(ROOT, 'notes', tpl), 'utf8').replace('/*DATA*/null', () => data))
+  fill('brain3d-template.html', 'Cerveau ScaleFlow.html')
+  fill('brain-template.html', 'Cerveau ScaleFlow 2D.html')
 }
 
 // Réglages de la vue graphique du coffre (notes/.obsidian/graph.json, versionné).
 const graph = {
   'collapse-filter': true,
   search: '-file:"Fichiers du code" -file:"Demandes du propriétaire" -path:SCALEFLOW1',
-  showTags: false, showAttachments: false, hideUnresolved: true, showOrphans: true,
+  showTags: true, showAttachments: false, hideUnresolved: true, showOrphans: true,
   'collapse-color-groups': true,
   colorGroups: [
     { query: 'file:"🏠 Accueil"', color: { a: 1, rgb: 0xEF476F } },
@@ -322,6 +341,6 @@ const graph = {
 }
 mkdirSync(join(ROOT, 'notes', '.obsidian'), { recursive: true })
 writeFileSync(join(ROOT, 'notes', '.obsidian', 'graph.json'), JSON.stringify(graph, null, 2) + '\n')
-writeFileSync(join(ROOT, 'notes', '.obsidian', 'appearance.json'), JSON.stringify({ theme: 'obsidian', accentColor: '#9B5DE5' }, null, 2) + '\n')
+writeFileSync(join(ROOT, 'notes', '.obsidian', 'appearance.json'), JSON.stringify({ theme: 'obsidian', accentColor: '#9B5DE5', enabledCssSnippets: ['scaleflow-neon'] }, null, 2) + '\n')
 
 console.log(`${units.length} notes · ${asks.length} demandes · ${fileMap.size} fichiers → notes/ScaleFlow/`)

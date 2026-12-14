@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, run_reel, ServerPlan, locToServer, irt_server_runs, irt_server_logs, cancel_requested, irt_workers, run_cmd, C_sf-irt-worker_worker_env, irt_claim_run, api/iremotech, runServerPhone, substitute, wsubst, substituteMedia, used_count, subTaken, pickSet, phoneFileNames, filename, imgName, post_runs, sf_team, RunResult, retryPlan, total, wskip, progress_planned, progress_skipped, ignoredOf, listDrift, allLines, phoneCounts, linkNotEligibleShown, linkNotAllowed_dev, LINK_NOT_ALLOWED_MSG, runDiagnostic, fetchRunPlan, resumeInterrupted, resumePlan]
 source: CLAUDE.md
 ---
 

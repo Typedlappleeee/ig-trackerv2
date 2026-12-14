@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, RoutinePhone_containers, list_accounts, buildRoutinePlan, scanDrift, wrread, wrsetconts, realignTargets, dropped, tooNewToPost, accountSince, accountAddedAt, team_since, team_added, wrteam, team_oldAccs, added, ServerPhone_newSkipped, PresetPhone_fresh, refineDrift, wrseen, sf_seen, listDrift, noteRead, noteSeenRead, detectConts, seenSt, recalSeen, noteSeen, domaine/lucia, updateDevContainers, autoSynced]
 source: CLAUDE.md
 ---
 

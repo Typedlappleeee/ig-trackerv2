@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, espaces-interface]
+tags: [espaces-interface, post_runs, onlyDevicesRuns, useHubData, weekPosts, onlyIrtRuns, details_0_action, irt, posting]
 source: CLAUDE.md
 ---
 

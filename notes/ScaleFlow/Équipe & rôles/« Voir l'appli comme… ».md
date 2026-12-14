@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, equipe-roles]
+tags: [equipe-roles, canPreview, PREVIEW_ROLES, orgReal, licReal, license, previewOrg, previewLicense, AppInner, sessionStorage, sf-view-as, irtAllowed, sf-creator]
 source: CLAUDE.md
 ---
 

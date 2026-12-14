@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, sameUsername, kenza_fr1, kenza_fr2, switchAccountByVision, all_find, usernameDistance, lina, lina2, closestUsername, profileHeaderUsername]
 source: CLAUDE.md
 ---
 

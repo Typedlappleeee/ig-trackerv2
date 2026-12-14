@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, durationInRect, cellIsVideo, brainSeesVideo, postViaReelGallery, postViaPostMode, MEDIA_WAITS, MEDIA_NOT_ARRIVED, storyMediaOk, media, postStoryByVision, runServerPhone, STORY_MEDIA_NOT_ARRIVED]
 source: CLAUDE.md
 ---
 

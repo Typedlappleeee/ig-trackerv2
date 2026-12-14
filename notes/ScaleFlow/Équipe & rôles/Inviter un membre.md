@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, equipe-roles]
+tags: [equipe-roles, profiles_select, profiles, invite, is_org_admin, auth_users, member, perm_overrides_creator, added, exists, no_account]
 source: CLAUDE.md
 ---
 

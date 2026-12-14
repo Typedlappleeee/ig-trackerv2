@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark, postInstagramStory, encodeJPEG, scheduled_posts_result_story_progress_done, task_type_story, steps]
 source: CLAUDE.md
 ---
 

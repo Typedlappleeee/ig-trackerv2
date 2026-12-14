@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, autres-services]
+tags: [autres-services, blowDuo, license_keys_blowsome, sf_duoplus_keys, DuoPlus-API-Key, api/v1/cloudPhone/list_powerOn_powerOff_command, command, curl, sshExecError, ShareHandlerActivity, clips_right_action_button, caption_input_text_view, metadata_location_first_row, row_venue_title, add_location_button, share_button, com_android_adbkeyboard, ADB_INPUT_B64, createAccount, numberpicker_input, button1]
 source: CLAUDE.md
 ---
 

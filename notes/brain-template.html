@@ -4,90 +4,146 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cerveau ScaleFlow</title>
-<!-- Modèle de la page « Cerveau ScaleFlow.html » : rempli par node notes/build-vault.mjs (ne pas ouvrir celui-ci). -->
+<!-- Modèle de « Cerveau ScaleFlow.html » : rempli par node notes/build-vault.mjs (les données remplacent le marqueur DATA du script « data »). -->
 <style>
-  :root { --bg: #05070d; --ink: #e8ecf4; --muted: #8b93a7; --card: rgba(14, 18, 30, 0.78); --edge: rgba(255,255,255,0.08); }
+  :root { --ink: #eef1f8; --muted: #8e97ad; --card: rgba(10, 13, 26, 0.72); --edge: rgba(255,255,255,0.09); }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, "Segoe UI", system-ui, -apple-system, sans-serif; overflow: hidden; }
-  body { background: radial-gradient(1200px 800px at 50% 45%, #0e1630 0%, #070a14 55%, #04050a 100%); }
-  #graph { position: fixed; inset: 0; }
-  .card { position: fixed; background: var(--card); border: 1px solid var(--edge); border-radius: 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 10px 40px rgba(0,0,0,0.45); }
-  #hud { top: 16px; left: 16px; width: 300px; max-width: calc(100vw - 32px); padding: 16px; }
-  h1 { margin: 0; font-size: 18px; letter-spacing: 0.2px; }
-  h1 span { background: linear-gradient(90deg, #9B5DE5, #4CC9F0, #E9C46A); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 2px 0; }
-  .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  html, body { margin: 0; height: 100%; background: #03040a; color: var(--ink); font: 14px/1.45 Inter, "Segoe UI", system-ui, -apple-system, sans-serif; overflow: hidden; }
+  #bg, #graph { position: fixed; inset: 0; }
+  .card { position: fixed; background: var(--card); border: 1px solid var(--edge); border-radius: 16px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 50px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.04); }
+  #hud { top: 16px; left: 16px; width: 310px; max-width: calc(100vw - 32px); padding: 16px; }
+  h1 { margin: 0; font-size: 19px; letter-spacing: 0.3px; }
+  h1 .tt { background: linear-gradient(90deg, #C77DFF, #4CC9F0, #06D6A0, #E9C46A, #F15BB5, #C77DFF); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; padding: 2px 0; animation: shine 8s linear infinite; }
+  @keyframes shine { to { background-position: 300% 0; } }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #7df9c6; margin-left: 8px; vertical-align: 2px; letter-spacing: 0.6px; }
+  .live i { width: 7px; height: 7px; border-radius: 50%; background: #2bffa8; box-shadow: 0 0 10px #2bffa8; animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+  .meter { background: rgba(255,255,255,0.04); border: 1px solid var(--edge); border-radius: 10px; padding: 7px 8px; }
+  .meter b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .meter span { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
   #q { width: 100%; margin-top: 12px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--edge); background: rgba(255,255,255,0.05); color: var(--ink); font: inherit; outline: none; }
-  #q:focus { border-color: rgba(155,93,229,0.7); box-shadow: 0 0 0 3px rgba(155,93,229,0.18); }
+  #q:focus { border-color: rgba(199,125,255,0.7); box-shadow: 0 0 0 3px rgba(199,125,255,0.18); }
   #legwrap summary { margin-top: 10px; color: var(--muted); font-size: 12px; cursor: pointer; }
-  #legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  #legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(255,255,255,0.04); color: var(--ink); font: 12px/1.3 inherit; cursor: pointer; user-select: none; }
-  .chip i { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
   .chip b { color: var(--muted); font-weight: 500; }
-  .chip.off { opacity: 0.35; }
-  #panel { top: 16px; right: 16px; width: 360px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; display: none; }
+  .chip.off { opacity: 0.3; }
+  .row { display: flex; gap: 6px; margin-top: 10px; }
+  .tog { flex: 1; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--edge); background: rgba(255,255,255,0.04); color: var(--ink); font: 12px inherit; cursor: pointer; }
+  .tog.on { border-color: rgba(43,255,168,0.5); color: #7df9c6; }
+  #ticker { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(900px, calc(100vw - 32px)); padding: 9px 16px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ticker em { font-style: normal; color: #7df9c6; margin-right: 6px; }
+  #panel { top: 16px; right: 16px; width: 370px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; display: none; }
   #panel.open { display: block; }
-  #panel h2 { margin: 6px 0 8px; font-size: 17px; line-height: 1.3; }
+  #panel h2 { margin: 6px 0 8px; font-size: 17px; line-height: 1.3; word-break: break-word; }
   #panel .txt { color: #c9cfdd; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
   #panel .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
   #panel .tag i { width: 8px; height: 8px; border-radius: 50%; }
   #panel .x { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; }
-  #panel h3 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+  #panel h3 { margin: 16px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
   #panel ul { list-style: none; margin: 0; padding: 0; }
   #panel li { padding: 5px 8px; border-radius: 8px; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 13px; }
   #panel li:hover { background: rgba(255,255,255,0.06); }
   #panel li i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-  .btn { display: inline-block; margin-top: 14px; padding: 8px 12px; border-radius: 10px; background: linear-gradient(90deg, #7b3fe4, #9B5DE5); color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; }
-  #hint { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 12px; pointer-events: none; text-align: center; padding: 0 16px; }
+  .btn { display: inline-block; margin-top: 14px; padding: 8px 12px; border-radius: 10px; background: linear-gradient(90deg, #7b3fe4, #C77DFF); color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; box-shadow: 0 0 20px rgba(199,125,255,0.35); }
   @media (max-width: 700px) {
-    #hud { width: auto; right: 16px; }
+    #hud { width: auto; right: 16px; padding: 12px; }
+    .meters { display: none; }
     #panel { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-width: none; max-height: 55vh; border-radius: 16px 16px 0 0; }
-    #hint { display: none; }
+    #ticker { bottom: 10px; font-size: 12px; }
   }
+  @media (prefers-reduced-motion: reduce) { h1 .tt, .live i { animation: none; } }
 </style>
 </head>
 <body>
+<canvas id="bg"></canvas>
 <div id="graph"></div>
 <div id="hud" class="card">
-  <h1><span>Cerveau ScaleFlow</span></h1>
+  <h1><span class="tt">Cerveau ScaleFlow</span><span class="live"><i></i>EN DIRECT</span></h1>
   <div class="sub" id="stats"></div>
-  <input id="q" type="search" placeholder="Chercher une note, un fichier…" autocomplete="off">
-  <details id="legwrap" open><summary>Rubriques</summary><div id="legend"></div></details>
+  <div class="meters">
+    <div class="meter"><b id="mSig">0</b><span>signaux / s</span></div>
+    <div class="meter"><b id="mAct">0</b><span>neurones actifs</span></div>
+    <div class="meter"><b id="mThk">0</b><span>pensées</span></div>
+  </div>
+  <input id="q" type="search" placeholder="Chercher une note, une fonction…" autocomplete="off">
+  <div class="row"><button class="tog on" id="tThink">⚡ Réflexion : oui</button><button class="tog" id="tFit">⤢ Tout voir</button></div>
+  <details id="legwrap" open><summary>Zones du cerveau</summary><div id="legend"></div></details>
 </div>
+<div id="ticker" class="card"><em>⚡ Réflexion</em><span id="tk">démarrage…</span></div>
 <div id="panel" class="card" aria-live="polite">
   <button class="x" id="close" aria-label="Fermer">×</button>
   <div class="tag" id="ptag"></div>
   <h2 id="ptitle"></h2>
   <div class="txt" id="ptext"></div>
   <a class="btn" id="pobs" href="#">Ouvrir dans Obsidian</a>
-  <h3>Reliée à</h3>
+  <h3>Connectée à</h3>
   <ul id="plinks"></ul>
 </div>
-<div id="hint">Survole un point pour voir ses liens · clic pour l'ouvrir · molette pour zoomer</div>
 
 <script id="data" type="application/json">/*DATA*/null</script>
 <script src="https://cdn.jsdelivr.net/npm/force-graph@1.49.6/dist/force-graph.min.js"></script>
 <script>
 (function () {
   var D = JSON.parse(document.getElementById('data').textContent || 'null')
-  if (!D || !window.ForceGraph) { document.getElementById('hint').textContent = 'Graphe indisponible (connexion internet nécessaire pour la 1re ouverture).'; return }
+  if (!D || !window.ForceGraph) { document.getElementById('tk').textContent = 'Graphe indisponible : connexion internet nécessaire pour la 1re ouverture.'; return }
+  var REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches
   var G = D.groups, nodes = D.nodes, links = D.links
-  var nb = nodes.map(function () { return new Set() }), deg = nodes.map(function () { return 0 })
-  links.forEach(function (l) { nb[l.source].add(l.target); nb[l.target].add(l.source); deg[l.source]++; deg[l.target]++ })
-  var HUB = { accueil: 11 }
+  var adj = nodes.map(function () { return [] })
+  links.forEach(function (l, i) { l.i = i; l.ph = Math.random() * 6.283; l.flash = 0; adj[l.source].push(l); adj[l.target].push(l) })
   nodes.forEach(function (n) {
-    n.deg = deg[n.id]
-    n.r = HUB[n.group] || (n.name === n.group ? 7.5 : (n.group === 'code' || n.group === 'demande') ? 1.6 + Math.sqrt(n.deg) * 0.7 : 2.4 + Math.sqrt(n.deg) * 1.15)
+    n.deg = adj[n.id].length
     n.hub = n.group === 'accueil' || n.name === n.group
+    var small = n.group === 'code' || n.group === 'demande' || n.group === 'concept'
+    n.r = n.group === 'accueil' ? 12 : n.hub ? 8 : small ? 1.1 + Math.sqrt(n.deg) * 0.55 : 2.6 + Math.sqrt(n.deg) * 1.05
+    n.ph = Math.random() * 6.283; n.fl = 0; n.small = small
+    n.amp = small ? 2.2 : n.hub ? 0.6 : 1.2
   })
-  var hidden = new Set(), hoverN = null, focusN = null, hl = new Set(), hlLinks = new Set(), matches = new Set()
   function col(g) { return (G[g] && G[g].color) || '#8D99AE' }
   function ncol(n) { return n.c || col(n.group) }
-  function rgba(hex, a) { var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')' }
+  function rgb(hex) { var n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255] }
+  function rgba(hex, a) { var c = rgb(hex); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')' }
   function norm(s) { return (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase() }
 
-  // Légende
+  // Halo pré-dessiné par couleur (rapide même avec des milliers de neurones)
+  var sprites = {}
+  function sprite(hex) {
+    if (sprites[hex]) return sprites[hex]
+    var c = document.createElement('canvas'); c.width = c.height = 96; var x = c.getContext('2d')
+    var g = x.createRadialGradient(48, 48, 0, 48, 48, 48)
+    g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.12, rgba(hex, 0.95)); g.addColorStop(0.35, rgba(hex, 0.32)); g.addColorStop(1, rgba(hex, 0))
+    x.fillStyle = g; x.fillRect(0, 0, 96, 96); return (sprites[hex] = c)
+  }
+
+  // ---------- Fond : nébuleuse + étoiles ----------
+  var bg = document.getElementById('bg'), bx = bg.getContext('2d'), stars = []
+  function sizeBg() { bg.width = innerWidth * devicePixelRatio; bg.height = innerHeight * devicePixelRatio; bx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0) }
+  sizeBg()
+  for (var i = 0; i < 260; i++) stars.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.2 + 0.2, ph: Math.random() * 6.283, v: 0.002 + Math.random() * 0.006 })
+  function drawBg(t) {
+    var w = innerWidth, h = innerHeight
+    bx.fillStyle = '#03040a'; bx.fillRect(0, 0, w, h)
+    var blobs = [['#5b2bd6', 0.35, 0.4, 0.55], ['#0b7fa8', 0.68, 0.55, 0.5], ['#a8237a', 0.55, 0.2, 0.35], ['#1d8f6b', 0.3, 0.78, 0.35]]
+    blobs.forEach(function (b, k) {
+      var x = w * (b[1] + Math.sin(t / 9000 + k) * 0.04), y = h * (b[2] + Math.cos(t / 11000 + k * 2) * 0.04), R = Math.max(w, h) * b[3]
+      var g = bx.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, rgba(b[0], 0.16 + 0.05 * Math.sin(t / 2500 + k))); g.addColorStop(1, 'rgba(0,0,0,0)')
+      bx.fillStyle = g; bx.fillRect(0, 0, w, h)
+    })
+    stars.forEach(function (s) {
+      s.y -= s.v / 60; if (s.y < 0) s.y = 1
+      bx.globalAlpha = 0.25 + 0.6 * (0.5 + 0.5 * Math.sin(t / 900 + s.ph))
+      bx.fillStyle = '#cfe3ff'; bx.beginPath(); bx.arc(s.x * w, s.y * h, s.r, 0, 6.283); bx.fill()
+    })
+    bx.globalAlpha = 1
+  }
+
+  // ---------- Légende ----------
+  var hidden = new Set(), counts = {}
+  nodes.forEach(function (n) { counts[n.group] = (counts[n.group] || 0) + 1 })
   if (matchMedia('(max-width: 700px)').matches) document.getElementById('legwrap').open = false
-  var counts = {}; nodes.forEach(function (n) { counts[n.group] = (counts[n.group] || 0) + 1 })
   var legend = document.getElementById('legend')
   Object.keys(G).forEach(function (g) {
     if (!counts[g]) return
@@ -99,12 +155,16 @@
     c.onclick = function () { if (hidden.has(g)) hidden.delete(g); else hidden.add(g); c.classList.toggle('off'); graph.nodeVisibility(graph.nodeVisibility()) }
     legend.appendChild(c)
   })
-  document.getElementById('stats').textContent = nodes.length + ' points · ' + links.length + ' liens · ' + D.built
+  document.getElementById('stats').textContent = nodes.length + ' neurones · ' + links.length + ' connexions · ' + D.built
 
+  // ---------- Graphe ----------
+  var hl = new Set(), hlLinks = new Set(), matches = new Set(), hoverN = null, focusN = null, T = 0
   function setHighlight(n) {
     hl.clear(); hlLinks.clear()
-    if (n) { hl.add(n); nb[n.id].forEach(function (id) { hl.add(nodes[id]) }); links.forEach(function (l) { if (l.source === n || l.target === n) hlLinks.add(l) }) }
+    if (n) { hl.add(n); adj[n.id].forEach(function (l) { hlLinks.add(l); hl.add(l.source === n ? l.target : l.source) }) }
   }
+  function px(n) { return n.x + Math.sin(T / 1300 + n.ph) * n.amp }
+  function py(n) { return n.y + Math.cos(T / 1700 + n.ph * 1.3) * n.amp }
   var el = document.getElementById('graph')
   var graph = ForceGraph()(el)
     .graphData({ nodes: nodes, links: links })
@@ -112,87 +172,143 @@
     .nodeId('id')
     .nodeVal(function (n) { return n.r * n.r })
     .nodeRelSize(1)
+    .autoPauseRedraw(false)
     .nodeVisibility(function (n) { return !hidden.has(n.group) })
     .linkVisibility(function (l) { return !hidden.has(l.source.group) && !hidden.has(l.target.group) })
-    .linkColor(function (l) {
+    .linkCanvasObjectMode(function () { return 'replace' })
+    .linkCanvasObject(function (l, ctx, scale) {
+      var s = l.source, t = l.target; if (!isFinite(s.x) || !isFinite(t.x)) return
       var on = hl.size ? hlLinks.has(l) : true
-      return rgba(ncol(l.source), on ? (hl.size ? 0.8 : 0.24) : 0.03)
+      var shimmer = 0.55 + 0.45 * Math.sin(T / 650 + l.ph)
+      var a = on ? (hl.size ? 0.95 : (s.small && t.small ? 0.10 : 0.20) * shimmer) : 0.025
+      a = Math.min(1, a + l.flash * 0.9)
+      var x1 = px(s), y1 = py(s), x2 = px(t), y2 = py(t)
+      var g = ctx.createLinearGradient(x1, y1, x2, y2)
+      g.addColorStop(0, rgba(ncol(s), a)); g.addColorStop(1, rgba(ncol(t), a))
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.strokeStyle = g; ctx.lineWidth = ((hlLinks.has(l) ? 1.6 : 0.55) + l.flash * 2.2) / Math.sqrt(Math.max(scale, 0.3))
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke()
+      ctx.globalCompositeOperation = 'source-over'
+      if (l.flash > 0.01) l.flash *= 0.955; else l.flash = 0
     })
-    .linkWidth(function (l) { return hlLinks.has(l) ? 1.4 : 0.5 })
-    .linkDirectionalParticles(function (l) { return hlLinks.has(l) ? 2 : 0 })
-    .linkDirectionalParticleWidth(2.2)
-    .linkDirectionalParticleSpeed(0.006)
-    .linkDirectionalParticleColor(function (l) { return ncol(l.source) })
+    .linkDirectionalParticles(function (l) { return hlLinks.has(l) ? 3 : 0 })
+    .linkDirectionalParticleWidth(function (l) { return hlLinks.has(l) ? 2.4 : 3.2 })
+    .linkDirectionalParticleSpeed(function () { return 0.018 })
+    .linkDirectionalParticleColor(function () { return '#ffffff' })
     .nodeCanvasObjectMode(function () { return 'replace' })
     .nodeCanvasObject(function (n, ctx, scale) {
-      if (!isFinite(n.x) || !isFinite(n.y) || !isFinite(n.r)) return
-      var c = ncol(n), dim = (hl.size && !hl.has(n)) || (matches.size && !matches.has(n))
-      var a = dim ? 0.12 : 1
-      // halo
-      var g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r * 4)
-      g.addColorStop(0, rgba(c, 0.6 * a)); g.addColorStop(0.35, rgba(c, 0.18 * a)); g.addColorStop(1, rgba(c, 0))
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 4, 0, 2 * Math.PI); ctx.fill()
-      // cœur
-      ctx.fillStyle = rgba(c, a); ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 2 * Math.PI); ctx.fill()
-      if (n === focusN || matches.has(n)) { ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.2 / scale; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 2 / scale, 0, 2 * Math.PI); ctx.stroke() }
-      // étiquette
-      var show = n.hub ? scale > 0.35 : (hl.has(n) || matches.has(n) || scale > (n.group === 'code' || n.group === 'demande' ? 4.2 : 2.3))
+      if (!isFinite(n.x) || !isFinite(n.y)) return
+      var c = ncol(n), x = px(n), y = py(n)
+      var dim = (hl.size && !hl.has(n)) || (matches.size && !matches.has(n))
+      var tw = 0.72 + 0.28 * Math.sin(T / 520 + n.ph)
+      var a = dim ? 0.1 : Math.min(1, tw + n.fl)
+      var R = n.r * (n.small ? 5.5 : 4.6) * (1 + n.fl * 1.4)
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.globalAlpha = a
+      ctx.drawImage(sprite(c), x - R, y - R, R * 2, R * 2)
+      ctx.globalAlpha = 1
+      ctx.globalCompositeOperation = 'source-over'
+      if (n === focusN || matches.has(n)) { ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.2 / scale; ctx.beginPath(); ctx.arc(x, y, n.r * 1.6 + 2 / scale, 0, 6.283); ctx.stroke() }
+      var show = n.hub ? scale > 0.25 : (hl.has(n) && (!n.small || hl.size < 40)) || matches.has(n) || n === focusN || scale > (n.small ? 5 : 2.2)
       if (show && !dim) {
-        var fs = (n.hub ? 15 : 11) / Math.max(scale, 0.6)
-        ctx.font = (n.hub ? '600 ' : '') + fs + 'px Inter, Segoe UI, system-ui, sans-serif'
+        var fs = (n.hub ? (n.group === 'accueil' ? 17 : 15) : 11) / Math.max(scale, 0.5)
+        ctx.font = (n.hub ? '700 ' : '500 ') + fs + 'px Inter, Segoe UI, system-ui, sans-serif'
         ctx.textAlign = 'center'; ctx.textBaseline = 'top'
-        ctx.fillStyle = n.hub ? 'rgba(255,255,255,0.95)' : 'rgba(232,236,244,0.85)'
-        ctx.fillText(n.name, n.x, n.y + n.r + 2 / scale)
+        ctx.shadowColor = c; ctx.shadowBlur = n.hub ? 14 : 6
+        ctx.fillStyle = n.hub ? '#ffffff' : 'rgba(238,241,248,0.9)'
+        ctx.fillText(n.name, x, y + n.r * 1.6 + 3 / scale)
+        ctx.shadowBlur = 0
       }
+      if (n.fl > 0.01) n.fl *= 0.94; else n.fl = 0
     })
-    .nodePointerAreaPaint(function (n, color, ctx) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(n.x, n.y, Math.max(n.r, 4), 0, 2 * Math.PI); ctx.fill() })
+    .nodePointerAreaPaint(function (n, color, ctx) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(n.x, n.y, Math.max(n.r * 1.6, 5), 0, 6.283); ctx.fill() })
     .onNodeHover(function (n) { el.style.cursor = n ? 'pointer' : ''; hoverN = n; setHighlight(n || focusN) })
     .onNodeClick(function (n) { openNode(n, true) })
     .onBackgroundClick(function () { closePanel() })
-    .autoPauseRedraw(false)
-    .cooldownTicks(400)
-    .warmupTicks(60)
-  graph.d3Force('charge').strength(function (n) { return n.hub ? -260 : (n.group === 'code' || n.group === 'demande') ? -18 : -55 })
-  graph.d3Force('link').distance(function (l) { return (l.source.hub || l.target.hub) ? 70 : (l.source.group === l.target.group ? 26 : 48) }).strength(function (l) { return l.source.group === l.target.group ? 0.5 : 0.12 })
+    .onRenderFramePre(function () { T = performance.now() })
+    .cooldownTicks(500)
+  graph.d3Force('charge').strength(function (n) { return n.group === 'accueil' ? -900 : n.hub ? -420 : n.small ? -14 : -70 }).distanceMax(900)
+  graph.d3Force('link').distance(function (l) {
+    if (l.source.hub || l.target.hub) return 85
+    if (l.source.small || l.target.small) return 16 + (l.i % 7) * 2
+    return l.source.group === l.target.group ? 30 : 70
+  }).strength(function (l) { var sm = l.source.small ? l.source : l.target.small ? l.target : null; return sm ? (adj[sm.id].length > 1 ? 0.08 : 0.7) : l.source.group === l.target.group ? 0.45 : 0.1 })
   var fitted = false
-  graph.onEngineStop(function () { if (!fitted) { fitted = true; graph.zoomToFit(800, 60) } })
-  setTimeout(function () { if (!fitted) graph.zoomToFit(600, 60) }, 1600)
-  window.addEventListener('resize', function () { graph.width(innerWidth).height(innerHeight) })
+  graph.onEngineStop(function () { if (!fitted) { fitted = true; graph.zoomToFit(900, 40) } })
+  setTimeout(function () { if (!fitted) graph.zoomToFit(700, 40) }, 2200)
+  addEventListener('resize', function () { sizeBg(); graph.width(innerWidth).height(innerHeight) })
+  ;(function loop(t) { drawBg(t); requestAnimationFrame(loop) })(0)
 
-  // Panneau
+  // ---------- Réflexion : des signaux qui se propagent de neurone en neurone ----------
+  var thinking = !REDUCE, sig = 0, sigLast = 0, thoughts = 0
+  var big = nodes.filter(function (n) { return !n.small })
+  function pick() { var tot = 0; big.forEach(function (n) { tot += n.deg + 2 }); var r = Math.random() * tot; for (var i = 0; i < big.length; i++) { r -= big[i].deg + 2; if (r <= 0) return big[i] } return big[0] }
+  function fire(n, depth, from, chainRef) {
+    if (!thinking || hidden.has(n.group)) return
+    n.fl = 1
+    if (!n.small && chainRef && chainRef.length < 6) { chainRef.push(n.name); document.getElementById('tk').textContent = chainRef.join('  →  ') }
+    if (depth <= 0) return
+    var out = adj[n.id].filter(function (l) { var m = l.source === n ? l.target : l.source; return m !== from && !hidden.has(m.group) })
+    out.sort(function () { return Math.random() - 0.5 })
+    out.slice(0, depth >= 3 ? 4 : 3).forEach(function (l, k) {
+      var m = l.source === n ? l.target : l.source
+      l.flash = 1; sig++
+      if (l.source === n) graph.emitParticle(l)
+      setTimeout(function () { fire(m, m.small ? 0 : depth - 1, n, k === 0 ? chainRef : null) }, 620 + Math.random() * 260)
+    })
+  }
+  function think() {
+    if (thinking) { thoughts++; fire(pick(), 3 + (Math.random() < 0.35 ? 1 : 0), null, []) }
+    setTimeout(think, 650 + Math.random() * 700)
+  }
+  setTimeout(think, 1500)
+  setInterval(function () {
+    document.getElementById('mSig').textContent = sig - sigLast
+    sigLast = sig
+    var act = 0; nodes.forEach(function (n) { if (n.fl > 0.08) act++ })
+    document.getElementById('mAct').textContent = act
+    document.getElementById('mThk').textContent = thoughts
+  }, 1000)
+  var tThink = document.getElementById('tThink')
+  function showThink() { tThink.classList.toggle('on', thinking); tThink.textContent = thinking ? '⚡ Réflexion : oui' : '⚡ Réflexion : non' }
+  tThink.onclick = function () { thinking = !thinking; showThink() }
+  showThink()
+  document.getElementById('tFit').onclick = function () { graph.zoomToFit(800, 40) }
+
+  // ---------- Panneau ----------
   var panel = document.getElementById('panel')
   function openNode(n, center) {
-    focusN = n; setHighlight(n)
-    document.getElementById('ptag').innerHTML = ''
-    var i = document.createElement('i'); i.style.background = col(n.group); i.style.boxShadow = '0 0 8px ' + col(n.group)
+    focusN = n; setHighlight(n); fire(n, 2, null, null)
+    var tag = document.getElementById('ptag'); tag.innerHTML = ''
+    var i = document.createElement('i'); i.style.background = ncol(n); i.style.boxShadow = '0 0 10px ' + ncol(n)
     var t = document.createElement('span'); t.textContent = (G[n.group] && G[n.group].label) || n.group
-    document.getElementById('ptag').append(i, t)
+    tag.append(i, t)
     document.getElementById('ptitle').textContent = n.name
     document.getElementById('ptext').textContent = n.text || ''
-    document.getElementById('pobs').href = 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' + encodeURIComponent('ScaleFlow/' + n.path)
+    var ob = document.getElementById('pobs')
+    if (n.path) { ob.style.display = ''; ob.href = 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' + encodeURIComponent('ScaleFlow/' + n.path) } else ob.style.display = 'none'
     var ul = document.getElementById('plinks'); ul.innerHTML = ''
-    Array.from(nb[n.id]).map(function (id) { return nodes[id] }).sort(function (a, b) { return b.deg - a.deg }).forEach(function (m) {
-      var li = document.createElement('li'); var d = document.createElement('i'); d.style.background = ncol(m)
+    adj[n.id].map(function (l) { return l.source === n ? l.target : l.source }).sort(function (a, b) { return (a.small - b.small) || (b.deg - a.deg) }).slice(0, 80).forEach(function (m) {
+      var li = document.createElement('li'); var d = document.createElement('i'); d.style.background = ncol(m); d.style.boxShadow = '0 0 6px ' + ncol(m)
       var s = document.createElement('span'); s.textContent = m.name; li.append(d, s)
       li.onclick = function () { openNode(m, true) }; ul.appendChild(li)
     })
     panel.classList.add('open')
-    if (center) { graph.centerAt(n.x, n.y, 700); graph.zoom(Math.max(graph.zoom(), 2.6), 700) }
+    if (center) { graph.centerAt(n.x, n.y, 700); graph.zoom(Math.max(graph.zoom(), 2.4), 700) }
   }
   function closePanel() { focusN = null; setHighlight(hoverN); panel.classList.remove('open') }
   document.getElementById('close').onclick = closePanel
   addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel() })
 
-  // Recherche
+  // ---------- Recherche ----------
   var q = document.getElementById('q')
   q.addEventListener('input', function () {
     var v = norm(q.value.trim()); matches.clear()
-    if (v.length >= 2) nodes.forEach(function (n) { if (norm(n.name).indexOf(v) >= 0 || norm(n.text).indexOf(v) >= 0) matches.add(n) })
+    if (v.length >= 2) nodes.forEach(function (n) { if (norm(n.name).indexOf(v) >= 0) matches.add(n) })
   })
   q.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' || !matches.size) return
-    var v = norm(q.value.trim()), best = null
-    matches.forEach(function (n) { if (!best || (norm(n.name).indexOf(v) >= 0 && norm(best.name).indexOf(v) < 0) || n.deg > best.deg && (norm(n.name).indexOf(v) >= 0) === (norm(best.name).indexOf(v) >= 0)) best = n })
+    var best = null; matches.forEach(function (n) { if (!best || (best.small && !n.small) || (best.small === n.small && n.deg > best.deg)) best = n })
     if (best) openNode(best, true)
   })
 })()

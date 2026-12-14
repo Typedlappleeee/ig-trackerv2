@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, genjutsu]
+tags: [genjutsu, generateur-prompts_vercel_app, api/hf, x-mot-de-passe, sf_genjutsu_access, depart, jeton, garder, show_reference_elements, media_import_url, generate_video, hf_mult_motion_control, jobs_wait, job_display, ig_video, video_garder, sf-gj-jobs, saveJobs, genjutsu_renders, genjutsu_jobs, setJobsSpace, syncJobs, mergeJobs, isMine, sent, listEachAccount, pickRefAccount, ref, REF_ACCOUNT_ROW, genjutsu_model_layout, refAccount, storeOriginal, originalSaved, api/v1/tools/spoof, SpoofPlan_count, engine, tools/list, wan3_0, trimForWan, video_depot, sf-gj-trims]
 source: CLAUDE.md
 ---
 

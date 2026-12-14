@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark, geelarkFetch, window_electronAPI_geelarkRequest, net_fetch, electron-app/api/_js, groq_js, AUDIT-COMPLET-JUILLET2026_md]
 source: CLAUDE.md
 ---
 

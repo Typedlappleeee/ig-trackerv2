@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, marketOf]
 source: CLAUDE.md
 ---
 

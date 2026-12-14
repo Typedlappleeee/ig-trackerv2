@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, banque]
+tags: [banque, Parent/Enfant, content_bank_folder, folderTree, isWithin, renamedPath, BankPicker, flowEngine, sf-bank-undo-del]
 source: CLAUDE.md
 ---
 

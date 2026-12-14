@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, architecture]
+tags: [architecture, supabase/migrations, electron-app/schema_sql, phones, content_bank, caption_bank, scheduled_posts, recurring_tasks, post_runs, org_id, user_id, CREDIT_COSTS, startCreditRun, settle, tintin_aunea_gmail_com]
 source: CLAUDE.md
 ---
 

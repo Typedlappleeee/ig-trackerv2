@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, genjutsu]
+tags: [genjutsu, hf_login_status_fetch_logout, window_sfDesktop_hf, persist_hf-_id, hf_fetch, higgsfield_ai, T_l_chargements/higgsfield-calibrage-_json, fnf-api-gw_higgsfield_ai, sf-hf-local]
 source: CLAUDE.md
 ---
 

@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, banque]
+tags: [banque, model, setFolderTag, MODEL_SUBS, bankMode, sf-bank-mode, inScope, sf-bank-model, baseTitle, stackCopies, sf-bank-hideposted2, proposeModelMoves, videos/_espace_/logos, thumbnail_path, setFolderLogo, bank_other, OTHER_TAG, market_fr_us_de_universal, marketsOfTags, UNIVERSAL, toggleMarket, marketShows, groupModelsByMarket, sf-bank-mkt, bankTemplate, irtTeam, parseTemplate, templatePaths, useBankModels, loadBankModels, groupFolders, body, BankPicker, main, isSpoofCopy, deleted_at, spoof-src, respoofIfNoCopyLeft, sf-bank-spoof-n, api/v1/tools/spoof]
 source: CLAUDE.md
 ---
 

@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, irtSeen, useIrtVisible]
 source: CLAUDE.md
 ---
 

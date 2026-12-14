@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, WIN_MIN_VIEWS, ratio, baselineOf, dueToday, recordRepost, REPOST_OK_RATIO, REPOST_OK_MIN, sf_reposts, iremotech_device_meta, mergeReposts, pullReposts, saveReposts, updateRepostState, winnerFolder, COPY_STOCK, prepAt, readyCopies, run_reel, winJobs, buildRoutinePlan, env_reposts, env_markReposts, wrreposts, wrrepostMark, setRepostEnabled, enabled, enabledAt, legacyEnabled, stopWinner, reposting]
 source: CLAUDE.md
 ---
 

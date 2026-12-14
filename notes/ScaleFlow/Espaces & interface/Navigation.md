@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, espaces-interface]
+tags: [espaces-interface, AppInner, goSpace, last, setPage, onNavigate, setInfra, PageKey, TITLES, navFor]
 source: CLAUDE.md
 ---
 

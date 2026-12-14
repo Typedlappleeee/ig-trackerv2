@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, setupLink, setupLinkReplace, launchOn_link, linkOf, domaine/nomducompte, setBioLinkOnEditProfile, setupProfileByVision, linkReplace, already, replace, text, sameBioLink, bioLinksPage, ServerOpts_setupLink, job_link, setupPhone, openEditProfile, bioUrls, bio_links_url, external_url, IgStat_bio, compactStat, other, none, GETMYSOCIAL_KEY, no_key, fetchGms, gmsOf, CrmAccount_gms, IrtAccounts, bioInfo, bioLinkText, runSetup, sf_biolink, iremotech_device_meta, saveBioMark, pullBioMarks, bioMarks, biolink, wbiolink]
 source: CLAUDE.md
 ---
 

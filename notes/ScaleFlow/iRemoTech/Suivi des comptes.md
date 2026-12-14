@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, irtResultats, buildRows, TODOS, post_runs, SEGMENTS, inSegment, sf-irt-crm-seg, groupRows, sf-irt-crm-group, sortRows, toCsv, onLink, setLink, sf_crm, iremotech_device_meta, onLaunch, launchOn, selConts, CrmInbox, useCrmRows, phonePicker, chipDense, sf-irt-chip-dense, Hint, select, LaunchBar, preflight_kind, detecting, detectMany, NEW_1D, NEW_3D, ServerTimeline, dayPlan, ServerFailures, failureCauses, useState, useMemo, useEffect, return, dataReady]
 source: CLAUDE.md
 ---
 

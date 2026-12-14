@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, grantPhotoAccessIfAsked, photoAlertTarget, iosAlertStep, photoDeniedLink, cameraSheet, photoExplainer, double_tap, photoJustGranted, brainNavigate, photoPromptShown, parseBrain, allowPhotos, brainGrantPhotos, reelGalleryEmpty, photoBlocked, PHOTO_BLOCKED_MSG, phoneAlerts, finishPostFromGallery, screenKey, sameScreen, otherAppOpened, lastSnapError, snapErrorLabel, openInstagramApp, long_press]
 source: CLAUDE.md
 ---
 

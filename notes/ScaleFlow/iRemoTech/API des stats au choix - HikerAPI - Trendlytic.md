@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, statsApi, setStatsApi, sf-irt-stats-api, X-Api-Key, TRENDLYTIC_KEY, api/help, api/reels/_u_limit_12, api/stories/_u, maxDuration, user_not_found, user_private, no_tokens, cta_count, is_cta, buildStat, fromTrendlytic]
 source: CLAUDE.md
 ---
 

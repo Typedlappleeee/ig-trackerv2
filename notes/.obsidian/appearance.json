@@ -1,4 +1,7 @@
 {
   "theme": "obsidian",
-  "accentColor": "#9B5DE5"
+  "accentColor": "#9B5DE5",
+  "enabledCssSnippets": [
+    "scaleflow-neon"
+  ]
 }

@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, architecture]
+tags: [architecture, api, ANTHROPIC_API_KEY, CLAUDE_MODEL, claude-haiku-5-5, CLAUDE_EFFORT, generateMarketCaptions, generateBios, setVisionBrainClaude, CLAUDE_BRAIN_MODEL, claude-sonnet-5-5, parseBrain, claudeCleanup, PUBLISH_TAPPED, resetPublishFlag, publishTapped, VITE_DEFAULT_GROQ_KEY, HIKERAPI_KEY, RAPIDAPI_KEY]
 source: CLAUDE.md
 ---
 

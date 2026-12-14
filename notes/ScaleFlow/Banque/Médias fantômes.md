@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, banque]
+tags: [banque, content_bank, createSignedUrls, dropBroken, folderMedia]
 source: CLAUDE.md
 ---
 

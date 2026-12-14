@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark]
 source: CLAUDE.md
 ---
 

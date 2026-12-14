@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, autres-services]
+tags: [autres-services, api/v1/me_folders_files_uploads_docs, sf_api_tokens, sf_link_partners, api/v1/docs, ffmpeg-static, includeFiles, FFMPEG_PATH, freshAccessToken, session_expired]
 source: CLAUDE.md
 ---
 

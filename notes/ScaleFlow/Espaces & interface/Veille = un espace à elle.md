@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, espaces-interface]
+tags: [espaces-interface, veille, viral, viralReels, viralTrends, viralMine, ViralWatch, onTab, VIRAL_TABS, viralTabOf, view, hashtag, compte, PAGE, AccountsBoard, refineReels, accountBoard, marketCompare, newSince, DURATIONS, sf-viral-seen, region, Drop]
 source: CLAUDE.md
 ---
 

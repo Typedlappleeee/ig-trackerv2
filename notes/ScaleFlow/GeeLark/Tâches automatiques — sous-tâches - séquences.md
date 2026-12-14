@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark, recurring_tasks_steps, mode, random, auto_remove_videos, StepEditor, task_type, videos, caption, CreateTaskModal]
 source: CLAUDE.md
 ---
 

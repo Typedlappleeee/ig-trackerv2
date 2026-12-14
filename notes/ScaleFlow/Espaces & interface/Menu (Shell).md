@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, espaces-interface]
+tags: [espaces-interface, spaceNav, sf-palette]
 source: CLAUDE.md
 ---
 

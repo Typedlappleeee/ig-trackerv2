@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, onAccountsSeen, list_accounts, sf_seen, iremotech_device_meta, noteRead, NOT_IN_LIST, goneAccounts, applyRead, worthSaving, devEntries, withDevEntries, noteSeenRead, noteSeen, seen, wseenGet, wseenPut, waccounts, reconcileWithIrt]
 source: CLAUDE.md
 ---
 

@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, domaine/nomducompte, linkSlug, lina_rose_fr, linarosefr, cleanDomain, autoLink, resolveLink, team_links, sf_cta, iremotech_device_meta, irtTeam, parseTeam, manualLinkOf, linkOf, resetLinksToAuto, linksOpen, buildRoutinePlan, team_linkDomain, wrteam, story_domain, ctaManual, ctaLink, accountMarket, IrtAccounts, linkDomains, story_domains, story_markets, story_acctMarkets, supabase, IrtCtaDomains, checked, commonPhoneDomain, withPhoneDomain, linkPhones, story_phoneDomains, team_groups_dev, groups, teamGroups_team, linkGroups, story_groupDomains]
 source: CLAUDE.md
 ---
 

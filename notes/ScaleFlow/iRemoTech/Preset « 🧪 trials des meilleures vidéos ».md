@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, PresetKind, trial, minViews, perAcct, presetToRoutine, opts_trial, opts_trash, bestTargets, bestCodes, prepareBestTrials, prepareTrialFolder, buildRoutinePlan, def_best, wrigstats, env_stats, sf_igstats, ServerPhone_notes]
 source: CLAUDE.md
 ---
 

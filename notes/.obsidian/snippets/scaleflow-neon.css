@@ -1,0 +1,68 @@
+/* ScaleFlow — thème néon du coffre (activé par .obsidian/appearance.json). */
+.theme-dark {
+  --background-primary: #070912;
+  --background-primary-alt: #0b0e1a;
+  --background-secondary: #05060d;
+  --background-secondary-alt: #0a0c18;
+  --background-modifier-border: rgba(255, 255, 255, 0.07);
+  --interactive-accent: #9b5de5;
+  --interactive-accent-hover: #b37bff;
+  --text-accent: #c77dff;
+  --text-accent-hover: #4cc9f0;
+  --link-color: #c77dff;
+  --link-color-hover: #4cc9f0;
+  --link-unresolved-color: #6b7280;
+  --tag-background: rgba(199, 125, 255, 0.12);
+  --tag-color: #d8b4fe;
+  --tag-border-color: rgba(199, 125, 255, 0.35);
+  --tag-border-width: 1px;
+  --code-background: rgba(76, 201, 240, 0.07);
+  --code-normal: #9be7ff;
+  --blockquote-border-color: #9b5de5;
+  --h1-size: 2.1em;
+  --scrollbar-thumb-bg: rgba(155, 93, 229, 0.35);
+}
+.theme-dark .workspace { background: radial-gradient(1200px 700px at 20% 0%, rgba(91, 43, 214, 0.18), transparent 60%), radial-gradient(900px 600px at 100% 100%, rgba(11, 127, 168, 0.14), transparent 60%), #05060d; }
+.theme-dark .workspace-leaf-content, .theme-dark .view-content { background: transparent; }
+.theme-dark .workspace-tab-header.is-active { box-shadow: inset 0 -2px 0 #9b5de5, 0 0 18px rgba(155, 93, 229, 0.25); }
+
+/* Titres en dégradé animé */
+.theme-dark .inline-title, .theme-dark .markdown-rendered h1, .theme-dark .HyperMD-header-1 .cm-header-1 {
+  background: linear-gradient(90deg, #c77dff, #4cc9f0, #06d6a0, #e9c46a, #f15bb5, #c77dff);
+  background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: sf-shine 10s linear infinite; padding-bottom: 0.08em;
+}
+@keyframes sf-shine { to { background-position: 300% 0; } }
+.theme-dark .markdown-rendered h2, .theme-dark .HyperMD-header-2 .cm-header-2 { color: #e9e3ff; text-shadow: 0 0 14px rgba(199, 125, 255, 0.45); }
+.theme-dark .markdown-rendered h3, .theme-dark .HyperMD-header-3 .cm-header-3 { color: #9be7ff; }
+.theme-dark .markdown-rendered a.internal-link, .theme-dark .cm-hmd-internal-link { text-shadow: 0 0 10px rgba(199, 125, 255, 0.35); }
+.theme-dark .markdown-rendered code { border: 1px solid rgba(76, 201, 240, 0.18); border-radius: 6px; }
+
+/* Rubriques colorées dans l'explorateur de fichiers */
+.nav-folder-title[data-path^="ScaleFlow/"] .nav-folder-title-content::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--sf-c, #8d99ae); box-shadow: 0 0 8px var(--sf-c, #8d99ae); }
+.nav-folder-title[data-path="ScaleFlow/iRemoTech"] { --sf-c: #e9c46a; }
+.nav-folder-title[data-path="ScaleFlow/Genjutsu"] { --sf-c: #9b5de5; }
+.nav-folder-title[data-path="ScaleFlow/Banque"] { --sf-c: #2a9d8f; }
+.nav-folder-title[data-path="ScaleFlow/GeeLark"] { --sf-c: #3a86ff; }
+.nav-folder-title[data-path="ScaleFlow/Espaces & interface"] { --sf-c: #f15bb5; }
+.nav-folder-title[data-path="ScaleFlow/Architecture"] { --sf-c: #8d99ae; }
+.nav-folder-title[data-path="ScaleFlow/Équipe & rôles"] { --sf-c: #fb8500; }
+.nav-folder-title[data-path="ScaleFlow/Autres services"] { --sf-c: #06d6a0; }
+.nav-folder-title[data-path="ScaleFlow/Code"] { --sf-c: #4cc9f0; }
+.nav-folder-title[data-path="ScaleFlow/Demandes"] { --sf-c: #f8f9fa; }
+.nav-file-title[data-path="ScaleFlow/🏠 Accueil.md"] { color: #ef476f; font-weight: 700; text-shadow: 0 0 10px rgba(239, 71, 111, 0.5); }
+
+/* Vue graphique : fond de nébuleuse, liens violets, mots-clés en violet */
+.workspace-leaf-content[data-type="graph"] .view-content, .workspace-leaf-content[data-type="localgraph"] .view-content {
+  background: radial-gradient(800px 600px at 45% 40%, rgba(91, 43, 214, 0.22), transparent 60%), radial-gradient(700px 500px at 70% 70%, rgba(11, 127, 168, 0.18), transparent 60%), #03040a !important;
+}
+.theme-dark .graph-view.color-line { color: #7b5cff; opacity: 0.35; }
+.theme-dark .graph-view.color-line-highlight { color: #4cc9f0; }
+.theme-dark .graph-view.color-fill { color: #c9d2ff; }
+.theme-dark .graph-view.color-fill-focused { color: #ffffff; }
+.theme-dark .graph-view.color-fill-highlight { color: #4cc9f0; }
+.theme-dark .graph-view.color-fill-tag { color: #c77dff; }
+.theme-dark .graph-view.color-fill-unresolved { color: #3b4252; }
+.theme-dark .graph-view.color-text { color: #eef1f8; }
+.theme-dark .graph-view.color-circle { color: #ffffff; }
+@media (prefers-reduced-motion: reduce) { .theme-dark .inline-title, .theme-dark .markdown-rendered h1 { animation: none; } }

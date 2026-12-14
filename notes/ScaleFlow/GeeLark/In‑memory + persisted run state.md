@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark, localStorage, sf-mass-run, taskId]
 source: CLAUDE.md
 ---
 

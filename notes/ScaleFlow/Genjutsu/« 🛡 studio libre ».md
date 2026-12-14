@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, genjutsu]
+tags: [genjutsu, studioAllowed, sf-gj-space, models_explore, listCatalog, parameters, aspect_ratios, studioUploadImage, televerser, studioUploadVideo, uploadLocalVideo, media_import_url, medias_roles, studioGenerate, generate_image, generate_video, studioPoll, jobs_wait, job_display, urlsIn, video_garder, paramValue, buildStudioParams, parseStudio, mergeStudio, sf_hfstudio, iremotech_device_meta, scope_id, is_org, irt_meta_access, sf-hfstudio_user, genjutsu_renders, models, account, refFor, parseLinks, buildPrompt, buildDuoPrompt, buildWanPrompt, teamPresets, mine]
 source: CLAUDE.md
 ---
 

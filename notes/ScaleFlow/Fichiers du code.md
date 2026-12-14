@@ -10,6 +10,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 ## (racine)
 
 - `ScaleFlow.html` — [[Listes gardées pour le propriétaire]]
+- `esm.sh` — [[Listes gardées pour le propriétaire]]
 - `version.json` — [[Page publique]]
 
 ## api
@@ -247,6 +248,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 ## notes
 
 - `notes/brain-template.html` — [[Listes gardées pour le propriétaire]]
+- `notes/brain3d-template.html` — [[Listes gardées pour le propriétaire]]
 - `notes/build-vault.mjs` — [[Listes gardées pour le propriétaire]]
 
 ## notes/.obsidian

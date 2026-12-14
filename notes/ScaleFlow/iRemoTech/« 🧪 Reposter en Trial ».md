@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, IrtReelsBoard, onTrial, IrtResults, trialReel, TRIALS_PER_ACCOUNT_MAX, sf-irt-trial-n, prepareTrialFolder, trialPlan, downloadIgPost, api/v1/tools/spoof, TRIAL_MAX, trialReady, enableTrialByVision]
 source: CLAUDE.md
 ---
 

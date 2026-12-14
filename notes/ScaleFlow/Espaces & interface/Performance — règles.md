@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, espaces-interface]
+tags: [espaces-interface, push, logBuf, flushLogs, setLogs, setState, connOf, ageOf, marketOf, memoAcct, createdAccts, irtJobs, team, capMarket, sameJson, mergeStats, useIrtVisible, decoded, willReadFrequently, rect, getImageData, toBlob, toDataURL, Intl, pagehide, iremotech_device_meta, sf]
 source: CLAUDE.md
 ---
 

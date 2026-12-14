@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, switchToProByVision, proStage, CATEGORIES, commit, already, PRO_GOAL, allowSettings, PRO_FORBID, BrainOpts, runSetup, setupPro, setupPhone, opts_setupPro, sf_pro, wpro, CrmAccount_pro, proState]
 source: CLAUDE.md
 ---
 

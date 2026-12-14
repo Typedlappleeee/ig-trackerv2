@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, irtPresets, presets, sf_presets, iremotech_device_meta, PostingPreset, target, team_groups, presetPhones, once, every, daily, presetToRoutine, saveRoutine, marketPrompt, ctaPrompt, storyCtx, PostingPreset_perGroup, folders, presetGroups, presetFolderFor, RoutinePhone_folder, buildRoutinePlan, fromFolder, routineFacts_folders, setGroupKeepMarket, team_markets, sf-irt-res-grp, CrmAccount_group]
 source: CLAUDE.md
 ---
 

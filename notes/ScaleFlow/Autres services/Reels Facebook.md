@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, autres-services]
+tags: [autres-services, META_APP_SECRET, start_pages_remove_publish_status_comment, pages_manage_engagement, sf_fb_pages, video_reels, rupload, file_url, META_APP_ID, META_FB_REDIRECT_URI]
 source: CLAUDE.md
 ---
 

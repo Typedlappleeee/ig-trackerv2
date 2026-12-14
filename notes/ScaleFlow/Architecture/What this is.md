@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, architecture]
+tags: [architecture, electron-app]
 source: CLAUDE.md
 ---
 

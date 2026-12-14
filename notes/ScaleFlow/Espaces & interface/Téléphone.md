@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, espaces-interface]
+tags: [espaces-interface, useNarrow, narrow, navOpen, go, MOBILE_TABS, MOBILE_LABEL, head, sf-app, 100dvh, 100vh, sf-bottom, RunWidget, sf-modal_-wrap, Modal, sf-sheet, sf-hero, sf-hscroll, sf-m-grid2, sf-m-hide, sf-m-only, mLine, mGroupHead, goto_page_space, audit, tiles_N]
 source: CLAUDE.md
 ---
 

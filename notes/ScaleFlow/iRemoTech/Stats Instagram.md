@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, HIKERAPI_KEY, v1/user/clips/chunk, v1/user/stories, compactStat, staleAccounts, fetchIgStats, sf_igstats, iremotech_device_meta, pullIgStats, saveIgStats, mergeStats, irtTeam_igstats, onScanned, IgStatsTable, TIERS, marketReport, reportText, IgStat_recent, code, thumb, cdninstagram, ig_cache_key, withoutThumbs, cross-origin, recent, harvestWinners, mergeWinners, sf_winners, IrtResults, collectReels, wins]
 source: CLAUDE.md
 ---
 

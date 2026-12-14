@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, statusPhone, opts_status, setRoutineOpt, account_status, accountStatusAndWait, statusDue, account_not_found, Retry-After, statusGate, pcStatusGate, seed, accountLimited, pause_Retry-After, opts_statusStop, SCAN_STATUS_STOP, statusDeadline, rotateByDay, buildRoutinePlan, opts_statusLater, scanPhone, scanDone, statusAll, setRoutineTime, planTitle, phoneProgress, SCAN_POOL, withStatsSlot, list_accounts, healthOf, trialEligible, statusFromJobs, mergeStatus, statusView, RECO_FLAGS, what_cant_be_recommended, who_dont_follow_you, Health_level, issues, Health_others, sf_igstatus]
 source: CLAUDE.md
 ---
 

@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, architecture]
+tags: [architecture, window_electronAPI, window_electronAPI_foo, electron-app/api/_js]
 source: CLAUDE.md
 ---
 

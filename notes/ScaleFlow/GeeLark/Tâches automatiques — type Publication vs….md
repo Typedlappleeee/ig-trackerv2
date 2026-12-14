@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark, recurring_tasks, publication, instagramPubReels, task/query, task_type, story_texts, runTaskNow, CreateTaskModal]
 source: CLAUDE.md
 ---
 

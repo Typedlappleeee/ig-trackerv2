@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark, upload/getUrl, resourceUrl, mov, webm, threadsImage, uploadVideoGeelark]
 source: CLAUDE.md
 ---
 

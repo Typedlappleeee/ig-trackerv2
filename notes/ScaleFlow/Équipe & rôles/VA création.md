@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, equipe-roles]
+tags: [equipe-roles, organization_members, om_update, isCreator, teamRoleOf, roleUpdate, creatorPage, creatorMode, creator, sf-creator_user, scaleflow, CREATOR_PAGES, bank, refs, blowGenjutsu, settings, creatorNav, limited, my_license, roleIn, sf_my_creator_orgs, va_creation, org_config, iremotech_device_meta]
 source: CLAUDE.md
 ---
 

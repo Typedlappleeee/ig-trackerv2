@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, airplane, open_app, ios_settings, shortcut_undelivered, ensureAirplaneOff, airplaneOffByControlCenter, airplaneOrange, ccButtonSized, findColorBlob, colorBlobIn, settingsAirplane, tapAppIcon, offline, ccWorks]
 source: CLAUDE.md
 ---
 

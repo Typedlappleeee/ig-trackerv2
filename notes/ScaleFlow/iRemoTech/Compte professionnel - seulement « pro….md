@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, monetization, trialEligible, proState_r, sf_pro, switchToProByVision, proBadge, proK, notpro]
 source: CLAUDE.md
 ---
 

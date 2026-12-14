@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, createAccounts, isSignupScreen, acctTries, sf-irt-acct-tries, sortContainerNames, sf-irt-auto-detect, airplane, airplaneReset, device_ip, deviceIp, clipboard_set_get, warm_up, account_status, list_accounts, devices/_id_/automations, automations, isDeviceOn, custom_name, scroll, pickerRows, signupStage, refused, acceptCookiesIfShown, rewindSignup, phoneKind, irtScannedAccounts, reconcileWithIrt, MAX_ACCOUNTS_PER_PHONE, scanDue, sf-irt-autoscan, sf_team, iremotech_device_meta, accounts, containerAccountByVision, empty, account, profileHeaderUsername, blocked, unknown, sf-irt-cont-state]
 source: CLAUDE.md
 ---
 

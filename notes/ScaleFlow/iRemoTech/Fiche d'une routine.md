@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, openRoutine, folderLeft, wrbank, iremotech_device_meta, routineFacts_def, listRoutineRuns, progress_routine, failureCauses, fetchAllServerLogs, runDiagnostic]
 source: CLAUDE.md
 ---
 

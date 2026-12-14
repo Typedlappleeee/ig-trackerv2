@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cerveau ScaleFlow</title>
+<!-- Modèle du cerveau 3D : rempli par node notes/build-vault.mjs (les données remplacent le marqueur DATA du script « data »). -->
+<style>
+  :root { --ink: #eef1f8; --muted: #8e97ad; --card: rgba(8, 10, 22, 0.62); --edge: rgba(255,255,255,0.09); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #010207; color: var(--ink); font: 14px/1.45 Inter, "Segoe UI", system-ui, -apple-system, sans-serif; overflow: hidden; }
+  #graph { position: fixed; inset: 0; }
+  .card { position: fixed; background: var(--card); border: 1px solid var(--edge); border-radius: 16px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05); z-index: 2; }
+  #hud { top: 16px; left: 16px; width: 310px; max-width: calc(100vw - 32px); padding: 16px; }
+  h1 { margin: 0; font-size: 19px; letter-spacing: 0.3px; }
+  h1 .tt { background: linear-gradient(90deg, #C77DFF, #4CC9F0, #06D6A0, #E9C46A, #F15BB5, #C77DFF); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; padding: 2px 0; animation: shine 8s linear infinite; }
+  @keyframes shine { to { background-position: 300% 0; } }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #7df9c6; margin-left: 8px; vertical-align: 2px; letter-spacing: 0.6px; }
+  .live i { width: 7px; height: 7px; border-radius: 50%; background: #2bffa8; box-shadow: 0 0 10px #2bffa8; animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
+  .meter { background: rgba(255,255,255,0.04); border: 1px solid var(--edge); border-radius: 10px; padding: 7px 8px; }
+  .meter b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .meter span { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; }
+  #q { width: 100%; margin-top: 12px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--edge); background: rgba(255,255,255,0.05); color: var(--ink); font: inherit; outline: none; }
+  #q:focus { border-color: rgba(199,125,255,0.7); box-shadow: 0 0 0 3px rgba(199,125,255,0.18); }
+  #legwrap summary { margin-top: 10px; color: var(--muted); font-size: 12px; cursor: pointer; }
+  #legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(255,255,255,0.04); color: var(--ink); font: 12px/1.3 inherit; cursor: pointer; user-select: none; }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
+  .chip b { color: var(--muted); font-weight: 500; }
+  .chip.off { opacity: 0.3; }
+  .row { display: flex; gap: 6px; margin-top: 10px; }
+  .tog { flex: 1; white-space: nowrap; padding: 6px 6px; border-radius: 9px; border: 1px solid var(--edge); background: rgba(255,255,255,0.04); color: var(--ink); font: 12px inherit; cursor: pointer; text-decoration: none; text-align: center; }
+  .tog.on { border-color: rgba(43,255,168,0.5); color: #7df9c6; }
+  #ticker { left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(900px, calc(100vw - 32px)); padding: 9px 16px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ticker em { font-style: normal; color: #7df9c6; margin-right: 6px; }
+  #panel { top: 16px; right: 16px; width: 370px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; display: none; }
+  #panel.open { display: block; }
+  #panel h2 { margin: 6px 0 8px; font-size: 17px; line-height: 1.3; word-break: break-word; }
+  #panel .txt { color: #c9cfdd; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  #panel .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  #panel .tag i { width: 8px; height: 8px; border-radius: 50%; }
+  #panel .x { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; }
+  #panel h3 { margin: 16px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+  #panel ul { list-style: none; margin: 0; padding: 0; }
+  #panel li { padding: 5px 8px; border-radius: 8px; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  #panel li:hover { background: rgba(255,255,255,0.06); }
+  #panel li i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .btn { display: inline-block; margin-top: 14px; padding: 8px 12px; border-radius: 10px; background: linear-gradient(90deg, #7b3fe4, #C77DFF); color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; box-shadow: 0 0 20px rgba(199,125,255,0.35); }
+  .lbl { color: #fff; font: 700 13px Inter, Segoe UI, system-ui, sans-serif; text-shadow: 0 0 10px var(--c), 0 0 2px #000, 0 1px 2px #000; pointer-events: none; white-space: nowrap; letter-spacing: 0.2px; }
+  .lbl.home { font-size: 16px; }
+  .scene-tooltip { font: 12px Inter, Segoe UI, system-ui, sans-serif !important; background: rgba(8,10,22,0.85); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 8px !important; }
+  #boot { position: fixed; inset: 0; display: grid; place-items: center; z-index: 1; color: var(--muted); font-size: 13px; letter-spacing: 1px; text-transform: uppercase; pointer-events: none; transition: opacity 1.2s; }
+  @media (max-width: 700px) {
+    #hud { width: auto; right: 16px; padding: 12px; }
+    .meters { display: none; }
+    #panel { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-width: none; max-height: 55vh; border-radius: 16px 16px 0 0; }
+    #ticker { bottom: 10px; font-size: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { h1 .tt, .live i { animation: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://esm.sh/three@0.186.1",
+  "three/": "https://esm.sh/three@0.186.1/"
+} }
+</script>
+</head>
+<body>
+<div id="graph"></div>
+<div id="boot">Réveil du cerveau…</div>
+<div id="hud" class="card">
+  <h1><span class="tt">Cerveau ScaleFlow</span><span class="live"><i></i>EN DIRECT</span></h1>
+  <div class="sub" id="stats"></div>
+  <div class="meters">
+    <div class="meter"><b id="mSig">0</b><span>signaux/s</span></div>
+    <div class="meter"><b id="mAct">0</b><span>neurones actifs</span></div>
+    <div class="meter"><b id="mThk">0</b><span>pensées</span></div>
+  </div>
+  <input id="q" type="search" placeholder="Chercher une note, une fonction…" autocomplete="off">
+  <div class="row"><button class="tog on" id="tThink">⚡ Réflexion</button><button class="tog on" id="tSpin">🌀 Rotation</button><a class="tog" href="Cerveau%20ScaleFlow%202D.html">2D</a></div>
+  <details id="legwrap" open><summary>Zones du cerveau</summary><div id="legend"></div></details>
+</div>
+<div id="ticker" class="card"><em>⚡ Réflexion</em><span id="tk">démarrage…</span></div>
+<div id="panel" class="card" aria-live="polite">
+  <button class="x" id="close" aria-label="Fermer">×</button>
+  <div class="tag" id="ptag"></div>
+  <h2 id="ptitle"></h2>
+  <div class="txt" id="ptext"></div>
+  <a class="btn" id="pobs" href="#">Ouvrir dans Obsidian</a>
+  <h3>Connectée à</h3>
+  <ul id="plinks"></ul>
+</div>
+
+<script id="data" type="application/json">/*DATA*/null</script>
+<script>
+  // Repli : sans WebGL ou sans internet, proposer la version 2D.
+  setTimeout(function () { if (!window.__brainOk) { var b = document.getElementById('boot'); b.style.pointerEvents = 'auto'; b.innerHTML = ''; var a = document.createElement('a'); a.href = 'Cerveau%20ScaleFlow%202D.html'; a.style.color = '#C77DFF'; a.textContent = 'La 3D ne démarre pas sur cet appareil : ouvrir la version 2D'; b.appendChild(a) } }, 12000)
+</script>
+<script type="module">
+import * as THREE from 'three'
+import { UnrealBloomPass } from 'https://esm.sh/three@0.186.1/examples/jsm/postprocessing/UnrealBloomPass.js?external=three'
+import ForceGraph3D from 'https://esm.sh/3d-force-graph@1.80.2?external=three'
+import { CSS2DRenderer, CSS2DObject } from 'https://esm.sh/three@0.186.1/examples/jsm/renderers/CSS2DRenderer.js?external=three'
+
+const D = JSON.parse(document.getElementById('data').textContent || 'null')
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches
+const G = D.groups, nodes = D.nodes, links = D.links
+const $ = id => document.getElementById(id)
+const col = g => (G[g] && G[g].color) || '#8D99AE'
+const ncol = n => n.c || col(n.group)
+const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+// Deux hémisphères : automatisations à gauche, application à droite.
+const SIDE = { iRemoTech: -1, GeeLark: -1, 'Autres services': -1, 'Équipe & rôles': -1, 'Espaces & interface': 1, Architecture: 1, Banque: 1, Genjutsu: 1 }
+const adj = nodes.map(() => [])
+links.forEach((l, i) => { l.i = i; adj[l.source].push(l); adj[l.target].push(l) })
+for (const n of nodes) {
+  n.deg = adj[n.id].length
+  n.hub = n.group === 'accueil' || n.name === n.group
+  n.small = n.group === 'code' || n.group === 'demande' || n.group === 'concept'
+  n.r = n.group === 'accueil' ? 9 : n.hub ? 6 : n.small ? 0.9 + Math.sqrt(n.deg) * 0.45 : 2 + Math.sqrt(n.deg) * 0.8
+  n.side = n.group === 'accueil' ? 0 : (SIDE[n.rub] ?? 0)
+  n.fl = 0
+}
+const hidden = new Set()
+const other = (l, n) => { const s = typeof l.source === 'object' ? l.source : nodes[l.source]; const t = typeof l.target === 'object' ? l.target : nodes[l.target]; return s === n ? t : s }
+
+// ---------- Neurones (une sphère lumineuse par note) ----------
+const geoHi = new THREE.SphereGeometry(1, 18, 14), geoLo = new THREE.SphereGeometry(1, 8, 6)
+const white = new THREE.Color('#ffffff')
+function nodeObject (n) {
+  const grp = new THREE.Group()
+  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(ncol(n)), transparent: true, opacity: n.small ? 0.7 : 0.95 })
+  const m = new THREE.Mesh(n.small ? geoLo : geoHi, mat)
+  m.scale.setScalar(n.r); grp.add(m)
+  n.__mesh = m; n.__base = new THREE.Color(ncol(n))
+  if (n.hub) {
+    const d = document.createElement('div'); d.className = 'lbl' + (n.group === 'accueil' ? ' home' : ''); d.textContent = n.name; d.style.setProperty('--c', ncol(n))
+    const t = new CSS2DObject(d); t.position.set(0, -(n.r + 7), 0); grp.add(t)
+  }
+  return grp
+}
+
+const el = $('graph')
+const graph = new ForceGraph3D(el, { controlType: 'orbit', extraRenderers: [new CSS2DRenderer()] })
+  .backgroundColor('#010207')
+  .showNavInfo(false)
+  .graphData({ nodes, links })
+  .nodeId('id')
+  .nodeThreeObject(nodeObject)
+  .nodeLabel(n => `<b style="color:${ncol(n)}">●</b> ${esc(n.name)}`)
+  .nodeVisibility(n => !hidden.has(n.group))
+  .linkVisibility(l => !hidden.has(l.source.group ?? nodes[l.source].group) && !hidden.has(l.target.group ?? nodes[l.target].group))
+  .linkColor(l => ncol(typeof l.source === 'object' ? l.source : nodes[l.source]))
+  .linkOpacity(0.28)
+  .linkWidth(0)
+  .linkDirectionalParticleWidth(1.4)
+  .linkDirectionalParticleSpeed(0.016)
+  .linkDirectionalParticleColor(() => '#ffffff')
+  .linkDirectionalParticleResolution(6)
+  .onNodeHover(n => { el.style.cursor = n ? 'pointer' : ''; hover(n) })
+  .onNodeClick(n => openNode(n))
+  .onBackgroundClick(() => closePanel())
+  .cooldownTicks(600)
+  .warmupTicks(20)
+
+graph.d3Force('charge').strength(n => n.group === 'accueil' ? -700 : n.hub ? -380 : n.small ? -16 : -60).distanceMax(700)
+graph.d3Force('link')
+  .distance(l => (l.source.hub || l.target.hub) ? 70 : (l.source.small || l.target.small) ? 22 + (l.i % 7) * 3 : l.source.group === l.target.group ? 26 : 60)
+  .strength(l => { const sm = l.source.small ? l.source : l.target.small ? l.target : null; return sm ? (adj[sm.id].length > 1 ? 0.07 : 0.7) : l.source.group === l.target.group ? 0.45 : 0.08 })
+const lobes = alpha => { for (const n of nodes) { n.vx += (n.side * 120 - n.x) * 0.03 * alpha; n.vy += -n.y * 0.008 * alpha; n.vz += -n.z * 0.004 * alpha } }
+lobes.initialize = () => {}
+graph.d3Force('lobes', lobes)
+
+// Lueur (bloom), étoiles, membrane du cerveau
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.95, 0.5, 0.12)
+graph.postProcessingComposer().addPass(bloom)
+const scene = graph.scene()
+{
+  const N = 2600, pos = new Float32Array(N * 3)
+  for (let i = 0; i < N; i++) { const r = 1400 + Math.random() * 2200, a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1); pos[i * 3] = r * Math.sin(b) * Math.cos(a); pos[i * 3 + 1] = r * Math.sin(b) * Math.sin(a); pos[i * 3 + 2] = r * Math.cos(b) }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x9fb4ff, size: 2.2, transparent: true, opacity: 0.55, depthWrite: false })))
+}
+const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), new THREE.MeshBasicMaterial({ color: 0x6a4cff, wireframe: true, transparent: true, opacity: 0.035, depthWrite: false }))
+scene.add(shell)
+
+// ---------- Survol / sélection ----------
+let hl = new Set(), hlLinks = new Set(), focusN = null, hoverN = null
+const matches = new Set()
+function setHL (n) {
+  hl = new Set(); hlLinks = new Set()
+  if (n) { hl.add(n); for (const l of adj[n.id]) { hlLinks.add(l); hl.add(other(l, n)) } }
+  graph.linkDirectionalParticles(l => hlLinks.has(l) ? 3 : 0).linkWidth(l => hlLinks.has(l) ? 0.7 : 0)
+  for (const m of nodes) if (m.__mesh) m.__mesh.material.opacity = (hl.size && !hl.has(m)) ? 0.12 : (m.small ? 0.7 : 0.95)
+  graph.linkOpacity(hl.size ? 0.12 : 0.28)
+}
+function hover (n) { hoverN = n; setHL(n || focusN) }
+
+// ---------- Légende ----------
+const counts = {}
+for (const n of nodes) counts[n.group] = (counts[n.group] || 0) + 1
+if (matchMedia('(max-width: 700px)').matches) $('legwrap').open = false
+for (const g of Object.keys(G)) {
+  if (!counts[g]) continue
+  const c = document.createElement('button'); c.className = 'chip'; c.style.color = col(g)
+  const i = document.createElement('i'); i.style.background = col(g)
+  const t = document.createElement('span'); t.style.color = 'var(--ink)'; t.textContent = G[g].label
+  const b = document.createElement('b'); b.textContent = counts[g]
+  c.append(i, t, b)
+  c.onclick = () => { hidden.has(g) ? hidden.delete(g) : hidden.add(g); c.classList.toggle('off'); graph.nodeVisibility(graph.nodeVisibility()).linkVisibility(graph.linkVisibility()) }
+  $('legend').appendChild(c)
+}
+$('stats').textContent = `${nodes.length} neurones · ${links.length} connexions · ${D.built}`
+
+// ---------- Réflexion en temps réel ----------
+let thinking = !REDUCE, spinning = !REDUCE, sig = 0, sigLast = 0, thoughts = 0
+const big = nodes.filter(n => !n.small)
+function pick () { let tot = 0; for (const n of big) tot += n.deg + 2; let r = Math.random() * tot; for (const n of big) { r -= n.deg + 2; if (r <= 0) return n } return big[0] }
+function fire (n, depth, from, chain) {
+  if (!thinking || hidden.has(n.group)) return
+  n.fl = 1
+  if (!n.small && chain && chain.length < 6) { chain.push(n.name); $('tk').textContent = chain.join('  →  ') }
+  if (depth <= 0) return
+  const out = adj[n.id].filter(l => { const m = other(l, n); return m !== from && !hidden.has(m.group) }).sort(() => Math.random() - 0.5)
+  out.slice(0, depth >= 3 ? 4 : 3).forEach((l, k) => {
+    const m = other(l, n); sig++
+    if ((typeof l.source === 'object' ? l.source : nodes[l.source]) === n) graph.emitParticle(l)
+    setTimeout(() => fire(m, m.small ? 0 : depth - 1, n, k === 0 ? chain : null), 650 + Math.random() * 300)
+  })
+}
+;(function think () { if (thinking) { thoughts++; fire(pick(), 3 + (Math.random() < 0.35 ? 1 : 0), null, []) } setTimeout(think, 600 + Math.random() * 650) })()
+setInterval(() => {
+  $('mSig').textContent = sig - sigLast; sigLast = sig
+  let act = 0; for (const n of nodes) if (n.fl > 0.08) act++
+  $('mAct').textContent = act; $('mThk').textContent = thoughts
+}, 1000)
+
+// ---------- Animation : éclairs des neurones, pulsation, rotation ----------
+let angle = 0, camR = 0, camY = 0, idleUntil = 0, booted = false, zoomOut = 1
+const userMove = () => { idleUntil = performance.now() + 7000; camR = 0 }
+for (const ev of ['pointerdown', 'wheel', 'touchstart']) el.addEventListener(ev, userMove, { passive: true })
+function frame (t) {
+  for (const n of nodes) {
+    const m = n.__mesh; if (!m) continue
+    const pulse = 1 + 0.08 * Math.sin(t / 480 + n.id)
+    const big2 = matches.has(n) ? 1.9 : 1
+    m.scale.setScalar(n.r * pulse * big2 * (1 + n.fl * 1.6))
+    if (n.fl > 0.01) { m.material.color.copy(n.__base).lerp(white, n.fl * 0.8); n.fl *= 0.94 } else if (n.fl) { n.fl = 0; m.material.color.copy(n.__base) }
+  }
+  if (spinning && !focusN && performance.now() > idleUntil) {
+    const p = graph.camera().position
+    if (!camR) { camR = (Math.hypot(p.x, p.z) || 600) * zoomOut; zoomOut = 1; angle = Math.atan2(p.x, p.z); camY = p.y }
+    angle += 0.0016
+    graph.cameraPosition({ x: camR * Math.sin(angle), y: camY, z: camR * Math.cos(angle) }, { x: 0, y: 0, z: 0 })
+  }
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+graph.onEngineStop(() => {
+  // Membrane autour du cerveau, à sa taille
+  let mx = 0, my = 0, mz = 0
+  for (const n of nodes) { mx = Math.max(mx, Math.abs(n.x)); my = Math.max(my, Math.abs(n.y)); mz = Math.max(mz, Math.abs(n.z)) }
+  shell.scale.set(mx * 1.08, my * 1.12, mz * 1.12)
+  if (!booted) { booted = true; graph.zoomToFit(1200, 60); setTimeout(() => { zoomOut = 1.22; camR = 0 }, 1300) }
+})
+setTimeout(() => { if (!booted) graph.zoomToFit(1000, 140) }, 2500)
+addEventListener('resize', () => { graph.width(innerWidth).height(innerHeight); bloom.setSize(innerWidth, innerHeight) })
+window.__brainOk = true
+$('boot').style.opacity = '0'
+
+const tThink = $('tThink'), tSpin = $('tSpin')
+const showT = () => { tThink.classList.toggle('on', thinking); tSpin.classList.toggle('on', spinning) }
+tThink.onclick = () => { thinking = !thinking; showT() }
+tSpin.onclick = () => { spinning = !spinning; camR = 0; showT() }
+showT()
+
+// ---------- Panneau ----------
+function openNode (n) {
+  focusN = n; setHL(n); fire(n, 2, null, null)
+  const tag = $('ptag'); tag.innerHTML = ''
+  const i = document.createElement('i'); i.style.background = ncol(n); i.style.boxShadow = '0 0 10px ' + ncol(n)
+  const t = document.createElement('span'); t.textContent = (G[n.group] && G[n.group].label) || n.group
+  tag.append(i, t)
+  $('ptitle').textContent = n.name
+  $('ptext').textContent = n.text || ''
+  const ob = $('pobs')
+  if (n.path) { ob.style.display = ''; ob.href = 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' + encodeURIComponent('ScaleFlow/' + n.path) } else ob.style.display = 'none'
+  const ul = $('plinks'); ul.innerHTML = ''
+  adj[n.id].map(l => other(l, n)).sort((a, b) => (a.small - b.small) || (b.deg - a.deg)).slice(0, 80).forEach(m => {
+    const li = document.createElement('li'); const d = document.createElement('i'); d.style.background = ncol(m); d.style.boxShadow = '0 0 6px ' + ncol(m)
+    const s = document.createElement('span'); s.textContent = m.name; li.append(d, s)
+    li.onclick = () => openNode(m); ul.appendChild(li)
+  })
+  $('panel').classList.add('open')
+  const dist = 70, h = Math.hypot(n.x, n.y, n.z) || 1, k = 1 + dist / h
+  graph.cameraPosition({ x: n.x * k, y: n.y * k, z: n.z * k }, n, 1400)
+}
+function closePanel () { focusN = null; camR = 0; setHL(hoverN); $('panel').classList.remove('open') }
+$('close').onclick = closePanel
+addEventListener('keydown', e => { if (e.key === 'Escape') closePanel() })
+
+// ---------- Recherche ----------
+const q = $('q')
+q.addEventListener('input', () => { const v = norm(q.value.trim()); matches.clear(); if (v.length >= 2) for (const n of nodes) if (norm(n.name).includes(v)) matches.add(n) })
+q.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !matches.size) return
+  let best = null; for (const n of matches) if (!best || (best.small && !n.small) || (best.small === n.small && n.deg > best.deg)) best = n
+  if (best) openNode(best)
+})
+</script>
+</body>
+</html>

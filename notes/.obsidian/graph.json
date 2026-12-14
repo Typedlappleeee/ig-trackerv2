@@ -1,7 +1,7 @@
 {
   "collapse-filter": true,
   "search": "-file:\"Fichiers du code\" -file:\"Demandes du propriétaire\" -path:SCALEFLOW1",
-  "showTags": false,
+  "showTags": true,
   "showAttachments": false,
   "hideUnresolved": true,
   "showOrphans": true,

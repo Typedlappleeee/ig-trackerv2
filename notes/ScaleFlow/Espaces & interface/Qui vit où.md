@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, espaces-interface]
+tags: [espaces-interface, COMMON_PAGES, sfHome, explore, bank, studio, blowTools, blowContent, blowGenjutsu, genjutsu, links, fbReels, ANYWHERE_PAGES, settings, pricing, admin, SERVICE_PAGES, irt, visibleSpaces]
 source: CLAUDE.md
 ---
 

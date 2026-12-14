@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, open_app, openInstagramApp, igDownloadPrompt, outsideInstagram, isTodayView, IG_MISSING_LOG, openAccountSheet, readyOrDown, phoneState, igupdate, PHONE_DOWN_igupdate, phoneAlerts]
 source: CLAUDE.md
 ---
 

@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark, localStorage, sf-active-runs, phones, setRunPhase, ActivePostingsWidget, ActiveRunsSection, reconcileOrphans, proxyConflicts, endRun]
 source: CLAUDE.md
 ---
 

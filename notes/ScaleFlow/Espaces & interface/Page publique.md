@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, espaces-interface]
+tags: [espaces-interface, lp-root, html/body/_root, data-par, data-pin, lp-grad]
 source: CLAUDE.md
 ---
 

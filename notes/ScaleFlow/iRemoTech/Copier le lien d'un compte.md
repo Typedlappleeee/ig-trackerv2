@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, igProfileUrl, Sheet]
 source: CLAUDE.md
 ---
 

@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, rowToggleOn, airplaneOffBySettings, airplaneToggleRead, ensureAirplaneOff, settingsAirplane, open_app, outsideInstagram]
 source: CLAUDE.md
 ---
 

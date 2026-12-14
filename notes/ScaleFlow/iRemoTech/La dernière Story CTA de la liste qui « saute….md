@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, holdForStoryUpload, finishStoryFromEditor, STORY_HOLD_MS, uploadFailedShown, pickVid]
 source: CLAUDE.md
 ---
 

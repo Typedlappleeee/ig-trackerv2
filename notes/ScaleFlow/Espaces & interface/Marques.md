@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, espaces-interface]
+tags: [espaces-interface, public/brands/geelark_webp, iremotech_svg, blowsome_webp, veille_webp, INFRAS_iremotech_hot, fbReels, team, sf-home-start-hidden]
 source: CLAUDE.md
 ---
 

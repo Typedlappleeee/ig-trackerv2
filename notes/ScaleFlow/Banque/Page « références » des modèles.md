@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, banque]
+tags: [banque, refs, mod_le_/R_f_rences, sf-refs-model, igUsernamesFrom, linksFrom, igsh, utm, REF_LINKS_MAX, RefPhoto, igPreview, sf-ig-prev, toPreview, img, igImg, RefViewer, iremotech_device_meta, ref_compte, REF_PREFIX, reflink_lien, REF_LINK_PREFIX, loadModelRefs, updateModelTags, GENERAL_REFS, refs_general, GENERAL_TAG, refRows]
 source: CLAUDE.md
 ---
 

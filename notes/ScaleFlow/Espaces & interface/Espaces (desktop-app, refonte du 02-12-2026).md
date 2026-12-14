@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, espaces-interface]
+tags: [espaces-interface, InfraKey, scaleflow, geelark, iremotech, blowsome, cloud, AppInner, page_PageKey_space_InfraKey, start]
 source: CLAUDE.md
 ---
 

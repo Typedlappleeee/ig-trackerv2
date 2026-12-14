@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark, phone_power_watch, stop_at, seen_running, heartbeatPhone]
 source: CLAUDE.md
 ---
 

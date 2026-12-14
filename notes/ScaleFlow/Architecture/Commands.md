@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, architecture]
+tags: [architecture, electron-app, build_web, node_modules, ffmpeg-static]
 source: CLAUDE.md
 ---
 

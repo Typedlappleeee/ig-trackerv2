@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, architecture]
+tags: [architecture, electron-app, main_py, app_py, templates]
 source: CLAUDE.md
 ---
 

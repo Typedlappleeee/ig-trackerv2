@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, PARIS, parisInputToUtc, fmtZoned, sameClockAsParis, browserTz, clock, describeRhythm]
 source: CLAUDE.md
 ---
 

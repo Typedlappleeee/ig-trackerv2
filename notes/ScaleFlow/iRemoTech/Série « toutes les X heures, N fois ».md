@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, iremotech]
+tags: [iremotech, launchMode, every, everyOn, everyTime, everyHours, everyCount, sf-irt-every, RoutineDef_every, times, days, nextParisClock, nextRun, seriesTimes, describeSeries, describeRhythm, perAcct, seriesEnded, showEnded]
 source: CLAUDE.md
 ---
 

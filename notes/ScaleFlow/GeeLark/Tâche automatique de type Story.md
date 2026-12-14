@@ -1,5 +1,5 @@
 ---
-tags: [scaleflow, geelark]
+tags: [geelark, postInstagramStory, phones_link, sf-story-link-_phoneId]
 source: CLAUDE.md
 ---
 
