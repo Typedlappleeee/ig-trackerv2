@@ -11,6 +11,7 @@ Les demandes citées dans la doc, de la plus récente à la plus ancienne.
 ## 14/12/2026
 
 - « flemme de vérifier à chaque fois que ça a bien posté x Reels… afficher combien de Reels, combien de CTA, dernières 24 h » → [[Bilan du posting]]
+- « les templates de Miley et de Grace sont à jour (asiat et kenza us), prends ces deux templates pour refaire les liens » → [[GetMySocial — pages des comptes us refaites à…]]
 - « installe Obsidian et connecte tout ScaleFlow dessus » → [[Listes gardées pour le propriétaire]]
 - « rends ça plus beau » → [[Listes gardées pour le propriétaire]]
 

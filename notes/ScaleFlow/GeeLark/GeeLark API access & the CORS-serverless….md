@@ -14,6 +14,7 @@ The `electron-app/api/*.js` files are **Vercel serverless proxies** (plain JS �
 
 ## Sous-notes
 
+- [[GetMySocial — pages des comptes us refaites à…]]
 - [[Media upload for RPA]]
 
 ## Liens

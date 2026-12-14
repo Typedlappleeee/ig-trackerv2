@@ -10,6 +10,7 @@ Téléphones cloud GeeLark : posting, stories, tâches automatiques, crédits, s
 ## Notes
 
 - [[GeeLark API access & the CORS-serverless…]]
+  - [[GetMySocial — pages des comptes us refaites à…]]
   - [[Media upload for RPA]]
 - [[Posting execution model]]
   - [[In‑memory + persisted run state]]
