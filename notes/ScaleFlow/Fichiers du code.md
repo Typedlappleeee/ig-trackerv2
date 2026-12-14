@@ -11,6 +11,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 
 - `ScaleFlow.html` — [[Listes gardées pour le propriétaire]]
 - `esm.sh` — [[Listes gardées pour le propriétaire]]
+- `three.js` — [[Listes gardées pour le propriétaire]]
 - `version.json` — [[Page publique]]
 
 ## api

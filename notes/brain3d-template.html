@@ -6,92 +6,112 @@
 <title>Cerveau ScaleFlow</title>
 <!-- Modèle du cerveau 3D : rempli par node notes/build-vault.mjs (les données remplacent le marqueur DATA du script « data »). -->
 <style>
-  :root { --ink: #eef1f8; --muted: #8e97ad; --card: rgba(6, 8, 18, 0.62); --edge: rgba(255,255,255,0.09); --acc: #C77DFF; }
+  :root { --ink: #eef1f8; --muted: #8b93a8; --card: rgba(7, 9, 18, 0.66); --edge: rgba(255,255,255,0.08); --acc: #C77DFF; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #000105; color: var(--ink); font: 13.5px/1.45 Inter, "Segoe UI", system-ui, -apple-system, sans-serif; overflow: hidden; }
-  #graph { position: fixed; inset: 0; }
-  .card { position: fixed; background: var(--card); border: 1px solid var(--edge); border-radius: 16px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05); z-index: 3; transition: opacity .8s, transform .8s; }
-  #hud { top: 16px; left: 16px; width: 320px; max-width: calc(100vw - 32px); max-height: calc(100vh - 90px); overflow: auto; padding: 16px; scrollbar-width: thin; }
-  h1 { margin: 0; font-size: 19px; letter-spacing: 0.3px; }
-  h1 .tt { background: linear-gradient(90deg, #C77DFF, #4CC9F0, #06D6A0, #E9C46A, #F15BB5, #C77DFF); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; padding: 2px 0; animation: shine 8s linear infinite; }
+  html, body { margin: 0; height: 100%; background: #010207; color: var(--ink); font: 13px/1.45 Inter, "Segoe UI", system-ui, -apple-system, sans-serif; overflow: hidden; }
+  #gl, #ov { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #ov { pointer-events: none; z-index: 1; }
+  #labels { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+  .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: auto; cursor: pointer; font-weight: 600; font-size: 12.5px; letter-spacing: 0.2px; color: #fff; text-shadow: 0 0 12px var(--c), 0 1px 3px #000, 0 0 2px #000; will-change: transform, opacity; }
+  .lbl small { display: block; font-weight: 400; font-size: 10px; letter-spacing: 0.9px; text-transform: uppercase; color: rgba(255,255,255,0.5); text-shadow: 0 1px 2px #000; }
+  #labels.flat .lbl small { display: none; } #labels.flat .lbl { font-size: 11.5px; }
+  .lbl.r { text-align: left; } .lbl.l { text-align: right; } .lbl.c { text-align: center; }
+  #tip { position: fixed; z-index: 4; pointer-events: none; padding: 5px 9px; border-radius: 8px; background: rgba(7,9,18,0.9); border: 1px solid var(--edge); font-size: 12px; display: none; max-width: 320px; }
+  #tip small { color: var(--muted); display: block; font-size: 10.5px; }
+  .card { position: fixed; background: var(--card); border: 1px solid var(--edge); border-radius: 16px; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 12px 50px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05); z-index: 3; transition: opacity .7s, transform .7s; }
+  #hudBtn { position: fixed; top: 16px; left: 16px; z-index: 4; width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--edge); background: var(--card); color: var(--ink); font-size: 15px; cursor: pointer; display: none; }
+  body.nohud #hudBtn { display: block; }
+  body.nohud #hud { opacity: 0; transform: translateX(-16px); pointer-events: none; }
+  #hud { top: 16px; left: 16px; width: 316px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; padding: 16px; scrollbar-width: thin; }
+  #hudClose { position: absolute; top: 12px; right: 12px; background: none; border: 0; color: var(--muted); font-size: 15px; cursor: pointer; }
+  h1 { margin: 0; font-size: 18px; letter-spacing: 0.3px; }
+  h1 .tt { background: linear-gradient(90deg, #C77DFF, #4CC9F0, #06D6A0, #E9C46A, #F15BB5, #C77DFF); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; padding: 2px 0; animation: shine 9s linear infinite; }
   @keyframes shine { to { background-position: 300% 0; } }
-  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #7df9c6; margin-left: 8px; vertical-align: 2px; letter-spacing: 0.6px; }
-  .live i { width: 7px; height: 7px; border-radius: 50%; background: #2bffa8; box-shadow: 0 0 10px #2bffa8; animation: blink 1.2s ease-in-out infinite; }
-  @keyframes blink { 50% { opacity: 0.25; } }
-  .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: #7df9c6; margin-left: 8px; vertical-align: 2px; letter-spacing: 0.8px; }
+  .live i { width: 6px; height: 6px; border-radius: 50%; background: #2bffa8; box-shadow: 0 0 8px #2bffa8; animation: blink 1.4s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: 0.3; } }
+  .sub { color: var(--muted); font-size: 11.5px; margin-top: 5px; line-height: 1.5; }
   .meters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 12px; }
-  .meter { background: rgba(255,255,255,0.04); border: 1px solid var(--edge); border-radius: 10px; padding: 7px 8px; }
-  .meter b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
-  .meter span { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; }
-  #q { width: 100%; margin-top: 12px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--edge); background: rgba(255,255,255,0.05); color: var(--ink); font: inherit; outline: none; }
-  #q:focus { border-color: rgba(199,125,255,0.7); box-shadow: 0 0 0 3px rgba(199,125,255,0.18); }
-  details > summary { margin-top: 12px; color: var(--muted); font-size: 11px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.8px; }
-  #legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(255,255,255,0.04); color: var(--ink); font: 12px/1.3 inherit; cursor: pointer; user-select: none; }
-  .chip i { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 10px currentColor; }
-  .chip b { color: var(--muted); font-weight: 500; }
+  .meter { background: rgba(255,255,255,0.035); border: 1px solid var(--edge); border-radius: 10px; padding: 7px 8px; }
+  .meter b { display: block; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .meter span { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap; }
+  #q { width: 100%; margin-top: 12px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--edge); background: rgba(255,255,255,0.045); color: var(--ink); font: inherit; outline: none; }
+  #q:focus { border-color: rgba(199,125,255,0.7); box-shadow: 0 0 0 3px rgba(199,125,255,0.16); }
+  details > summary { margin-top: 13px; color: var(--muted); font-size: 10.5px; cursor: pointer; text-transform: uppercase; letter-spacing: 1px; list-style: none; }
+  details > summary::before { content: "▸ "; } details[open] > summary::before { content: "▾ "; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(255,255,255,0.035); color: var(--ink); font: 12px/1.3 inherit; cursor: pointer; user-select: none; }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .chip b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
   .chip.off { opacity: 0.3; }
   .chip.sel { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
   .row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
-  .tog { flex: 1; white-space: nowrap; padding: 6px 7px; border-radius: 9px; border: 1px solid var(--edge); background: rgba(255,255,255,0.04); color: var(--ink); font: 12px inherit; cursor: pointer; text-decoration: none; text-align: center; }
-  .tog.on { border-color: rgba(43,255,168,0.5); color: #7df9c6; }
-  .tog.big { background: linear-gradient(90deg, rgba(123,63,228,0.55), rgba(76,201,240,0.4)); border-color: rgba(199,125,255,0.6); font-weight: 600; }
-  .sl { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+  .tog { flex: 1; white-space: nowrap; padding: 6px 7px; border-radius: 9px; border: 1px solid var(--edge); background: rgba(255,255,255,0.035); color: var(--ink); font: 12px inherit; cursor: pointer; text-decoration: none; text-align: center; }
+  .tog.on { border-color: rgba(43,255,168,0.45); color: #7df9c6; }
+  .tog.big { flex-basis: 100%; padding: 8px; background: linear-gradient(90deg, rgba(123,63,228,0.5), rgba(76,201,240,0.35)); border-color: rgba(199,125,255,0.55); font-weight: 600; }
+  .sl { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: var(--muted); }
   .sl input { width: 100%; accent-color: #C77DFF; }
-  #ticker { left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(900px, calc(100vw - 32px)); padding: 9px 16px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #ticker em { font-style: normal; color: #7df9c6; margin-right: 6px; }
-  #panel { top: 16px; right: 16px; width: 370px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; display: none; }
+  .zone { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; cursor: pointer; font-size: 12px; }
+  .zone:hover { background: rgba(255,255,255,0.05); }
+  .zone i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .zone span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zone small { color: var(--muted); font-size: 10.5px; }
+  .zone b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .zone.off { opacity: 0.3; }
+  #ticker { left: 50%; bottom: 18px; transform: translateX(-50%); max-width: min(880px, calc(100vw - 32px)); padding: 8px 16px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ticker em { font-style: normal; color: #7df9c6; margin-right: 8px; }
+  #panel { top: 16px; right: 16px; width: 360px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; display: none; }
   #panel.open { display: block; }
   #panel h2 { margin: 6px 0 8px; font-size: 17px; line-height: 1.3; word-break: break-word; }
   #panel .txt { color: #c9cfdd; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
-  #panel .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-  #panel .tag i { width: 8px; height: 8px; border-radius: 50%; }
+  #panel .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); padding-right: 24px; }
+  #panel .tag i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   #panel .x { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; }
-  #panel h3 { margin: 16px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+  #panel h3 { margin: 16px 0 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
   #panel ul { list-style: none; margin: 0; padding: 0; }
   #panel li { padding: 5px 8px; border-radius: 8px; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 13px; }
   #panel li:hover { background: rgba(255,255,255,0.06); }
   #panel li i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-  .btn { display: inline-block; margin-top: 14px; padding: 8px 12px; border-radius: 10px; background: linear-gradient(90deg, #7b3fe4, #C77DFF); color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; box-shadow: 0 0 20px rgba(199,125,255,0.35); }
-  .lbl { color: #fff; font: 700 12.5px Inter, Segoe UI, system-ui, sans-serif; text-shadow: 0 0 10px var(--c), 0 0 2px #000, 0 1px 2px #000; pointer-events: none; white-space: nowrap; letter-spacing: 0.3px; transition: opacity .6s; }
-  .lbl.home { font-size: 15px; }
-  .scene-tooltip { font: 12px Inter, Segoe UI, system-ui, sans-serif !important; background: rgba(6,8,18,0.85); border: 1px solid var(--edge); border-radius: 8px; padding: 4px 8px !important; }
-  #boot { position: fixed; inset: 0; display: grid; place-items: center; z-index: 1; color: var(--muted); font-size: 12px; letter-spacing: 3px; text-transform: uppercase; pointer-events: none; transition: opacity 1.4s; }
+  .btn { display: inline-block; margin-top: 14px; padding: 8px 12px; border-radius: 10px; background: linear-gradient(90deg, #7b3fe4, #C77DFF); color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; }
+  #boot { position: fixed; inset: 0; display: grid; place-items: center; z-index: 5; color: var(--muted); font-size: 11.5px; letter-spacing: 4px; text-transform: uppercase; pointer-events: none; transition: opacity 1.6s; text-align: center; padding: 0 20px; }
   /* Mode écran (2e écran / écran de veille) */
-  #caption { position: fixed; left: 48px; bottom: 56px; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 1.6s; max-width: 70vw; }
-  #caption .k { font-size: 12px; letter-spacing: 5px; text-transform: uppercase; color: rgba(255,255,255,0.55); }
-  #caption .t { font-size: clamp(26px, 4vw, 54px); font-weight: 200; letter-spacing: 1px; color: #fff; text-shadow: 0 0 30px var(--cc, #C77DFF); margin-top: 6px; line-height: 1.1; }
-  #caption .s { font-size: 14px; color: rgba(255,255,255,0.6); margin-top: 10px; letter-spacing: 0.5px; }
-  #clock { position: fixed; right: 48px; bottom: 56px; z-index: 3; pointer-events: none; text-align: right; opacity: 0; transition: opacity 1.6s; }
+  #vig { position: fixed; left: 0; right: 0; bottom: 0; height: 40vh; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 1.6s; background: linear-gradient(to top, rgba(1,2,7,0.9), rgba(1,2,7,0.5) 45%, transparent); }
+  #caption { position: fixed; left: 48px; bottom: 52px; z-index: 3; pointer-events: none; opacity: 0; transition: opacity 1.4s; max-width: 68vw; }
+  #caption .k { font-size: 11.5px; letter-spacing: 5px; text-transform: uppercase; color: rgba(255,255,255,0.55); }
+  #caption .t { font-size: clamp(26px, 3.8vw, 52px); font-weight: 200; letter-spacing: 0.5px; color: #fff; text-shadow: 0 0 34px var(--cc, #C77DFF); margin-top: 6px; line-height: 1.12; transition: opacity .8s; }
+  #caption .s { font-size: 13.5px; color: rgba(255,255,255,0.6); margin-top: 10px; letter-spacing: 0.5px; }
+  #clock { position: fixed; right: 48px; bottom: 52px; z-index: 3; pointer-events: none; text-align: right; opacity: 0; transition: opacity 1.4s; }
   #clock .h { font-size: clamp(30px, 4vw, 56px); font-weight: 200; letter-spacing: 2px; font-variant-numeric: tabular-nums; }
-  #clock .d { font-size: 12px; letter-spacing: 4px; text-transform: uppercase; color: rgba(255,255,255,0.5); }
-  #exitScr { position: fixed; top: 18px; right: 18px; z-index: 4; display: none; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--edge); background: rgba(6,8,18,0.7); color: var(--ink); font: 12px inherit; cursor: pointer; }
-  body.screen .card { opacity: 0; transform: translateY(8px); pointer-events: none; }
+  #clock .d { font-size: 11.5px; letter-spacing: 4px; text-transform: uppercase; color: rgba(255,255,255,0.5); }
+  #exitScr { position: fixed; top: 18px; right: 18px; z-index: 5; display: none; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--edge); background: rgba(7,9,18,0.75); color: var(--ink); font: 12px inherit; cursor: pointer; }
+  body.screen .card, body.screen #hudBtn { opacity: 0 !important; pointer-events: none; }
   body.screen #caption, body.screen #clock, body.screen #vig { opacity: 1; }
-  #vig { position: fixed; left: 0; right: 0; bottom: 0; height: 42vh; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 1.6s; background: linear-gradient(to top, rgba(0,1,5,0.92), rgba(0,1,5,0.55) 45%, transparent); }
   body.screen.moved #exitScr { display: block; }
   body.screen:not(.moved) { cursor: none; }
-  body.screen .lbl { opacity: 0.55; }
+  body.screen .lbl { pointer-events: none; }
   @media (max-width: 700px) {
-    #hud { width: auto; right: 16px; padding: 12px; max-height: 46vh; }
+    #hud { width: auto; right: 16px; padding: 12px; max-height: 52vh; }
     .meters { display: none; }
     #panel { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-width: none; max-height: 55vh; border-radius: 16px 16px 0 0; }
-    #ticker { bottom: 10px; font-size: 12px; }
+    #ticker { bottom: 10px; font-size: 11.5px; }
     #caption { left: 20px; bottom: 30px; } #clock { right: 20px; bottom: 30px; }
+    .lbl { font-size: 10.5px; } .lbl small { display: none; }
   }
   @media (prefers-reduced-motion: reduce) { h1 .tt, .live i { animation: none; } }
 </style>
 <script type="importmap">
-{ "imports": {
-  "three": "https://esm.sh/three@0.186.1",
-  "three/": "https://esm.sh/three@0.186.1/"
-} }
+{ "imports": { "three": "https://esm.sh/three@0.186.1", "three/": "https://esm.sh/three@0.186.1/" } }
 </script>
 </head>
 <body>
-<div id="graph"></div>
+<canvas id="gl"></canvas>
+<canvas id="ov"></canvas>
+<div id="labels"></div>
+<div id="tip"></div>
 <div id="boot">Réveil du cerveau…</div>
+<button id="hudBtn" title="Afficher les réglages">☰</button>
 <div id="hud" class="card">
+  <button id="hudClose" title="Masquer les réglages">✕</button>
   <h1><span class="tt">Cerveau ScaleFlow</span><span class="live"><i></i>EN DIRECT</span></h1>
   <div class="sub" id="stats"></div>
   <div class="meters">
@@ -100,18 +120,22 @@
     <div class="meter"><b id="mThk">0</b><span>pensées</span></div>
   </div>
   <input id="q" type="search" placeholder="Chercher une note, une fonction, un souvenir…" autocomplete="off">
-  <div class="row"><button class="tog big" id="tScreen">🖥 Mode écran</button><button class="tog on" id="tThink">⚡ Réflexion</button><button class="tog on" id="tSpin">🌀 Rotation</button><a class="tog" href="Cerveau%20ScaleFlow%202D.html">2D</a></div>
-  <details open><summary>Forme</summary><div class="row" id="layouts"></div></details>
-  <details open><summary>Couleurs</summary><div class="row" id="palettes"></div></details>
+  <div class="row">
+    <button class="tog big" id="tScreen">🖥 Mode écran (2e écran)</button>
+    <button class="tog on" id="tThink">⚡ Réflexion</button><button class="tog on" id="tSpin">🌀 Rotation</button><button class="tog" id="tAnon">🙈 Anonyme</button><a class="tog" href="Cerveau%20ScaleFlow%202D.html">2D</a>
+  </div>
+  <details open><summary>Forme</summary><div class="chips" id="layouts"></div></details>
+  <details open><summary>Couleurs</summary><div class="chips" id="palettes"></div></details>
   <details><summary>Réglages</summary>
-    <label class="sl">Luminosité<input type="range" id="sBloom" min="0.2" max="2.4" step="0.05"></label>
-    <label class="sl">Neurones<input type="range" id="sSize" min="0.4" max="2.6" step="0.05"></label>
-    <label class="sl">Tissu<input type="range" id="sTissue" min="0" max="0.8" step="0.02"></label>
-    <label class="sl">Connexions<input type="range" id="sLinks" min="0" max="0.6" step="0.01"></label>
-    <label class="sl">Rotation<input type="range" id="sSpin" min="0" max="4" step="0.1"></label>
-    <label class="sl">Réflexion<input type="range" id="sThinkRate" min="0.2" max="3" step="0.1"></label>
+    <label class="sl">Luminosité<input type="range" id="sBloom" min="0" max="1.6" step="0.02"></label>
+    <label class="sl">Cortex<input type="range" id="sTissue" min="0" max="2.2" step="0.02"></label>
+    <label class="sl">Densité<input type="range" id="sDens" min="0.1" max="1" step="0.01"></label>
+    <label class="sl">Fibres<input type="range" id="sLinks" min="0" max="2.5" step="0.02"></label>
+    <label class="sl">Neurones<input type="range" id="sSize" min="0.4" max="2.4" step="0.02"></label>
+    <label class="sl">Rotation<input type="range" id="sSpin" min="0" max="4" step="0.05"></label>
+    <label class="sl">Réflexion<input type="range" id="sThinkRate" min="0.2" max="3" step="0.05"></label>
   </details>
-  <details><summary>Zones du cerveau</summary><div id="legend"></div></details>
+  <details><summary>Zones du cerveau</summary><div id="legend" style="margin-top:6px"></div></details>
 </div>
 <div id="ticker" class="card"><em>⚡ Réflexion</em><span id="tk">démarrage…</span></div>
 <div id="panel" class="card" aria-live="polite">
@@ -124,451 +148,847 @@
   <ul id="plinks"></ul>
 </div>
 <div id="vig"></div>
-<div id="caption"><div class="k" id="capK">Réflexion</div><div class="t" id="capT">ScaleFlow</div><div class="s" id="capS"></div></div>
+<div id="caption"><div class="k" id="capK"></div><div class="t" id="capT"></div><div class="s" id="capS"></div></div>
 <div id="clock"><div class="h" id="clH"></div><div class="d" id="clD"></div></div>
 <button id="exitScr">✕ Quitter le mode écran</button>
 
 <script id="data" type="application/json">/*DATA*/null</script>
 <script>
   // Repli : sans WebGL ou sans internet, proposer la version 2D.
-  setTimeout(function () { if (!window.__brainOk) { var b = document.getElementById('boot'); b.style.pointerEvents = 'auto'; b.style.letterSpacing = '0'; b.innerHTML = ''; var a = document.createElement('a'); a.href = 'Cerveau%20ScaleFlow%202D.html'; a.style.color = '#C77DFF'; a.textContent = 'La 3D ne démarre pas sur cet appareil : ouvrir la version 2D'; b.appendChild(a) } }, 14000)
+  setTimeout(function () { if (!window.__brainOk) { var b = document.getElementById('boot'); b.style.pointerEvents = 'auto'; b.style.letterSpacing = '0'; b.style.textTransform = 'none'; b.innerHTML = ''; var a = document.createElement('a'); a.href = 'Cerveau%20ScaleFlow%202D.html'; a.style.color = '#C77DFF'; a.textContent = 'La 3D ne démarre pas sur cet appareil : ouvrir la version 2D'; b.appendChild(a) } }, 20000)
 </script>
 <script type="module">
 import * as THREE from 'three'
+import { OrbitControls } from 'https://esm.sh/three@0.186.1/examples/jsm/controls/OrbitControls.js?external=three'
+import { EffectComposer } from 'https://esm.sh/three@0.186.1/examples/jsm/postprocessing/EffectComposer.js?external=three'
+import { RenderPass } from 'https://esm.sh/three@0.186.1/examples/jsm/postprocessing/RenderPass.js?external=three'
 import { UnrealBloomPass } from 'https://esm.sh/three@0.186.1/examples/jsm/postprocessing/UnrealBloomPass.js?external=three'
-import { CSS2DRenderer, CSS2DObject } from 'https://esm.sh/three@0.186.1/examples/jsm/renderers/CSS2DRenderer.js?external=three'
-import ForceGraph3D from 'https://esm.sh/3d-force-graph@1.80.2?external=three'
+import { OutputPass } from 'https://esm.sh/three@0.186.1/examples/jsm/postprocessing/OutputPass.js?external=three'
 
 const D = JSON.parse(document.getElementById('data').textContent || 'null')
-const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches
-const G = D.groups, nodes = D.nodes, links = D.links
 const $ = id => document.getElementById(id)
+const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches
+const NARROW = matchMedia('(max-width: 700px)').matches
+const HASH = Object.fromEntries(location.hash.slice(1).split('&').filter(Boolean).map(s => { const i = s.indexOf('='); return i < 0 ? [s, '1'] : [s.slice(0, i), decodeURIComponent(s.slice(i + 1))] }))
+const store = { get (k, d) { try { const v = localStorage.getItem('sf-brain2-' + k); return v == null ? d : JSON.parse(v) } catch { return d } }, set (k, v) { try { localStorage.setItem('sf-brain2-' + k, JSON.stringify(v)) } catch {} } }
 const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-const store = { get (k, d) { try { const v = localStorage.getItem('sf-brain-' + k); return v == null ? d : JSON.parse(v) } catch { return d } }, set (k, v) { try { localStorage.setItem('sf-brain-' + k, JSON.stringify(v)) } catch {} } }
-const SCREEN_URL = /ecran/.test(location.hash) || /ecran/.test(location.search)
-const rng = seed => { let s = (seed * 2654435761) >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296) }
+const rng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } }
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+const nextFrame = () => new Promise(r => setTimeout(r, 0))
+const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
 
-// ---------- Anatomie : zones du cerveau (x gauche/droite, y haut, z avant) ----------
-const REG = {
-  'L-front': { c: [-60, 32, 92], r: [50, 64, 64], name: 'Lobe frontal gauche' },
-  'L-pariet': { c: [-58, 70, -25], r: [50, 40, 58], name: 'Lobe pariétal gauche' },
-  'L-temp': { c: [-86, -34, 34], r: [30, 28, 64], name: 'Lobe temporal gauche' },
-  'L-occip': { c: [-54, 20, -122], r: [46, 50, 36], name: 'Lobe occipital gauche' },
-  'L-cereb': { c: [-40, -76, -112], r: [40, 26, 38], name: 'Cervelet gauche' },
-  'R-front': { c: [60, 32, 92], r: [50, 64, 64], name: 'Lobe frontal droit' },
-  'R-pariet': { c: [58, 70, -25], r: [50, 40, 58], name: 'Lobe pariétal droit' },
-  'R-temp': { c: [86, -34, 34], r: [30, 28, 64], name: 'Lobe temporal droit' },
-  'R-occip': { c: [54, 20, -122], r: [46, 50, 36], name: 'Lobe occipital droit' },
-  'R-cereb': { c: [40, -76, -112], r: [40, 26, 38], name: 'Cervelet droit' },
-  limbic: { c: [0, 2, 12], r: [36, 24, 46], name: 'Système limbique' },
-  stem: { c: [0, -112, -52], r: [15, 46, 15], name: 'Tronc cérébral' },
-  callosum: { c: [0, 56, 0], r: [8, 8, 66], name: 'Corps calleux' },
-}
-const REGION_OF = r => {
-  if (!r) return ['callosum']
-  if (r === 'p:igtracker') return ['stem']
-  if (r.startsWith('p:')) return ['R-cereb']
-  if (r.startsWith('t:')) return ['limbic']
-  return ({ iRemoTech: ['L-front', 'L-pariet'], GeeLark: ['L-temp'], 'Autres services': ['L-occip'], Architecture: ['stem', 'L-cereb'], 'Espaces & interface': ['R-front'], 'Équipe & rôles': ['R-pariet'], Banque: ['R-temp'], Genjutsu: ['R-occip'] })[r] || ['limbic']
-}
+// ───────────── Données ─────────────
+const G = D.groups, nodes = D.nodes, links = D.links
 const adj = nodes.map(() => [])
-links.forEach((l, i) => { l.i = i; l.ph = Math.random() * 6.283; l.flash = 0; adj[l.source].push(l); adj[l.target].push(l) })
-links.forEach(l => { l.w = Math.min(1, 5 / Math.sqrt(Math.max(adj[l.source].length, adj[l.target].length))) })
-const other = (l, n) => nodes[l.source] === n ? nodes[l.target] : nodes[l.source]
+links.forEach((l, i) => { l.i = i; l.a = nodes[l.source]; l.b = nodes[l.target]; adj[l.source].push(l); adj[l.target].push(l) })
+const other = (l, n) => l.a === n ? l.b : l.a
 for (const n of nodes) {
   n.deg = adj[n.id].length
-  n.hub = !!n.hub || n.group === 'accueil' || n.name === n.group
+  n.home = n.group === 'accueil'
+  n.hub = !!n.hub || n.home || n.name === n.group
   n.small = !n.hub && ['code', 'demande', 'concept', 'souvenir', 'conversation', 'projet'].includes(n.group)
-  n.r = n.group === 'accueil' ? 7 : n.hub ? 5 : n.small ? 0.7 + Math.min(1.4, Math.sqrt(n.deg) * 0.3) : 1.7 + Math.sqrt(n.deg) * 0.55
-  n.cat = n.group === 'accueil' ? 'accueil' : (n.rub || n.group)
-  n.fl = 0
+  n.cat = n.home ? 'accueil' : (n.rub || n.group)
+  if (n.home) n.name = 'ScaleFlow'
+  n.size = n.home ? 12 : n.hub ? 8.5 : n.small ? 1.7 + Math.min(1.5, Math.sqrt(n.deg) * 0.35) : 3.6 + Math.min(5, Math.sqrt(n.deg) * 0.75)
+  n.fl = 0; n.pos = [0, 0, 0]
 }
 const cats = [...new Set(nodes.map(n => n.cat))]
-const hubOfCat = {}; for (const n of nodes) if (n.hub && !hubOfCat[n.cat]) hubOfCat[n.cat] = n
+const catCount = {}; for (const n of nodes) catCount[n.cat] = (catCount[n.cat] || 0) + 1
+const hubOf = {}; for (const n of nodes) if (n.hub && !hubOf[n.cat]) hubOf[n.cat] = n
+const catLabel = c => hubOf[c] ? hubOf[c].name : c
+const big = nodes.filter(n => !n.small)
 
-// Points d'ancrage pour chaque forme : anatomie, sphères, galaxie
-function inEll (R, c, r, k = 1) { let x, y, z; do { x = R() * 2 - 1; y = R() * 2 - 1; z = R() * 2 - 1 } while (x * x + y * y + z * z > 1); return [c[0] + x * r[0] * k, c[1] + y * r[1] * k, c[2] + z * r[2] * k] }
-const anc = { anat: [], sphere: [], galaxy: [] }
-{
-  const order = [...nodes].sort((a, b) => (a.near != null) - (b.near != null)), hubSlot = {}
-  for (const n of order) {
-    const R = rng(n.id + 17), regs = REGION_OF(n.rub || (n.group === 'accueil' ? null : n.group))
-    const reg = REG[regs[n.id % regs.length]]
-    let p
-    if (n.group === 'accueil') p = [0, 60, 0]
-    else if (n.hub) { const key = regs[n.id % regs.length]; hubSlot[key] = (hubSlot[key] || 0) + 1; const k = hubSlot[key] - 1, a = k * 2.4; p = k ? [reg.c[0] + Math.cos(a) * reg.r[0] * 0.55, reg.c[1] + Math.sin(a * 1.3) * reg.r[1] * 0.45, reg.c[2] + Math.sin(a) * reg.r[2] * 0.55] : [reg.c[0], reg.c[1] + 6, reg.c[2]] }
-    else if (n.near != null && anc.anat[n.near]) { const b = anc.anat[n.near], d = 8 + R() * 24, a = R() * 6.283, e = Math.acos(2 * R() - 1); p = [b[0] + d * Math.sin(e) * Math.cos(a), b[1] + d * Math.cos(e), b[2] + d * Math.sin(e) * Math.sin(a)] }
-    else p = inEll(R, reg.c, reg.r, 0.92)
-    anc.anat[n.id] = p
-  }
-  // Sphères : une sphère par zone, en anneau
-  const counts = {}; for (const n of nodes) counts[n.cat] = (counts[n.cat] || 0) + 1
-  const ring = cats.filter(c => c !== 'accueil').sort((a, b) => counts[b] - counts[a])
-  const pos = {}; ring.forEach((c, i) => { const a = i / ring.length * 6.283; pos[c] = [Math.cos(a) * 300, Math.sin(i * 1.7) * 60, Math.sin(a) * 300] }); pos.accueil = [0, 0, 0]
-  for (const n of nodes) { const R = rng(n.id + 91), c = pos[n.cat], rad = 14 + Math.sqrt(counts[n.cat]) * 4.2; anc.sphere[n.id] = n.hub ? c : inEll(R, c, [rad, rad, rad]) }
-  // Galaxie : une branche de spirale par zone
-  ring.forEach((c, i) => { pos[c] = i })
-  for (const n of nodes) {
-    const R = rng(n.id + 333)
-    if (n.group === 'accueil') { anc.galaxy[n.id] = [0, 0, 0]; continue }
-    const arm = pos[n.cat] / ring.length * 6.283, rr = n.hub ? 120 : 40 + R() * 330
-    const a = arm + rr * 0.011 + (R() - 0.5) * 0.35
-    anc.galaxy[n.id] = [Math.cos(a) * rr, (R() - 0.5) * (30 - rr * 0.05), Math.sin(a) * rr]
-  }
+// ───────────── Anatomie ─────────────
+// Repère : x = gauche (−) / droite (+), y = haut, z = avant (+) / arrière (−).
+const REG = ['L-front', 'L-pariet', 'L-temp', 'L-occip', 'L-cereb', 'R-front', 'R-pariet', 'R-temp', 'R-occip', 'R-cereb', 'stem', 'limbic', 'callosum']
+const REG_NAME = { 'L-front': 'Lobe frontal gauche', 'L-pariet': 'Lobe pariétal gauche', 'L-temp': 'Lobe temporal gauche', 'L-occip': 'Lobe occipital gauche', 'L-cereb': 'Cervelet gauche', 'R-front': 'Lobe frontal droit', 'R-pariet': 'Lobe pariétal droit', 'R-temp': 'Lobe temporal droit', 'R-occip': 'Lobe occipital droit', 'R-cereb': 'Cervelet droit', stem: 'Tronc cérébral', limbic: 'Système limbique', callosum: 'Corps calleux' }
+const regionsOf = cat => {
+  if (cat === 'accueil') return ['callosum']
+  if (cat === 'p:igtracker') return ['stem']
+  if (cat.startsWith('p:')) return ['R-cereb']
+  if (cat.startsWith('t:')) return ['limbic']
+  return ({ iRemoTech: ['L-front', 'L-pariet'], GeeLark: ['L-temp'], 'Autres services': ['L-occip'], Architecture: ['L-cereb'], 'Espaces & interface': ['R-front'], 'Équipe & rôles': ['R-pariet'], Banque: ['R-temp'], Genjutsu: ['R-occip'] })[cat] || ['limbic']
 }
-let layout = store.get('layout', 'anat'); if (!anc[layout]) layout = 'anat'
-for (const n of nodes) { const a = anc[layout][n.id]; n.x = a[0] * 0.04; n.y = a[1] * 0.04; n.z = a[2] * 0.04 }
+// Zone de chaque lobe (pour la couleur du cortex)
+const REG_CAT = { 'L-front': 'iRemoTech', 'L-pariet': 'iRemoTech', 'L-temp': 'GeeLark', 'L-occip': 'Autres services', 'L-cereb': 'Architecture', 'R-front': 'Espaces & interface', 'R-pariet': 'Équipe & rôles', 'R-temp': 'Banque', 'R-occip': 'Genjutsu', 'R-cereb': 'p:dreamymeow', stem: 'p:igtracker' }
+const anatName = n => { const r = regionsOf(n.cat); return REG_NAME[n.reg || r[0]] }
 
-// ---------- Couleurs ----------
+// Bruit de Perlin 3D, graine fixe : le cerveau est le même à chaque ouverture.
+const perm = new Uint8Array(512)
+{ const R = rng(1234), p = [...Array(256).keys()]; for (let i = 255; i > 0; i--) { const j = Math.floor(R() * (i + 1)); const t = p[i]; p[i] = p[j]; p[j] = t } for (let i = 0; i < 512; i++) perm[i] = p[i & 255] }
+const fade = t => t * t * t * (t * (t * 6 - 15) + 10)
+const grad = (h, x, y, z) => { h &= 15; const u = h < 8 ? x : y, v = h < 4 ? y : (h === 12 || h === 14 ? x : z); return ((h & 1) ? -u : u) + ((h & 2) ? -v : v) }
+function noise (x, y, z) {
+  const fx = Math.floor(x), fy = Math.floor(y), fz = Math.floor(z), X = fx & 255, Y = fy & 255, Z = fz & 255
+  x -= fx; y -= fy; z -= fz
+  const u = fade(x), v = fade(y), w = fade(z), A = perm[X] + Y, AA = perm[A] + Z, AB = perm[A + 1] + Z, B = perm[X + 1] + Y, BA = perm[B] + Z, BB = perm[B + 1] + Z
+  const l = (a, b, t) => a + t * (b - a)
+  return l(l(l(grad(perm[AA], x, y, z), grad(perm[BA], x - 1, y, z), u), l(grad(perm[AB], x, y - 1, z), grad(perm[BB], x - 1, y - 1, z), u), v),
+    l(l(grad(perm[AA + 1], x, y, z - 1), grad(perm[BA + 1], x - 1, y, z - 1), u), l(grad(perm[AB + 1], x, y - 1, z - 1), grad(perm[BB + 1], x - 1, y - 1, z - 1), u), v), w)
+}
+// Formes (négatif = dedans). Hémisphères : face interne plate, dessous aplati, avant plus étroit.
+const P = Math.pow, AB = Math.abs
+function fHemi (s, x, y, z) {
+  const xp = x - s * 36, u = s * xp, yp = y - 14, fz = z / 86
+  const ax = (u > 0 ? 36 : 33) * (1 - 0.2 * ss(0.25, 1, fz)) * (1 + 0.05 * ss(-0.1, -0.6, fz))
+  const by = yp > 0 ? 50 * (1 - 0.1 * ss(0.3, 1, AB(fz))) : 40 * (1 - 0.25 * ss(0.2, 1, fz))
+  return P(AB(xp) / ax, u > 0 ? 2.3 : 6) + P(AB(yp) / by, yp > 0 ? 2.2 : 2.6) + P(AB(z) / (z > 0 ? 84 : 88), 2.4) - 1
+}
+const TC = Math.cos(-0.22), TS = Math.sin(-0.22)
+function fTemp (s, x, y, z) { const dx = x - s * 46, dy = y + 22, dz = z - 10, ly = dy * TC - dz * TS, lz = dy * TS + dz * TC; return (dx * dx) / 484 + (ly * ly) / 400 + P(AB(lz) / 50, 2.2) - 1 }
+function fCereb (s, x, y, z) { return P(AB(x - s * 24) / 30, 2.2) + P(AB(y + 40) / 20, 2.2) + P(AB(z + 58) / 28, 2.2) - 1 }
+function fStem (x, y, z) {
+  const vy = -74, vz = -20, L2 = vy * vy + vz * vz
+  let t = ((y + 24) * vy + (z + 24) * vz) / L2; t = Math.max(0, Math.min(1, t))
+  const d = Math.hypot(x, y - (-24 + vy * t), z - (-24 + vz * t))
+  return d / (8.5 + 7.5 * Math.exp(-P((t - 0.2) / 0.2, 2)) - 1.5 * t) - 1
+}
+const PARTS = [
+  { f: (x, y, z) => fHemi(-1, x, y, z), c: [-36, 14, 0], r: [36, 46, 86], kind: 'hemi', s: -1 },
+  { f: (x, y, z) => fHemi(1, x, y, z), c: [36, 14, 0], r: [36, 46, 86], kind: 'hemi', s: 1 },
+  { f: (x, y, z) => fTemp(-1, x, y, z), c: [-46, -22, 10], r: [22, 20, 50], kind: 'temp', s: -1 },
+  { f: (x, y, z) => fTemp(1, x, y, z), c: [46, -22, 10], r: [22, 20, 50], kind: 'temp', s: 1 },
+  { f: (x, y, z) => fCereb(-1, x, y, z), c: [-24, -40, -58], r: [30, 20, 28], kind: 'cer', s: -1 },
+  { f: (x, y, z) => fCereb(1, x, y, z), c: [24, -40, -58], r: [30, 20, 28], kind: 'cer', s: 1 },
+  { f: fStem, c: [0, -61, -34], r: [12, 40, 14], kind: 'stem', s: 0 },
+]
+const inBrain = (x, y, z) => { for (const p of PARTS) if (p.f(x, y, z) < -0.04) return true; return false }
+// Plis du cortex : sillons le long des passages à zéro d'un bruit déformé (motif en labyrinthe).
+function gyriRaw (x, y, z) {
+  const f = 1 / 28, W = 9, k = 1 / 10
+  const wx = noise(x * f + 7.1, y * f + 3.3, z * f + 1.7), wy = noise(x * f + 19.2, y * f + 11.5, z * f + 5.9), wz = noise(x * f + 2.4, y * f + 27.7, z * f + 13.1)
+  return AB(noise((x + W * wx) * k, (y + W * wy) * k, (z + W * wz) * k))
+}
+
+async function buildTissue (N, progress) {
+  const R = rng(20261214), pos = new Float32Array(N * 3), nor = new Float32Array(N * 3), gv = new Float32Array(N), reg = new Uint8Array(N)
+  function sample (p) {
+    const u = R() * 2 - 1, a = R() * 6.2832, s = Math.sqrt(1 - u * u), ux = s * Math.cos(a), uy = u, uz = s * Math.sin(a), rx = p.r[0], ry = p.r[1], rz = p.r[2]
+    if (R() > Math.hypot(ux * ry * rz, uy * rx * rz, uz * rx * ry) / Math.max(ry * rz, rx * rz, rx * ry)) return null
+    let ex = ux * rx, ey = uy * ry, ez = uz * rz; const len = Math.hypot(ex, ey, ez); ex /= len; ey /= len; ez /= len
+    const cx = p.c[0], cy = p.c[1], cz = p.c[2]; let lo = len * 0.4, hi = len * 1.9
+    if (p.f(cx + ex * lo, cy + ey * lo, cz + ez * lo) > 0) lo = 0
+    for (let i = 0; i < 11; i++) { const m = (lo + hi) / 2; if (p.f(cx + ex * m, cy + ey * m, cz + ez * m) < 0) lo = m; else hi = m }
+    const t = (lo + hi) / 2, x = cx + ex * t, y = cy + ey * t, z = cz + ez * t
+    for (const q of PARTS) if (q !== p && q.f(x, y, z) < -0.03) return null
+    const h = 0.6, f0 = p.f(x, y, z); let nx = p.f(x + h, y, z) - f0, ny = p.f(x, y + h, z) - f0, nz = p.f(x, y, z + h) - f0; const nl = Math.hypot(nx, ny, nz) || 1
+    return [x, y, z, nx / nl, ny / nl, nz / nl]
+  }
+  // Part de chaque morceau : surface visible (estimée) → densité égale partout.
+  const area = r => 4 * Math.PI * P((P(r[0] * r[1], 1.6075) + P(r[0] * r[2], 1.6075) + P(r[1] * r[2], 1.6075)) / 3, 1 / 1.6075)
+  const w = PARTS.map(p => { let ok = 0, tot = 0; while (tot < 500) { const u = R() * 2 - 1, a = R() * 6.2832, s = Math.sqrt(1 - u * u); const d = [s * Math.cos(a) * p.r[0], u * p.r[1], s * Math.sin(a) * p.r[2]]; const x = p.c[0] + d[0], y = p.c[1] + d[1], z = p.c[2] + d[2]; tot++; let inside = false; for (const q of PARTS) if (q !== p && q.f(x, y, z) < -0.03) { inside = true; break } if (!inside) ok++ } return area(p.r) * (ok / tot) * (p.kind === 'cer' ? 1.15 : 1) })
+  const wsum = w.reduce((a, b) => a + b, 0)
+  const quota = w.map(x => Math.round(N * x / wsum)); quota[0] += N - quota.reduce((a, b) => a + b, 0)
+  let n = 0, since = 0
+  for (let pi = 0; pi < PARTS.length; pi++) {
+    const p = PARTS[pi]; let got = 0
+    while (got < quota[pi]) {
+      const sp = sample(p); if (!sp) continue
+      let [x, y, z, nx, ny, nz] = sp, g = 1, r = 10
+      if (p.kind === 'hemi' || p.kind === 'temp') {
+        const medial = p.kind === 'hemi' && p.s * x < 10 && AB(nx) > 0.75
+        if (medial) { if (R() > 0.3) continue; g = 0.3 } else {
+          const raw = gyriRaw(x, y, z); g = ss(0.01, 0.092, raw); if (R() > 0.2 + 0.8 * g) continue
+          // relief : la normale s'incline sur les bords des sillons (les plis prennent la lumière)
+          const e = 0.9, h0 = ss(0, 0.24, raw); let gx = (ss(0, 0.24, gyriRaw(x + e, y, z)) - h0) / e, gy = (ss(0, 0.24, gyriRaw(x, y + e, z)) - h0) / e, gz = (ss(0, 0.24, gyriRaw(x, y, z + e)) - h0) / e
+          const dn = gx * nx + gy * ny + gz * nz; gx -= dn * nx; gy -= dn * ny; gz -= dn * nz
+          const d = (1 - g) * 3; x -= nx * d; y -= ny * d; z -= nz * d
+          nx -= 3.2 * gx; ny -= 3.2 * gy; nz -= 3.2 * gz; const nl2 = Math.hypot(nx, ny, nz) || 1; nx /= nl2; ny /= nl2; nz /= nl2
+        }
+        const L = p.s < 0 ? 0 : 5
+        const zz = z + 9 * noise(x / 22 + 5, y / 22 + 9, z / 22 + 2), yy = y + 7 * noise(x / 20 + 31, y / 20 + 3, z / 20 + 17)
+        r = p.kind === 'temp' ? L + 2 : zz > 12 - 0.3 * (y - 14) ? L : zz < -50 ? L + 3 : (yy < -6 ? L + 2 : L + 1)
+      } else if (p.kind === 'cer') {
+        g = ss(-0.35, 0.35, Math.sin(y * 1.25 + z * 0.3 + 1.6 * noise(x / 15, y / 15, z / 15))); if (R() > 0.2 + 0.8 * g) continue
+        const d = (1 - g) * 1.3; x -= nx * d; y -= ny * d; z -= nz * d
+        r = p.s < 0 ? 4 : 9
+      } else { g = 0.7 + 0.3 * Math.sin(Math.atan2(x, z + 34) * 11) }
+      pos[n * 3] = x; pos[n * 3 + 1] = y; pos[n * 3 + 2] = z; nor[n * 3] = nx; nor[n * 3 + 1] = ny; nor[n * 3 + 2] = nz; gv[n] = g; reg[n] = r; n++; got++
+      if (++since >= 15000) { since = 0; progress(n / N); await nextFrame() }
+    }
+  }
+  // Mélange : on peut n'afficher qu'une partie des points sans trou (réglage « Densité »).
+  for (let i = N - 1; i > 0; i--) {
+    const j = Math.floor(R() * (i + 1)); if (i === j) continue
+    for (let k = 0; k < 3; k++) { let t = pos[i * 3 + k]; pos[i * 3 + k] = pos[j * 3 + k]; pos[j * 3 + k] = t; t = nor[i * 3 + k]; nor[i * 3 + k] = nor[j * 3 + k]; nor[j * 3 + k] = t }
+    let t = gv[i]; gv[i] = gv[j]; gv[j] = t; t = reg[i]; reg[i] = reg[j]; reg[j] = t
+  }
+  return { pos, nor, g: gv, reg, N }
+}
+
+// ───────────── Couleurs ─────────────
 const PALETTES = {
   neon: { name: 'Néon' },
-  blanc: { name: 'Blanc', mono: '#aab8e0', tissue: '#7f90be' },
+  blanc: { name: 'Blanc', mono: '#b9c6ee', tissue: '#aebbe6' },
   aurore: { name: 'Aurore', list: ['#7CFFCB', '#C77DFF', '#4CC9F0', '#F15BB5', '#9B5DE5', '#74F2CE', '#FFD6FF'] },
   feu: { name: 'Feu', list: ['#ff4d00', '#ff8a00', '#ffd000', '#ff2e63', '#ff6b6b', '#ffb347', '#ffe066'] },
   ocean: { name: 'Océan', list: ['#00e5ff', '#2979ff', '#00bfa5', '#64ffda', '#40c4ff', '#7c4dff', '#b2ebf2'] },
 }
 let palette = store.get('palette', 'neon'); if (!PALETTES[palette]) palette = 'neon'
-const tmpC = new THREE.Color()
 const catIndex = Object.fromEntries(cats.map((c, i) => [c, i]))
-const regionCol = c => (D.regionColors && D.regionColors[c]) || (G[c] && G[c].color) || '#8D99AE'
-function colorOf (n) {
-  const P = PALETTES[palette]
-  if (P.mono) return n.hub ? '#ffffff' : n.small ? '#6f7fa8' : P.mono
-  if (P.list) return P.list[catIndex[n.cat] % P.list.length]
-  if (n.group === 'accueil') return '#EF476F'
-  if (n.small) return '#' + tmpC.set(regionCol(n.cat)).multiplyScalar(0.8).getHexString()
-  return n.c || regionCol(n.cat)
+const baseCol = c => c === 'accueil' ? '#EF476F' : ((D.regionColors && D.regionColors[c]) || (G[c] && G[c].color) || '#8D99AE')
+const catCol = c => { const p = PALETTES[palette]; return p.mono ? p.mono : p.list ? p.list[(catIndex[c] ?? 0) % p.list.length] : baseCol(c) }
+const tc = new THREE.Color(), tc2 = new THREE.Color(), WHITE = new THREE.Color('#ffffff')
+const nodeCol = (n, out) => { out.set(catCol(n.cat)); if (PALETTES[palette].mono && n.hub) out.set('#ffffff'); if (n.small) out.multiplyScalar(0.82); return out }
+const cssCol = n => '#' + nodeCol(n, tc).getHexString()
+
+// ───────────── Scène ─────────────
+const canvas = $('gl')
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+const DPR = Math.min(devicePixelRatio || 1, 2)
+renderer.setPixelRatio(DPR); renderer.setSize(innerWidth, innerHeight, false); renderer.setClearColor(0x010207, 1)
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1
+const scene = new THREE.Scene()
+const FOV = 36, camera = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, 1, 6000)
+const controls = new OrbitControls(camera, canvas)
+controls.enableDamping = true; controls.dampingFactor = 0.07; controls.minDistance = 60; controls.maxDistance = 2200; controls.enablePan = false; controls.rotateSpeed = 0.6; controls.zoomSpeed = 0.7
+const composer = new EffectComposer(renderer)
+composer.addPass(new RenderPass(scene, camera))
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.55, 0.55)
+composer.addPass(bloom); composer.addPass(new OutputPass())
+const uScale = { value: 1 }, uTime = { value: 0 }
+const setScale = () => { uScale.value = (innerHeight * DPR) / (2 * Math.tan(FOV * Math.PI / 360)) }
+setScale()
+
+// Étoiles, très discrètes
+{
+  const R = rng(99), n = 1400, p = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) { const r = 1600 + R() * 2400, a = R() * 6.2832, b = Math.acos(2 * R() - 1); p[i * 3] = r * Math.sin(b) * Math.cos(a); p[i * 3 + 1] = r * Math.cos(b); p[i * 3 + 2] = r * Math.sin(b) * Math.sin(a) }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3))
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x8fa3d9, size: 2.6, sizeAttenuation: true, transparent: true, opacity: 0.5, depthWrite: false })))
 }
 
-// ---------- Graphe : neurones ----------
-const hidden = new Set()
-const geoHi = new THREE.SphereGeometry(1, 16, 12), geoLo = new THREE.SphereGeometry(1, 6, 4)
-let sizeK = store.get('size', 1)
-function nodeObject (n) {
-  const grp = new THREE.Group()
-  const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorOf(n)), transparent: true, opacity: n.small ? 0.55 : 0.95, depthWrite: false })
-  const m = new THREE.Mesh(n.small ? geoLo : geoHi, mat); m.scale.setScalar(n.r * sizeK); grp.add(m)
-  n.__mesh = m; n.__base = new THREE.Color(colorOf(n))
-  if (n.hub) {
-    const d = document.createElement('div'); d.className = 'lbl' + (n.group === 'accueil' ? ' home' : ''); d.textContent = n.name; d.style.setProperty('--c', colorOf(n))
-    n.__lbl = d; const t = new CSS2DObject(d); const a = anc.anat[n.id], h = Math.hypot(a[0], a[1], a[2]) || 1
-    if (n.group === 'accueil') t.position.set(0, 22, 0); else t.position.set(a[0] / h * 46, a[1] / h * 46, a[2] / h * 46)
-    n.__lblObj = t; grp.add(t)
+// ───────────── Démarrage ─────────────
+const LINES = D.codeLines || 0
+let NT = LINES ? Math.max(60000, Math.min(LINES, 300000)) : 180000
+if (NARROW) NT = Math.min(NT, 110000)
+if (HASH.pts) NT = Math.max(20000, Math.min(400000, +HASH.pts || NT))
+const T = await buildTissue(NT, f => { $('boot').textContent = `Réveil du cerveau… ${Math.round(f * 100)} %` })
+
+// ───────────── Place de chaque neurone ─────────────
+const LAYOUTS = { anat: '🧠 Anatomie', sphere: '🫧 Sphères', galaxy: '🌌 Galaxie' }
+let layout = store.get('layout', 'anat'); if (!LAYOUTS[layout]) layout = 'anat'
+if (HASH.forme && LAYOUTS[HASH.forme]) layout = HASH.forme
+const POS = { anat: new Float32Array(nodes.length * 3), sphere: new Float32Array(nodes.length * 3), galaxy: new Float32Array(nodes.length * 3) }
+const NOR = new Float32Array(nodes.length * 3)
+const spherePos = {}, sphereRad = {}, galaxyArm = {}
+{
+  const R = rng(777)
+  // Points du cortex disponibles par lobe (sur les crêtes, côté visible)
+  const cand = REG.map(() => [])
+  for (let i = 0; i < T.N && i < 90000; i++) if (T.g[i] > 0.6) cand[T.reg[i]].push(i)
+  const deep = (c, r, n) => { const out = []; for (let i = 0; i < n; i++) { const u = R() * 2 - 1, a = R() * 6.2832, s = Math.sqrt(1 - u * u), k = 0.55 + 0.45 * R(); out.push([c[0] + s * Math.cos(a) * r[0] * k, c[1] + u * r[1] * k, c[2] + s * Math.sin(a) * r[2] * k, s * Math.cos(a), u, s * Math.sin(a)]) } return out }
+  const LIMBIC = deep([0, 0, 6], [22, 13, 32], 500)
+  const surf = (ri) => { const name = REG[ri]; if (name === 'limbic') return LIMBIC; if (name === 'callosum') return [[0, 27, 3, 0, 1, 0]]; return cand[ri].map(i => [T.pos[i * 3], T.pos[i * 3 + 1], T.pos[i * 3 + 2], T.nor[i * 3], T.nor[i * 3 + 1], T.nor[i * 3 + 2]]) }
+  const set = (n, p, depth = 0) => { const k = n.id * 3; POS.anat[k] = p[0] - p[3] * depth; POS.anat[k + 1] = p[1] - p[4] * depth; POS.anat[k + 2] = p[2] - p[5] * depth; NOR[k] = p[3]; NOR[k + 1] = p[4]; NOR[k + 2] = p[5]; n.placed = true }
+  const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2
+  // Répartition « le plus loin possible des autres » (les notes couvrent tout leur lobe)
+  function spread (pts, k, taken) {
+    const out = [], dist = pts.map(p => { let m = Infinity; for (const t of taken) m = Math.min(m, d2(p, t)); return m })
+    for (let i = 0; i < k && pts.length; i++) { let bi = 0, bd = -1; for (let j = 0; j < pts.length; j++) if (dist[j] > bd) { bd = dist[j]; bi = j } const p = pts[bi]; out.push(p); for (let j = 0; j < pts.length; j++) dist[j] = Math.min(dist[j], d2(pts[j], p)) }
+    return out
   }
-  return grp
+  const byRegion = {}
+  for (const c of cats) for (const r of regionsOf(c)) (byRegion[r] = byRegion[r] || []).push(c)
+  const pool = {}, hubPt = {}
+  for (const [r, cs] of Object.entries(byRegion)) {
+    let pts = surf(REG.indexOf(r)); if (pts.length > 2600) { const keep = []; for (const p of pts) if (R() < 2600 / pts.length) keep.push(p); pts = keep }
+    // Pôle du lobe : le point le plus « dehors » → 1er carrefour ; les autres s'écartent.
+    const cen = [0, 0, 0]; for (const p of pts) { cen[0] += p[0]; cen[1] += p[1]; cen[2] += p[2] } cen.forEach((v, i) => { cen[i] = v / (pts.length || 1) })
+    let first = pts[0], bd = Infinity; for (const p of pts) { const d = d2(p, [cen[0] * 1.6, cen[1] * 1.3, cen[2] * 1.3]); if (d < bd) { bd = d; first = p } }
+    const hubs = [first, ...spread(pts, cs.length - 1, [first])]
+    cs.sort((a, b) => catCount[b] - catCount[a])
+    cs.forEach((c, i) => { if (!hubPt[c]) hubPt[c] = hubs[i] || first })
+    for (const p of pts) { let bi = 0, b = Infinity; hubs.forEach((h, i) => { const d = d2(p, h); if (d < b) { b = d; bi = i } }); const c = cs[bi] || cs[0]; (pool[c] = pool[c] || []).push(p) }
+  }
+  for (const c of cats) {
+    const hub = hubOf[c], pts = pool[c] || [hubPt[c]], notes = nodes.filter(n => n.cat === c && !n.small && !n.hub)
+    if (hub) set(hub, hubPt[c], 1.5)
+    const sp = spread(pts, notes.length, [hubPt[c]])
+    notes.forEach((n, i) => { set(n, sp[i] || pts[Math.floor(R() * pts.length)], 2.2); n.reg = null })
+  }
+  // Petits neurones : en grappe sous leur note (ou leur carrefour)
+  const kids = new Map()
+  for (const n of nodes) {
+    if (n.placed) continue
+    let par = n.near != null ? nodes[n.near] : null
+    if (!par) { const l = adj[n.id].find(l => !other(l, n).small) || adj[n.id][0]; par = l ? other(l, n) : null }
+    if (par && par.near != null && par.small) par = nodes[par.near]
+    n.par = par || hubOf[n.cat] || nodes[0]
+    kids.set(n.par, (kids.get(n.par) || 0) + 1)
+  }
+  for (let pass = 0; pass < 3; pass++) for (const n of nodes) {
+    if (n.placed || !n.par.placed) continue
+    const k = n.par.id * 3, nx = NOR[k], ny = NOR[k + 1], nz = NOR[k + 2], cnt = kids.get(n.par) || 1
+    let tx = R() * 2 - 1, ty = R() * 2 - 1, tz = R() * 2 - 1; const dot = tx * nx + ty * ny + tz * nz; tx -= dot * nx; ty -= dot * ny; tz -= dot * nz; const tl = Math.hypot(tx, ty, tz) || 1
+    const rad = (2.5 + Math.sqrt(R()) * Math.min(24, 5 + 1.9 * Math.sqrt(cnt))) / tl, dep = 0.5 + R() * (n.par.hub && regionsOf(n.par.cat)[0] === 'limbic' ? 0 : 8)
+    let px = POS.anat[k] + tx * rad - nx * dep, py = POS.anat[k + 1] + ty * rad - ny * dep, pz = POS.anat[k + 2] + tz * rad - nz * dep
+    const ix = POS.anat[k] - nx * 7, iy = POS.anat[k + 1] - ny * 7, iz = POS.anat[k + 2] - nz * 7
+    for (let it = 0; it < 10 && !inBrain(px, py, pz); it++) { px += (ix - px) * 0.22; py += (iy - py) * 0.22; pz += (iz - pz) * 0.22 }
+    set(n, [px, py, pz, nx, ny, nz], 0)
+  }
+  for (const n of nodes) if (!n.placed) set(n, [0, 20, 0, 0, 1, 0])
+  // Sphères : une planète par zone, en anneau. Galaxie : une branche de spirale par zone.
+  const ring = cats.filter(c => c !== 'accueil').sort((a, b) => catCount[b] - catCount[a])
+  ring.forEach((c, i) => { const a = i / ring.length * 6.2832; spherePos[c] = [Math.cos(a) * 320, Math.sin(i * 1.7) * 55, Math.sin(a) * 320]; sphereRad[c] = 16 + Math.sqrt(catCount[c]) * 3.4; galaxyArm[c] = a })
+  spherePos.accueil = [0, 0, 0]; sphereRad.accueil = 22; galaxyArm.accueil = 0
+  const catIndex2 = Object.fromEntries(ring.map((c, i) => [c, i]))
+  for (const n of nodes) {
+    const k = n.id * 3, c = spherePos[n.cat], rad = sphereRad[n.cat]
+    if (n.hub) { POS.sphere[k] = c[0]; POS.sphere[k + 1] = c[1]; POS.sphere[k + 2] = c[2] } else { const u = R() * 2 - 1, a = R() * 6.2832, s = Math.sqrt(1 - u * u), q = rad * (n.small ? 0.55 + 0.45 * R() : 0.25 + 0.35 * R()); POS.sphere[k] = c[0] + s * Math.cos(a) * q; POS.sphere[k + 1] = c[1] + u * q; POS.sphere[k + 2] = c[2] + s * Math.sin(a) * q }
+    if (n.home) continue
+    const rr = n.hub ? 120 + (catIndex2[n.cat] % 4) * 62 : 45 + R() * 340, a = galaxyArm[n.cat] + rr * 0.0105 + (R() - 0.5) * 0.36
+    POS.galaxy[k] = Math.cos(a) * rr; POS.galaxy[k + 1] = (R() - 0.5) * Math.max(6, 34 - rr * 0.06); POS.galaxy[k + 2] = Math.sin(a) * rr
+  }
+  for (const n of nodes) { const x = POS.anat[n.id * 3], y = POS.anat[n.id * 3 + 1], z = POS.anat[n.id * 3 + 2]; const r0 = regionsOf(n.cat)[0]; n.kind = (r0 === 'limbic' || r0 === 'callosum') ? 'deep' : (r0.endsWith('cereb') || r0 === 'stem') ? 'cb' : x < 0 ? 'L' : 'R'; if (regionsOf(n.cat).length > 1) n.reg = z > 12 ? 'L-front' : 'L-pariet' }
 }
-const el = $('graph')
-const graph = new ForceGraph3D(el, { controlType: 'orbit', extraRenderers: [new CSS2DRenderer()] })
-  .backgroundColor('#000105')
-  .showNavInfo(false)
-  .graphData({ nodes, links: [] })
-  .nodeId('id')
-  .nodeThreeObject(nodeObject)
-  .nodeLabel(n => n.hub ? '' : `<b style="color:${colorOf(n)}">●</b> ${esc(n.name)}`)
-  .nodeVisibility(n => !hidden.has(n.cat))
-  .onNodeHover(n => { el.style.cursor = n ? 'pointer' : ''; hoverN = n; setHL(n || focusN) })
-  .onNodeClick(n => openNode(n))
-  .onBackgroundClick(() => closePanel())
-  .cooldownTicks(260)
-  .d3VelocityDecay(0.35)
-graph.d3Force('charge').strength(-2).distanceMax(40)
-graph.d3Force('link', null)
-graph.d3Force('center', null)
-const anchorForce = alpha => { const A = anc[layout], k = 0.12; for (const n of nodes) { const a = A[n.id]; n.vx += (a[0] - n.x) * k; n.vy += (a[1] - n.y) * k; n.vz += (a[2] - n.z) * k } }
-anchorForce.initialize = () => {}
-graph.d3Force('anchor', anchorForce)
-
-const scene = graph.scene()
-const brain = new THREE.Group(); scene.add(brain)
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), store.get('bloom', 0.5), 0.4, 0.45)
-graph.postProcessingComposer().addPass(bloom)
-
-// Texture ronde pour les points lumineux
-const dot = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.25, 'rgba(255,255,255,0.85)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return t })()
-
-// ---------- Tissu cérébral : des milliers de points sur la surface plissée ----------
-const tissue = (() => {
-  const R = rng(4242), pts = [], reg = []
-  const gyri = (x, y, z) => Math.sin(x * 0.11 + 2.2 * Math.sin(z * 0.045)) * Math.sin(y * 0.10 + 1.7 * Math.sin(x * 0.07)) + 0.6 * Math.sin(z * 0.12 + 2 * Math.sin(y * 0.05))
-  const hemi = side => {
-    for (let i = 0; i < 11500; i++) {
-      const u = R() * 2 - 1, a = R() * 6.283, s = Math.sqrt(1 - u * u)
-      let dx = s * Math.cos(a), dy = u, dz = s * Math.sin(a)
-      const cx = side * 46
-      let rx = 82, ry = 92, rz = 158
-      if (dx * side < 0) rx = 42 // face interne presque plate (scissure entre les deux hémisphères)
-      if (dy < 0) ry = 70
-      if (dz > 0) rx *= 0.88 + 0.12 * (1 - dz)
-      const k = 0.94 + R() * 0.06
-      let x = cx + dx * rx * k, y = 18 + dy * ry * k, z = dz * rz * k
-      const f = gyri(x, y, z); if (f < -0.35 && R() < 0.75) continue
-      const bump = 1 + 0.035 * f; x = cx + (x - cx) * bump; y = 18 + (y - 18) * bump; z *= bump
-      pts.push(x, y, z); reg.push(dz > 0.35 ? side + 'f' : dz < -0.6 ? side + 'o' : dy > 0.2 ? side + 'p' : side + 't')
-    }
-    for (let i = 0; i < 2600; i++) { // lobe temporal
-      const p = inEll(R, [side * 84, -30, 34], [32, 30, 70]); const d = Math.hypot((p[0] - side * 84) / 32, (p[1] + 30) / 30, (p[2] - 34) / 70); if (d < 0.86) continue
-      pts.push(...p); reg.push(side + 't')
-    }
-    for (let i = 0; i < 3600; i++) { // cervelet, à fines lamelles
-      const p = inEll(R, [side * 38, -78, -114], [44, 30, 42]); const d = Math.hypot((p[0] - side * 38) / 44, (p[1] + 78) / 30, (p[2] + 114) / 42)
-      if (d < 0.8 || Math.sin(p[1] * 0.9 + p[2] * 0.15) < 0.15) continue
-      pts.push(...p); reg.push(side + 'c')
-    }
+function tissueTarget (name, out) {
+  if (name === 'anat') { out.set(T.pos); return }
+  const R = rng(name === 'sphere' ? 5 : 6)
+  for (let i = 0; i < T.N; i++) {
+    const c = REG_CAT[REG[T.reg[i]]] || 'Architecture', k = i * 3
+    if (name === 'sphere') { const p = spherePos[c], rad = sphereRad[c] * (0.97 + 0.1 * R()), u = R() * 2 - 1, a = R() * 6.2832, s = Math.sqrt(1 - u * u); out[k] = p[0] + s * Math.cos(a) * rad; out[k + 1] = p[1] + u * rad; out[k + 2] = p[2] + s * Math.sin(a) * rad }
+    else { const rr = 30 + Math.pow(R(), 0.8) * 380, a = galaxyArm[c] + rr * 0.0105 + (R() - 0.5) * 0.55; out[k] = Math.cos(a) * rr; out[k + 1] = (R() - 0.5) * (R() - 0.5) * Math.max(10, 70 - rr * 0.12); out[k + 2] = Math.sin(a) * rr }
   }
-  hemi(-1); hemi(1)
-  for (let i = 0; i < 1800; i++) { const a = R() * 6.283, y = -60 - R() * 110, rr = 13 + R() * 3 - (y + 60) * 0.02; pts.push(Math.cos(a) * rr, y, -52 + Math.sin(a) * rr - (y + 60) * 0.15); reg.push('s') }
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pts.length), 3))
-  const mat = new THREE.PointsMaterial({ size: 1.15, map: dot, vertexColors: true, transparent: true, opacity: store.get('tissue', 0.24), depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true })
-  const obj = new THREE.Points(geo, mat); brain.add(obj)
-  return { obj, mat, geo, reg }
-})()
-const TISSUE_CAT = { '-1f': 'iRemoTech', '-1p': 'iRemoTech', '-1t': 'GeeLark', '-1o': 'Autres services', '-1c': 'Architecture', '1f': 'Espaces & interface', '1p': 'Équipe & rôles', '1t': 'Banque', '1o': 'Genjutsu', '1c': 'p:dreamymeow', s: 'p:igtracker' }
+}
+
+// ───────────── Cortex (nuage de points) ─────────────
+const tGeo = new THREE.BufferGeometry()
+const aFrom = new THREE.BufferAttribute(new Float32Array(T.N * 3), 3), aTo = new THREE.BufferAttribute(new Float32Array(T.N * 3), 3)
+{
+  const R = rng(31), a = aFrom.array
+  tissueTarget(layout, aTo.array); const b = aTo.array
+  // Départ : chaque point un peu plus loin que sa place, invisible ; le cerveau se condense.
+  for (let i = 0; i < T.N; i++) { const k = 1.35 + R() * 1.1; a[i * 3] = b[i * 3] * k + (R() - 0.5) * 30; a[i * 3 + 1] = -12 + (b[i * 3 + 1] + 12) * k + (R() - 0.5) * 30; a[i * 3 + 2] = b[i * 3 + 2] * k + (R() - 0.5) * 30 }
+}
+const tCol = new THREE.BufferAttribute(new Float32Array(T.N * 3), 3)
+const tSeed = new Float32Array(T.N); { const R = rng(8); for (let i = 0; i < T.N; i++) tSeed[i] = R() }
+tGeo.setAttribute('position', aTo); tGeo.setAttribute('aFrom', aFrom); tGeo.setAttribute('aNor', new THREE.BufferAttribute(T.nor, 3)); tGeo.setAttribute('aCol', tCol)
+tGeo.setAttribute('aG', new THREE.BufferAttribute(T.g, 1)); tGeo.setAttribute('aSeed', new THREE.BufferAttribute(tSeed, 1))
+const NACT = 14
+const tU = { uTime, uScale, uIntro: { value: 1 }, uFade: { value: 1 }, uMaxPx: { value: 4.4 * DPR }, uMorph: { value: 0 }, uAnat: { value: 0 }, uSize: { value: +HASH.ts || 0.8 }, uBright: { value: 1 }, uActR: { value: 21 }, uAct: { value: Array.from({ length: NACT }, () => new THREE.Vector4()) }, uActCol: { value: Array.from({ length: NACT }, () => new THREE.Color(0, 0, 0)) } }
+const tissue = new THREE.Points(tGeo, new THREE.ShaderMaterial({
+  uniforms: tU, transparent: false, depthWrite: true, depthTest: true, blending: THREE.NoBlending,
+  vertexShader: `
+    uniform float uTime, uScale, uMorph, uAnat, uSize, uBright, uActR, uMaxPx, uFade, uIntro;
+    uniform vec4 uAct[${NACT}]; uniform vec3 uActCol[${NACT}];
+    attribute vec3 aFrom, aNor, aCol; attribute float aG, aSeed;
+    varying vec3 vCol;
+    void main () {
+      float m = clamp((uMorph - aSeed * 0.4) / 0.6, 0.0, 1.0); m = m * m * (3.0 - 2.0 * m);
+      vec3 p = mix(aFrom, position, m);
+      p += vec3(sin(aSeed * 40.0), cos(aSeed * 31.0), sin(aSeed * 17.0)) * mix(26.0, 8.0, uIntro) * sin(m * 3.14159);
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      vec3 vn = normalize(normalMatrix * aNor), vv = normalize(-mv.xyz);
+      float ndv = dot(vn, vv), rim = 1.0 - abs(ndv), facing = smoothstep(-0.3, 0.2, ndv);
+      float diff = max(dot(vn, normalize(vec3(-0.35, 0.62, 0.7))), 0.0);
+      float shade = (0.2 + 0.62 * diff + 0.5 * pow(rim, 2.2)) * mix(0.05, 1.0, facing) * mix(0.08, 1.0, aG * aG);
+      float lit = mix(0.42, shade, uAnat * m) * mix(0.3, 1.0, uFade);
+      float tw = 0.86 + 0.14 * sin(uTime * 1.7 + aSeed * 90.0);
+      float wave = 1.0 + 0.16 * sin(uTime * 0.55 + p.z * 0.035 + p.y * 0.022 + p.x * 0.012);
+      float act = 0.0; vec3 actCol = vec3(0.0);
+      for (int i = 0; i < ${NACT}; i++) { vec3 d = p - uAct[i].xyz; float a = uAct[i].w * exp(-dot(d, d) / (uActR * uActR)); act += a; actCol += uActCol[i] * a; }
+      float a1 = min(act, 1.0); vec3 hue = act > 0.001 ? actCol / act : vec3(0.0);
+      vCol = aCol * (lit * tw * wave * uBright) * (1.0 + 0.45 * a1 * uAnat) + hue * a1 * mix(0.25, 1.0, facing) * mix(0.4, 1.0, aG) * 0.14 * uAnat;
+      gl_PointSize = clamp(uSize * uScale * (0.75 + 0.45 * aG + a1 * 0.25) / -mv.z, 1.0, uMaxPx) * mix(1.0, smoothstep(0.02, 0.35, m), uIntro);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `varying vec3 vCol; void main () { vec2 c = gl_PointCoord - 0.5; float d = dot(c, c) * 4.0; if (d > 1.0) discard; gl_FragColor = vec4(vCol * (1.0 - d * 0.4), 1.0); }`,
+}))
+tissue.frustumCulled = false; scene.add(tissue)
 function paintTissue () {
-  const P = PALETTES[palette], col = tissue.geo.attributes.color, R = rng(7)
-  for (let i = 0; i < tissue.reg.length; i++) {
-    const cat = TISSUE_CAT[tissue.reg[i]] || 'Architecture'
-    const hex = P.mono ? P.tissue : P.list ? P.list[(catIndex[cat] ?? 0) % P.list.length] : regionCol(cat)
-    tmpC.set(hex).lerp(new THREE.Color('#ffffff'), P.mono ? 0.05 : 0.35 + R() * 0.3)
-    col.setXYZ(i, tmpC.r, tmpC.g, tmpC.b)
+  const mono = PALETTES[palette].mono, R = rng(7), a = tCol.array
+  for (let i = 0; i < T.N; i++) {
+    const c = REG_CAT[REG[T.reg[i]]] || 'Architecture'
+    tc.set(mono ? PALETTES[palette].tissue : catCol(c)).lerp(WHITE, mono ? 0 : 0.04 + R() * 0.2)
+    a[i * 3] = tc.r; a[i * 3 + 1] = tc.g; a[i * 3 + 2] = tc.b
   }
-  col.needsUpdate = true
+  tCol.needsUpdate = true
 }
 paintTissue()
 
-// ---------- Connexions : une seule géométrie, couleurs en dégradé, scintillement ----------
-const NL = links.length
-const lpos = new Float32Array(NL * 6), lcol = new Float32Array(NL * 6)
-const lgeo = new THREE.BufferGeometry()
-lgeo.setAttribute('position', new THREE.BufferAttribute(lpos, 3))
-lgeo.setAttribute('color', new THREE.BufferAttribute(lcol, 3))
-const lines = new THREE.LineSegments(lgeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
-lines.frustumCulled = false; scene.add(lines)
-let linkK = store.get('links', 0.12)
+// ───────────── Neurones ─────────────
+const NN = nodes.length, nGeo = new THREE.BufferGeometry()
+const nP0 = new THREE.BufferAttribute(new Float32Array(NN * 3), 3), nP1 = new THREE.BufferAttribute(new Float32Array(POS[layout]), 3)
+nP0.array.set(POS[layout])
+const nCol = new THREE.BufferAttribute(new Float32Array(NN * 3), 3), nSize = new Float32Array(NN), nSeed = new Float32Array(NN), nHub = new Float32Array(NN)
+const nFlash = new THREE.BufferAttribute(new Float32Array(NN), 1), nFlag = new THREE.BufferAttribute(new Float32Array(NN), 1)
+{ const R = rng(3); for (const n of nodes) { nSize[n.id] = n.size; nSeed[n.id] = R(); nHub[n.id] = n.hub ? 1 : 0 } }
+nGeo.setAttribute('position', nP1); nGeo.setAttribute('aP0', nP0); nGeo.setAttribute('aCol', nCol); nGeo.setAttribute('aSize', new THREE.BufferAttribute(nSize, 1)); nGeo.setAttribute('aSeed', new THREE.BufferAttribute(nSeed, 1)); nGeo.setAttribute('aHub', new THREE.BufferAttribute(nHub, 1)); nGeo.setAttribute('aFlash', nFlash); nGeo.setAttribute('aFlag', nFlag)
+const uMix = { value: 1 }, uHL = { value: 0 }, uReveal = { value: 0 }
+const nU = { uTime, uScale, uMix, uHL, uReveal, uSizeK: { value: 1 } }
+const neurons = new THREE.Points(nGeo, new THREE.ShaderMaterial({
+  uniforms: nU, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+  vertexShader: `
+    uniform float uTime, uScale, uMix, uHL, uReveal, uSizeK;
+    attribute vec3 aP0, aCol; attribute float aSize, aSeed, aHub, aFlash, aFlag;
+    varying vec3 vCol; varying float vHub;
+    void main () {
+      float m = uMix * uMix * (3.0 - 2.0 * uMix);
+      vec4 mv = modelViewMatrix * vec4(mix(aP0, position, m), 1.0);
+      float k = (0.78 + 0.22 * sin(uTime * 2.1 + aSeed * 50.0)) + aFlash * 0.55;
+      if (uHL > 0.5 && aFlag < 0.5) k *= 0.1;
+      float s = aSize * uSizeK * (1.0 + aFlash * 0.35) * smoothstep(aSeed * 0.6, aSeed * 0.6 + 0.4, uReveal);
+      if (aFlag < -0.5) s = 0.0;
+      vCol = mix(aCol, vec3(1.0), aFlash * 0.3) * k; vHub = aHub;
+      gl_PointSize = s <= 0.0 ? 0.0 : max(2.0, s * uScale / -mv.z);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `varying vec3 vCol; varying float vHub; void main () { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard; float core = smoothstep(0.42, 0.14, d), halo = pow(1.0 - d, 2.4) * 0.5, ring = vHub > 0.5 ? smoothstep(0.07, 0.0, abs(d - 0.82)) * 0.45 : 0.0; gl_FragColor = vec4(vCol * (core + halo + ring) + vec3(core * 0.18), 1.0); }`,
+}))
+neurons.frustumCulled = false; scene.add(neurons)
+function paintNodes () { for (const n of nodes) { nodeCol(n, tc); nCol.array[n.id * 3] = tc.r; nCol.array[n.id * 3 + 1] = tc.g; nCol.array[n.id * 3 + 2] = tc.b } nCol.needsUpdate = true }
+paintNodes()
 
-// Signaux : des points lumineux qui voyagent le long des connexions
-const NP = 500, ppos = new Float32Array(NP * 3), pcol = new Float32Array(NP * 3), pulses = []
-const pgeo = new THREE.BufferGeometry()
-pgeo.setAttribute('position', new THREE.BufferAttribute(ppos, 3)); pgeo.setAttribute('color', new THREE.BufferAttribute(pcol, 3))
-const pts = new THREE.Points(pgeo, new THREE.PointsMaterial({ size: 3, map: dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
-pts.frustumCulled = false; scene.add(pts)
-function emit (l, from, onArrive) {
+// ───────────── Fibres (courbes, comme les faisceaux de la substance blanche) ─────────────
+function control (l, name, out) {
+  const A = POS[name], a = l.a.id * 3, b = l.b.id * 3, mx = (A[a] + A[b]) / 2, my = (A[a + 1] + A[b + 1]) / 2, mz = (A[a + 2] + A[b + 2]) / 2
+  if (name !== 'anat' || l.short) { out[0] = mx; out[1] = my; out[2] = mz; return }
+  const ka = l.a.kind, kb = l.b.kind, d = l.len; let K
+  if (ka === 'deep' || kb === 'deep') K = [mx * 0.85, my * 0.85 + 2, mz * 0.85]
+  else if (ka === 'cb' || kb === 'cb') K = ka === kb ? [mx * 0.75, my * 0.92, mz * 0.92 + 3] : [mx * 0.55, -12 + my * 0.4, -8 + mz * 0.5]
+  else if (ka !== kb) K = [0, 25 + my * 0.1, mz * 0.75]
+  else { const s = ka === 'L' ? -1 : 1, k = 0.38 + 0.27 * Math.min(1, d / 130); K = [mx + (s * 30 - mx) * k, my + (6 - my) * k, mz - mz * 0.3 * k] }
+  out[0] = 2 * K[0] - mx; out[1] = 2 * K[1] - my; out[2] = 2 * K[2] - mz
+}
+let NV = 0, NI = 0
+for (const l of links) { const A = POS.anat, a = l.a.id * 3, b = l.b.id * 3; l.len = Math.hypot(A[a] - A[b], A[a + 1] - A[b + 1], A[a + 2] - A[b + 2]); l.short = l.len < 34; l.seg = l.short ? 1 : 18; l.v0 = NV; NV += l.seg + 1; NI += l.seg * 2 }
+const fA0 = new Float32Array(NV * 3), fC0 = new Float32Array(NV * 3), fB0 = new Float32Array(NV * 3), fA1 = new Float32Array(NV * 3), fC1 = new Float32Array(NV * 3), fB1 = new Float32Array(NV * 3)
+const fT = new Float32Array(NV), fColA = new THREE.BufferAttribute(new Float32Array(NV * 3), 3), fColB = new THREE.BufferAttribute(new Float32Array(NV * 3), 3), fPhase = new Float32Array(NV), fW = new Float32Array(NV)
+const fPulse = new THREE.BufferAttribute(new Float32Array(NV).fill(-1), 1), fFlag = new THREE.BufferAttribute(new Float32Array(NV), 1), fIdx = new Uint32Array(NI)
+{
+  const R = rng(55); let ii = 0
+  for (const l of links) {
+    const ph = R() * 6.2832, w = l.short ? 0.5 : (l.a.small || l.b.small) ? 0.3 : Math.min(1, 6 / Math.sqrt(Math.max(l.a.deg, l.b.deg)))
+    for (let s = 0; s <= l.seg; s++) { const v = l.v0 + s; fT[v] = s / l.seg; fPhase[v] = ph; fW[v] = w; if (s < l.seg) { fIdx[ii++] = v; fIdx[ii++] = v + 1 } }
+  }
+}
+const cTmp = [0, 0, 0]
+function fillFibers (name, A, C, B) {
+  const Pn = POS[name]
+  for (const l of links) { control(l, name, cTmp); const a = l.a.id * 3, b = l.b.id * 3; for (let s = 0; s <= l.seg; s++) { const k = (l.v0 + s) * 3; A[k] = Pn[a]; A[k + 1] = Pn[a + 1]; A[k + 2] = Pn[a + 2]; C[k] = cTmp[0]; C[k + 1] = cTmp[1]; C[k + 2] = cTmp[2]; B[k] = Pn[b]; B[k + 1] = Pn[b + 1]; B[k + 2] = Pn[b + 2] } }
+}
+fillFibers(layout, fA1, fC1, fB1); fA0.set(fA1); fC0.set(fC1); fB0.set(fB1)
+const fGeo = new THREE.BufferGeometry()
+const fAttr = { position: new THREE.BufferAttribute(fA1, 3), aC1: new THREE.BufferAttribute(fC1, 3), aB1: new THREE.BufferAttribute(fB1, 3), aA0: new THREE.BufferAttribute(fA0, 3), aC0: new THREE.BufferAttribute(fC0, 3), aB0: new THREE.BufferAttribute(fB0, 3) }
+for (const [k, v] of Object.entries(fAttr)) fGeo.setAttribute(k, v)
+fGeo.setAttribute('aT', new THREE.BufferAttribute(fT, 1)); fGeo.setAttribute('aColA', fColA); fGeo.setAttribute('aColB', fColB); fGeo.setAttribute('aPhase', new THREE.BufferAttribute(fPhase, 1)); fGeo.setAttribute('aW', new THREE.BufferAttribute(fW, 1)); fGeo.setAttribute('aPulse', fPulse); fGeo.setAttribute('aFlag', fFlag)
+fGeo.setIndex(new THREE.BufferAttribute(fIdx, 1))
+const fU = { uTime, uMix, uHL, uReveal, uLinkK: { value: 0.3 } }
+const fibers = new THREE.LineSegments(fGeo, new THREE.ShaderMaterial({
+  uniforms: fU, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+  vertexShader: `
+    uniform float uTime, uMix, uHL, uReveal, uLinkK;
+    attribute vec3 aA0, aC0, aB0, aC1, aB1, aColA, aColB; attribute float aT, aPhase, aW, aPulse, aFlag;
+    varying vec3 vCol;
+    void main () {
+      float m = uMix * uMix * (3.0 - 2.0 * uMix), t = aT, it = 1.0 - aT;
+      vec3 A = mix(aA0, position, m), C = mix(aC0, aC1, m), B = mix(aB0, aB1, m);
+      vec4 mv = modelViewMatrix * vec4(it * it * A + 2.0 * it * t * C + t * t * B, 1.0);
+      float tw = 0.5 + 0.5 * sin(uTime * 1.5 + aPhase - t * 7.0);
+      float k = uLinkK * aW * (0.3 + 0.7 * tw * tw);
+      float pu = aPulse < -0.5 ? 0.0 : exp(-pow((t - aPulse) / 0.13, 2.0));
+      k += pu * 0.55;
+      if (uHL > 0.5) k = aFlag > 0.5 ? 0.7 + pu * 0.4 : k * 0.05;
+      if (aFlag < -0.5) k = 0.0;
+      vCol = mix(aColA, aColB, t) * k * smoothstep(0.55, 1.0, uReveal);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `varying vec3 vCol; void main () { gl_FragColor = vec4(vCol, 1.0); }`,
+}))
+fibers.frustumCulled = false; scene.add(fibers)
+function paintFibers () { for (const l of links) { nodeCol(l.a, tc); nodeCol(l.b, tc2); for (let s = 0; s <= l.seg; s++) { const k = (l.v0 + s) * 3; fColA.array[k] = tc.r; fColA.array[k + 1] = tc.g; fColA.array[k + 2] = tc.b; fColB.array[k] = tc2.r; fColB.array[k + 1] = tc2.g; fColB.array[k + 2] = tc2.b } } fColA.needsUpdate = fColB.needsUpdate = true }
+paintFibers()
+
+// Têtes des signaux (petites comètes)
+const NP = 160, pPos = new THREE.BufferAttribute(new Float32Array(NP * 3), 3), pCol = new THREE.BufferAttribute(new Float32Array(NP * 3), 3)
+const pGeo = new THREE.BufferGeometry(); pGeo.setAttribute('position', pPos); pGeo.setAttribute('aCol', pCol)
+const heads = new THREE.Points(pGeo, new THREE.ShaderMaterial({
+  uniforms: { uScale }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+  vertexShader: `uniform float uScale; attribute vec3 aCol; varying vec3 vCol; void main () { vec4 mv = modelViewMatrix * vec4(position, 1.0); vCol = aCol; gl_PointSize = max(2.0, 3.4 * uScale / -mv.z); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `varying vec3 vCol; void main () { float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard; gl_FragColor = vec4(vCol * pow(1.0 - d, 2.0), 1.0); }`,
+}))
+heads.frustumCulled = false; scene.add(heads)
+
+// ───────────── État commun ─────────────
+const hidden = new Set(), matches = new Set()
+let focusN = null, hoverN = null, anon = store.get('anon', false)
+function applyFlags () {
+  const hl = new Set(), hlL = new Set(), c = focusN || hoverN
+  if (c) { hl.add(c); for (const l of adj[c.id]) { hlL.add(l); hl.add(other(l, c)) } }
+  for (const m of matches) hl.add(m)
+  uHL.value = hl.size ? 1 : 0
+  for (const n of nodes) nFlag.array[n.id] = hidden.has(n.cat) ? -1 : hl.has(n) ? 1 : 0
+  for (const l of links) { const v = (hidden.has(l.a.cat) || hidden.has(l.b.cat)) ? -1 : hlL.has(l) ? 1 : 0; for (let s = 0; s <= l.seg; s++) fFlag.array[l.v0 + s] = v }
+  nFlag.needsUpdate = fFlag.needsUpdate = true
+}
+applyFlags()
+
+// Position courante d'un neurone (pendant un changement de forme aussi)
+let fromLayout = layout, mixT = 1
+function nodePos (n, out) { const k = n.id * 3, A = POS[fromLayout], B = POS[layout], m = uMix.value * uMix.value * (3 - 2 * uMix.value); out[0] = A[k] + (B[k] - A[k]) * m; out[1] = A[k + 1] + (B[k + 1] - A[k + 1]) * m; out[2] = A[k + 2] + (B[k + 2] - A[k + 2]) * m; return out }
+
+// ───────────── Caméra ─────────────
+const CENTER = new THREE.Vector3(0, -12, 0)
+const hudOpen = () => !NARROW && !document.body.classList.contains('nohud') && !document.body.classList.contains('screen')
+const fitDist = () => {
+  const v = Math.tan(FOV * Math.PI / 360), W = innerWidth, Hh = innerHeight
+  if (layout !== 'anat') return (layout === 'sphere' ? 420 : 430) / Math.min(v, v * camera.aspect * 0.9) * 1.04
+  const usable = Math.max(260, W - (hudOpen() ? 348 : 0) - (NARROW ? 20 : 2 * 190))
+  return Math.max(94 / v, 100 / (v * usable / Hh))
+}
+const viewDir = () => layout === 'anat' ? new THREE.Vector3(-0.84, 0.2, 0.5) : layout === 'sphere' ? new THREE.Vector3(-0.3, 0.5, 0.8) : new THREE.Vector3(-0.2, 0.85, 0.5)
+let fly = null, shift = 0, shiftTo = 0
+function flyTo (dir, dist, ms, target = CENTER) {
+  const from = camera.position.clone().sub(controls.target), s0 = new THREE.Spherical().setFromVector3(from), s1 = new THREE.Spherical().setFromVector3(dir.clone().normalize().multiplyScalar(dist))
+  let dth = s1.theta - s0.theta; while (dth > Math.PI) dth -= 2 * Math.PI; while (dth < -Math.PI) dth += 2 * Math.PI
+  fly = { s0, s1, dth, t0: performance.now(), ms, tg0: controls.target.clone(), tg1: target.clone() }
+}
+function stepFly (now) {
+  if (!fly) return
+  const k = Math.min(1, (now - fly.t0) / fly.ms), e = ease(k), s = new THREE.Spherical(fly.s0.radius + (fly.s1.radius - fly.s0.radius) * e, fly.s0.phi + (fly.s1.phi - fly.s0.phi) * e, fly.s0.theta + fly.dth * e)
+  controls.target.lerpVectors(fly.tg0, fly.tg1, e); camera.position.setFromSpherical(s).add(controls.target)
+  if (k >= 1) fly = null
+}
+camera.position.copy(viewDir().normalize().multiplyScalar(fitDist() * (REDUCE ? 1 : 1.5)))
+if (HASH.az != null) { const az = (+HASH.az || 0) * Math.PI / 180, el = (+HASH.el || 0) * Math.PI / 180, d = +HASH.dist || fitDist(); camera.position.set(Math.sin(az) * Math.cos(el) * d, Math.sin(el) * d, Math.cos(az) * Math.cos(el) * d) }
+controls.update()
+
+// ───────────── Réflexion : les signaux voyagent, le cortex s'allume ─────────────
+let thinking = !REDUCE && !HASH.calme, spinning = !REDUCE && HASH.az == null, sig = 0, sigLast = 0, thoughts = 0, chainNow = null, thinkRate = 1, spinK = 1
+const pulses = [], acts = []
+const tmp = [0, 0, 0], tmpA = [0, 0, 0], tmpB = [0, 0, 0]
+function activate (n, strength = 1) {
+  if (acts.length >= NACT) acts.shift()
+  acts.push({ n, t0: performance.now(), dur: 2600, s: strength, col: nodeCol(n, new THREE.Color()).clone() })
+}
+function emit (l, from, cb) {
   if (pulses.length >= NP) return
-  const to = other(l, from)
-  pulses.push({ l, a: from, b: to, t: 0, sp: 0.016 + Math.random() * 0.01, col: new THREE.Color(colorOf(from)).lerp(new THREE.Color('#ffffff'), 0.2).multiplyScalar(0.8), cb: onArrive })
-  l.flash = 1
+  pulses.push({ l, dir: l.a === from ? 1 : -1, to: other(l, from), t: 0, sp: l.short ? 0.0032 : 0.0011 + Math.min(0.0012, 60 / (l.len * 1000 + 1)), cb, col: nodeCol(from, new THREE.Color()).lerp(WHITE, 0.25) })
+}
+const shown = n => anon ? catLabel(n.cat) : n.name
+function fire (n, depth, from, chain) {
+  if (hidden.has(n.cat)) return
+  n.fl = 1; if (!n.small) activate(n, n.hub ? 1 : 0.8)
+  if (!n.small && chain && chain.length < 6 && chain[chain.length - 1] !== shown(n)) { chain.push(shown(n)); if (chain === chainNow) $('tk').textContent = chain.join('  →  ') }
+  if (depth <= 0) return
+  const out = adj[n.id].filter(l => { const m = other(l, n); return m !== from && !hidden.has(m.cat) }).sort(() => Math.random() - 0.5)
+  const far = out.filter(l => !l.short), near = out.filter(l => l.short)
+  const pickL = [...far.slice(0, depth >= 3 ? 2 : 1), ...near.slice(0, 2)]
+  pickL.forEach((l, k) => { sig++; emit(l, n, m => fire(m, m.small ? 0 : depth - 1, n, k === 0 ? chain : null)) })
+}
+function pick () { let tot = 0; for (const n of big) if (!hidden.has(n.cat)) tot += n.deg + 3; let r = Math.random() * tot; for (const n of big) { if (hidden.has(n.cat)) continue; r -= n.deg + 3; if (r <= 0) return n } return big[0] }
+function think () {
+  if (thinking && document.visibilityState === 'visible') { thoughts++; const c = []; chainNow = c; fire(pick(), 3 + (Math.random() < 0.4 ? 1 : 0), null, c) }
+  setTimeout(think, (1300 + Math.random() * 1300) / thinkRate)
+}
+setInterval(() => {
+  $('mSig').textContent = sig - sigLast; sigLast = sig
+  let a = 0; for (const n of nodes) if (n.fl > 0.08) a++
+  $('mAct').textContent = a; $('mThk').textContent = thoughts
+}, 1000)
+
+// ───────────── Étiquettes des zones (planche d'anatomie : deux colonnes, traits de rappel) ─────────────
+const ov = $('ov'), octx = ov.getContext('2d')
+const labels = []
+for (const c of cats) {
+  const hub = hubOf[c]; if (!hub) continue
+  const el = document.createElement('div'); el.className = 'lbl'
+  const t = document.createElement('span'); t.textContent = hub.name
+  const s = document.createElement('small'); s.textContent = c === 'accueil' ? 'Corps calleux · le cœur' : `${REG_NAME[regionsOf(c)[0]]} · ${fmt(catCount[c])}`
+  el.append(t, s); el.onclick = () => openNode(hub)
+  $('labels').appendChild(el)
+  labels.push({ c, hub, el, deep: regionsOf(c)[0] === 'limbic', x: innerWidth / 2, y: innerHeight / 2, side: 0, a: 0, w: 0, h: 0 })
+}
+{ // Une seule étiquette pour tout le système limbique (les sujets perso apparaissent en s'approchant)
+  const el = document.createElement('div'); el.className = 'lbl'; el.style.setProperty('--c', '#FF9E00')
+  const t = document.createElement('span'); t.textContent = 'Sujets perso'; const s = document.createElement('small'); s.textContent = `Système limbique · ${fmt(cats.filter(c => regionsOf(c)[0] === 'limbic').reduce((a, c) => a + catCount[c], 0))}`
+  el.append(t, s); el.onclick = () => flyTo(camera.position.clone().sub(controls.target), fitDist() * 0.55, 1600); $('labels').appendChild(el)
+  labels.push({ c: '__perso', group: true, pos: [0, 2, 6], col: '#FF9E00', el, x: innerWidth / 2, y: innerHeight / 2, side: 0, a: 0, w: 0, h: 0 })
+}
+const v3 = new THREE.Vector3(), v3b = new THREE.Vector3()
+function project (p, out) { v3.set(p[0], p[1], p[2]).project(camera); out.x = (v3.x * 0.5 + 0.5) * innerWidth; out.y = (-v3.y * 0.5 + 0.5) * innerHeight; out.z = v3.z; return out }
+function sizeOv () { ov.width = innerWidth * DPR; ov.height = innerHeight * DPR; octx.setTransform(DPR, 0, 0, DPR, 0, 0) }
+sizeOv()
+const sp = { x: 0, y: 0, z: 0 }
+function drawLabels (reveal) {
+  octx.clearRect(0, 0, innerWidth, innerHeight)
+  const W = innerWidth, Hh = innerHeight, screenMode = document.body.classList.contains('screen')
+  const camD = camera.position.distanceTo(controls.target), cx = W / 2 + shift, cy = Hh / 2
+  const Rpx = (106 / (camD * Math.tan(FOV * Math.PI / 360))) * (Hh / 2)
+  const columns = layout === 'anat' && !NARROW && mixT >= 1
+  camera.getWorldDirection(v3b)
+  const L = [], Rr = []
+  for (const lb of labels) {
+    if (lb.hub) nodePos(lb.hub, tmp); else { tmp[0] = lb.pos[0]; tmp[1] = lb.pos[1]; tmp[2] = lb.pos[2] }
+    project(tmp, sp); lb.sx = sp.x; lb.sy = sp.y
+    const near = camD < fitDist() * 0.74
+    const vis = !hidden.has(lb.c) && sp.z < 1 && (focusN ? focusN.cat === lb.c : lb.group ? layout === 'anat' && mixT >= 1 && (!near || screenMode) : lb.deep ? layout !== 'anat' || (near && !screenMode) : true)
+    // devant ou derrière le cerveau ?
+    const front = layout !== 'anat' || lb.deep || lb.group ? 1 : ((tmp[0] - controls.target.x) * v3b.x + (tmp[1] - controls.target.y) * v3b.y + (tmp[2] - controls.target.z) * v3b.z) < 14 ? 1 : 0
+    lb.ta = vis ? front * reveal * (screenMode ? (camD < fitDist() * 0.92 ? 0 : 0.6) : 1) : 0
+    if (!lb.w) { lb.w = lb.el.offsetWidth; lb.h = lb.el.offsetHeight }
+    if (columns) { if (!lb.side) lb.side = sp.x < cx ? -1 : 1; else if (lb.side < 0 && sp.x > cx + 36) lb.side = 1; else if (lb.side > 0 && sp.x < cx - 36) lb.side = -1; (lb.side < 0 ? L : Rr).push(lb) } else lb.side = 0
+  }
+  if (columns) {
+    const gap = 34, top = 64, bot = Hh - 84
+    for (const col of [L, Rr]) {
+      col.sort((a, b) => a.sy - b.sy)
+      col.forEach(lb => { lb.ty = Math.max(top, Math.min(bot, lb.sy)) })
+      for (let i = 1; i < col.length; i++) if (col[i].ty < col[i - 1].ty + gap) col[i].ty = col[i - 1].ty + gap
+      const over = col.length ? col[col.length - 1].ty - bot : 0
+      if (over > 0) { col.forEach(lb => { lb.ty -= over }); for (let i = col.length - 2; i >= 0; i--) if (col[i].ty > col[i + 1].ty - gap) col[i].ty = col[i + 1].ty - gap }
+    }
+    const hudR = document.body.classList.contains('nohud') || screenMode ? 16 : 348
+    const xl = Math.max(hudR + 160, cx - Rpx - 26), xr = Math.min(W - 176, cx + Rpx + 26)
+    for (const lb of labels) { lb.tx = lb.side < 0 ? xl : xr }
+  } else for (const lb of labels) { lb.tx = Math.max(lb.w / 2 + 6, Math.min(W - lb.w / 2 - 6, lb.sx)); lb.ty = lb.sy + 16 }
+  for (const lb of labels) {
+    lb.x += (lb.tx - lb.x) * 0.14; lb.y += (lb.ty - lb.y) * 0.14; lb.a += (lb.ta - lb.a) * 0.12
+    const el = lb.el, cls = 'lbl ' + (lb.side < 0 ? 'l' : lb.side > 0 ? 'r' : 'c'); if (el.className !== cls) el.className = cls
+    const ox = lb.side < 0 ? -lb.w : lb.side > 0 ? 0 : -lb.w / 2, oy = lb.side ? -lb.h / 2 : 0
+    el.style.transform = `translate(${Math.round(lb.x + ox)}px, ${Math.round(lb.y + oy)}px)`
+    el.style.opacity = lb.a.toFixed(2); el.style.visibility = lb.a < 0.02 ? 'hidden' : 'visible'
+    if (lb.side && lb.a > 0.03) {
+      const col = lb.hub ? cssCol(lb.hub) : lb.col, ex = lb.x + (lb.side < 0 ? 8 : -8), kx = ex + (lb.side < 0 ? 16 : -16)
+      octx.globalAlpha = lb.a * 0.55; octx.strokeStyle = col; octx.lineWidth = 1
+      octx.beginPath(); octx.moveTo(lb.sx, lb.sy); octx.lineTo(kx, lb.y); octx.lineTo(ex, lb.y); octx.stroke()
+      octx.globalAlpha = lb.a; octx.fillStyle = col; octx.beginPath(); octx.arc(lb.sx, lb.sy, 2.2, 0, 6.2832); octx.fill()
+    }
+  }
+  octx.globalAlpha = 1
 }
 
-// ---------- Survol / sélection ----------
-let hlNodes = new Set(), hlLinks = new Set(), focusN = null, hoverN = null
-const matches = new Set()
-function setHL (n) {
-  hlNodes = new Set(); hlLinks = new Set()
-  if (n) { hlNodes.add(n); for (const l of adj[n.id]) { hlLinks.add(l); hlNodes.add(other(l, n)) } }
-  for (const m of nodes) if (m.__mesh) m.__mesh.material.opacity = (hlNodes.size && !hlNodes.has(m)) ? 0.1 : (m.small ? 0.55 : 0.95)
+// ───────────── Boucle ─────────────
+let last = performance.now(), t0 = last, idleUntil = 0, dens = store.get('dens', 1), autoQ = !(store.get('densManual', false) || HASH.fixe), fpsAcc = 0, fpsN = 0, tissueBright = 1, intro = REDUCE ? 1 : 0
+const cine = { busy: false, timer: 0 }
+controls.addEventListener('start', () => { idleUntil = performance.now() + 6000; fly = null })
+function frame (now) {
+  const dt = Math.min(120, now - last); last = now; uTime.value = (now - t0) / 1000
+  // Réveil : la poussière s'assemble, puis neurones et fibres apparaissent
+  if (intro < 1) { intro = Math.min(1, intro + dt / 5200); tU.uMorph.value = ease(Math.min(1, intro / 0.62)); tU.uFade.value = ss(0, 0.45, intro); if (layout === 'anat') tU.uAnat.value = ss(0.35, 0.7, intro); uReveal.value = ss(0.5, 1, intro) }
+  else if (tU.uIntro.value) { uReveal.value = 1; tU.uFade.value = 1; tU.uIntro.value = 0 }
+  // Changement de forme
+  if (mixT < 1) {
+    mixT = Math.min(1, mixT + dt / 2600); const e = ease(mixT); uMix.value = e; tU.uMorph.value = mixT
+    tU.uAnat.value = layout === 'anat' ? ss(0.5, 1, mixT) : fromLayout === 'anat' ? 1 - ss(0, 0.4, mixT) : 0
+    if (mixT >= 1) { fromLayout = layout; uMix.value = 1; if (pendingLayout) { const k = pendingLayout; pendingLayout = null; setLayout(k) } }
+  } else if (pendingLayout && intro >= 1) { const k = pendingLayout; pendingLayout = null; setLayout(k) }
+  // Neurones : éclat qui retombe
+  const fa = nFlash.array; for (const n of nodes) { if (n.fl > 0.004) { n.fl *= Math.pow(0.9955, dt); fa[n.id] = n.fl } else if (fa[n.id]) { n.fl = 0; fa[n.id] = 0 } }
+  nFlash.needsUpdate = true
+  // Signaux le long des fibres
+  const pa = fPulse.array; let hi = 0
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const p = pulses[i]; p.t += p.sp * dt
+    const done = p.t >= 1, v = done ? -1 : (p.dir > 0 ? p.t : 1 - p.t)
+    for (let s = 0; s <= p.l.seg; s++) pa[p.l.v0 + s] = v
+    if (done) { pulses.splice(i, 1); p.cb && p.cb(p.to) }
+  }
+  fPulse.needsUpdate = true
+  for (const p of pulses) {
+    if (hi >= NP) break
+    nodePos(p.l.a, tmpA); nodePos(p.l.b, tmpB); control(p.l, layout, cTmp)
+    const t = p.dir > 0 ? p.t : 1 - p.t, it = 1 - t, k = hi * 3
+    pPos.array[k] = it * it * tmpA[0] + 2 * it * t * cTmp[0] + t * t * tmpB[0]; pPos.array[k + 1] = it * it * tmpA[1] + 2 * it * t * cTmp[1] + t * t * tmpB[1]; pPos.array[k + 2] = it * it * tmpA[2] + 2 * it * t * cTmp[2] + t * t * tmpB[2]
+    const f = Math.sin(Math.min(1, p.t) * Math.PI) * 0.9; pCol.array[k] = p.col.r * f; pCol.array[k + 1] = p.col.g * f; pCol.array[k + 2] = p.col.b * f; hi++
+  }
+  for (let i = hi; i < NP; i++) { pCol.array[i * 3] = pCol.array[i * 3 + 1] = pCol.array[i * 3 + 2] = 0 }
+  pPos.needsUpdate = pCol.needsUpdate = true
+  // Zones du cortex allumées par les pensées (montée douce, retombée lente)
+  for (let i = acts.length - 1; i >= 0; i--) if (now - acts[i].t0 > acts[i].dur) acts.splice(i, 1)
+  for (let i = 0; i < NACT; i++) {
+    const a = acts[i], u = tU.uAct.value[i]
+    if (!a) { u.w = 0; continue }
+    const k = (now - a.t0) / a.dur, env = Math.min(1, k / 0.14) * Math.pow(1 - k, 1.6)
+    nodePos(a.n, tmp); u.set(tmp[0], tmp[1], tmp[2], env * a.s); tU.uActCol.value[i].copy(a.col)
+  }
+  // Caméra
+  shift += (shiftTo - shift) * 0.08
+  if (Math.abs(shift) > 0.5) camera.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight); else if (camera.view && camera.view.enabled) camera.clearViewOffset()
+  stepFly(now)
+  controls.autoRotate = spinning && spinK > 0 && !fly && !focusN && now > idleUntil
+  controls.autoRotateSpeed = 0.42 * spinK
+  controls.update(dt / 1000)
+  composer.render()
+  drawLabels(ss(0.75, 1, intro))
+  // Qualité automatique : si l'affichage rame, on allège le cortex
+  fpsAcc += dt; if (++fpsN >= 90) { const ms = fpsAcc / fpsN; fpsAcc = 0; fpsN = 0; if (autoQ && intro >= 1 && ms > 42 && dens > 0.25) { dens = Math.max(0.25, dens * 0.72); applyDens() } }
+  requestAnimationFrame(frame)
+}
+const TB = +HASH.tb || 1
+function applyDens () { const n = Math.max(1000, Math.round(T.N * dens)); tGeo.setDrawRange(0, n); const kq = Math.pow(262850 / (T.N * dens), 0.42); tU.uBright.value = TB * tissueBright; tU.uSize.value = (+HASH.ts || 0.8) * kq; tU.uMaxPx.value = 4.4 * DPR * kq; $('sDens').value = dens; stats() }
+function stats () {
+  const shownPts = Math.round(T.N * dens), nb = { souvenir: 0, conversation: 0 }; for (const n of nodes) if (nb[n.group] != null) nb[n.group]++
+  const cortex = LINES && T.N === LINES && dens >= 0.999 ? `${fmt(T.N)} points de cortex, un par ligne de code` : `${fmt(shownPts)} points de cortex` + (LINES ? ` (${fmt(LINES)} lignes de code)` : '')
+  $('stats').textContent = `${fmt(nodes.length)} neurones · ${fmt(links.length)} fibres · ${cortex} · ${fmt(nb.souvenir)} souvenirs de travail · ${fmt(nb.conversation)} conversations`
 }
 
-// ---------- Interface : formes, couleurs, réglages, zones ----------
-const LAYOUTS = { anat: '🧠 Anatomie', sphere: '🫧 Sphères', galaxy: '🌌 Galaxie' }
-for (const [k, label] of Object.entries(LAYOUTS)) {
-  const b = document.createElement('button'); b.className = 'chip' + (k === layout ? ' sel' : ''); b.textContent = label; b.dataset.k = k
-  b.onclick = () => setLayout(k); $('layouts').appendChild(b)
-}
+// ───────────── Interface ─────────────
+for (const [k, label] of Object.entries(LAYOUTS)) { const b = document.createElement('button'); b.className = 'chip' + (k === layout ? ' sel' : ''); b.textContent = label; b.dataset.k = k; b.onclick = () => setLayout(k); $('layouts').appendChild(b) }
+let pendingLayout = null
 function setLayout (k) {
-  layout = k; store.set('layout', k)
+  if (mixT < 1 || intro < 1) { pendingLayout = k; for (const b of $('layouts').children) b.classList.toggle('sel', b.dataset.k === k); return }
+  if (k === layout) return
+  fromLayout = layout; layout = k; store.set('layout', k)
   for (const b of $('layouts').children) b.classList.toggle('sel', b.dataset.k === k)
-  graph.d3ReheatSimulation(); camR = 0; fitted = false; setTimeout(() => fit(1600), 900)
+  nP0.array.set(POS[fromLayout]); nP1.array.set(POS[layout]); nP0.needsUpdate = nP1.needsUpdate = true
+  fA0.set(fA1); fC0.set(fC1); fB0.set(fB1); fillFibers(layout, fA1, fC1, fB1); for (const a of Object.values(fAttr)) a.needsUpdate = true
+  aFrom.array.set(aTo.array); tissueTarget(layout, aTo.array); aFrom.needsUpdate = aTo.needsUpdate = true
+  mixT = 0; uMix.value = 0; tU.uMorph.value = 0; fU.uLinkK.value = 0.3 * linkK * (layout === 'anat' ? 1 : 0.5); $('labels').classList.toggle('flat', layout !== 'anat')
+  focusN = null; applyFlags(); $('panel').classList.remove('open'); flyTo(viewDir(), fitDist(), 2600)
 }
-for (const [k, P] of Object.entries(PALETTES)) {
+for (const [k, Pl] of Object.entries(PALETTES)) {
   const b = document.createElement('button'); b.className = 'chip' + (k === palette ? ' sel' : ''); b.dataset.k = k
-  const i = document.createElement('i'); i.style.background = P.mono || (P.list ? `linear-gradient(90deg, ${P.list.slice(0, 3).join(',')})` : 'linear-gradient(90deg,#E9C46A,#9B5DE5,#4CC9F0)'); i.style.color = P.mono || (P.list ? P.list[0] : '#C77DFF')
-  const t = document.createElement('span'); t.textContent = P.name; b.append(i, t)
-  b.onclick = () => setPalette(k); $('palettes').appendChild(b)
+  const i = document.createElement('i'); i.style.background = Pl.mono ? '#dfe6ff' : (Pl.list ? `linear-gradient(90deg, ${Pl.list.slice(0, 3).join(',')})` : 'linear-gradient(90deg,#E9C46A,#F15BB5,#4CC9F0)')
+  const t = document.createElement('span'); t.textContent = Pl.name; b.append(i, t); b.onclick = () => setPalette(k); $('palettes').appendChild(b)
 }
 function setPalette (k) {
   palette = k; store.set('palette', k)
   for (const b of $('palettes').children) b.classList.toggle('sel', b.dataset.k === k)
-  for (const n of nodes) { n.__base?.set(colorOf(n)); n.__mesh?.material.color.copy(n.__base); n.__lbl?.style.setProperty('--c', colorOf(n)) }
-  paintTissue()
+  paintTissue(); paintNodes(); paintFibers(); buildLegend(); for (const lb of labels) if (lb.hub) lb.el.style.setProperty('--c', cssCol(lb.hub))
 }
-const slider = (id, key, def, apply) => { const s = $(id); s.value = store.get(key, def); apply(+s.value); s.oninput = () => { apply(+s.value); store.set(key, +s.value) } }
-let spinK = 1, thinkRate = 1, tissueTarget = 0.24
-slider('sBloom', 'bloom', 0.5, v => { bloom.strength = v })
-slider('sSize', 'size', 1, v => { sizeK = v })
-slider('sTissue', 'tissue', 0.24, v => { tissue.mat.opacity = v; tissueTarget = v })
-slider('sLinks', 'links', 0.12, v => { linkK = v })
+const slider = (id, key, def, apply, after) => { const s = $(id); s.value = store.get(key, def); apply(+s.value); s.oninput = () => { apply(+s.value); store.set(key, +s.value); after && after() } }
+slider('sBloom', 'bloom', 0.35, v => { bloom.strength = v })
+slider('sTissue', 'tissue', 1, v => { tissueBright = v })
+let linkK = 1
+slider('sLinks', 'links', 1, v => { linkK = v; fU.uLinkK.value = 0.3 * v * (layout === 'anat' ? 1 : 0.5) })
+$('labels').classList.toggle('flat', layout !== 'anat')
+slider('sSize', 'size', 1, v => { nU.uSizeK.value = v })
 slider('sSpin', 'spin', 1, v => { spinK = v })
 slider('sThinkRate', 'think', 1, v => { thinkRate = v })
-const counts = {}; for (const n of nodes) counts[n.cat] = (counts[n.cat] || 0) + 1
-const catLabel = c => { const h = hubOfCat[c]; return h ? h.name : ((G[c] && G[c].label) || c) }
-for (const c of cats.sort((a, b) => counts[b] - counts[a])) {
-  const b = document.createElement('button'); b.className = 'chip'
-  const i = document.createElement('i'); const col = regionCol(c === 'accueil' ? 'accueil' : c); i.style.background = c === 'accueil' ? '#EF476F' : col; i.style.color = i.style.background
-  const t = document.createElement('span'); t.textContent = catLabel(c)
-  const k = document.createElement('b'); k.textContent = counts[c]
-  b.append(i, t, k)
-  b.onclick = () => { hidden.has(c) ? hidden.delete(c) : hidden.add(c); b.classList.toggle('off'); graph.nodeVisibility(graph.nodeVisibility()) }
-  $('legend').appendChild(b)
-}
-const nb = { souvenir: 0, conversation: 0 }; for (const n of nodes) if (nb[n.group] != null) nb[n.group]++
-$('stats').textContent = `${nodes.length} neurones · ${links.length} connexions · ${nb.souvenir} souvenirs de travail · ${nb.conversation} conversations`
-
-// ---------- Réflexion en temps réel ----------
-let thinking = !REDUCE, spinning = !REDUCE, sig = 0, sigLast = 0, thoughts = 0, chainNow = []
-const big = nodes.filter(n => !n.small)
-function pick () { let tot = 0; for (const n of big) tot += n.deg + 3; let r = Math.random() * tot; for (const n of big) { r -= n.deg + 3; if (r <= 0) return n } return big[0] }
-function fire (n, depth, from, chain) {
-  if (hidden.has(n.cat)) return
-  n.fl = 1
-  if (!n.small && chain && chain.length < 6) { chain.push(n.name); if (chain === chainNow) { $('tk').textContent = chain.join('  →  ') } }
-  if (depth <= 0) return
-  const out = adj[n.id].filter(l => { const m = other(l, n); return m !== from && !hidden.has(m.cat) }).sort(() => Math.random() - 0.5)
-  out.slice(0, depth >= 3 ? 3 : 2).forEach((l, k) => { sig++; emit(l, n, m => fire(m, m.small ? 0 : depth - 1, n, k === 0 ? chain : null)) })
-}
-function think () {
-  if (thinking) { thoughts++; const c = []; chainNow = c; const n = pick(); fire(n, 3 + (Math.random() < 0.4 ? 1 : 0), null, c); if (screenOn && !cine.busy) showCaption(regionName(n), n.name, 'Pensée en cours') }
-  setTimeout(think, (700 + Math.random() * 700) / thinkRate)
-}
-setTimeout(think, 1800)
-setInterval(() => {
-  $('mSig').textContent = sig - sigLast; sigLast = sig
-  let act = 0; for (const n of nodes) if (n.fl > 0.08) act++
-  $('mAct').textContent = act; $('mThk').textContent = thoughts
-}, 1000)
-const regionName = n => { const regs = REGION_OF(n.rub || (n.group === 'accueil' ? null : n.group)); return layout === 'anat' ? REG[regs[n.id % regs.length]].name : catLabel(n.cat) }
-
-// ---------- Boucle d'animation ----------
-let angle = 0, camR = 0, camY = 0, idleUntil = 0, fitted = false, fitting = false, last = performance.now()
-const userMove = () => { idleUntil = performance.now() + 7000; camR = 0 }
-for (const ev of ['pointerdown', 'wheel', 'touchstart']) el.addEventListener(ev, userMove, { passive: true })
-const white = new THREE.Color('#ffffff')
-function frame (t) {
-  const dt = Math.min(50, t - last); last = t
-  // neurones
-  for (const n of nodes) {
-    const m = n.__mesh; if (!m) continue
-    const pulse = 1 + 0.07 * Math.sin(t / 520 + n.id)
-    m.scale.setScalar(n.r * sizeK * pulse * (matches.has(n) ? 2 : 1) * (1 + n.fl * (n.small ? 0.8 : 0.25)))
-    if (n.fl > 0.01) { m.material.color.copy(n.__base).lerp(white, n.fl * (n.small ? 0.35 : 0.2)); n.fl *= 0.93 } else if (n.fl) { n.fl = 0; m.material.color.copy(n.__base) }
+$('sDens').oninput = () => { dens = +$('sDens').value; autoQ = false; store.set('dens', dens); store.set('densManual', true); applyDens() }
+$('sTissue').addEventListener('input', applyDens)
+applyDens()
+function buildLegend () {
+  const box = $('legend'); box.innerHTML = ''
+  for (const c of [...cats].sort((a, b) => catCount[b] - catCount[a])) {
+    const row = document.createElement('div'); row.className = 'zone' + (hidden.has(c) ? ' off' : '')
+    const i = document.createElement('i'); i.style.background = catCol(c); i.style.boxShadow = '0 0 8px ' + catCol(c)
+    const t = document.createElement('span'); t.textContent = catLabel(c)
+    const s = document.createElement('small'); s.textContent = REG_NAME[regionsOf(c)[0]].replace('Lobe ', '').replace('Système ', '')
+    const b = document.createElement('b'); b.textContent = fmt(catCount[c])
+    row.append(i, t, s, b)
+    row.onclick = () => { hidden.has(c) ? hidden.delete(c) : hidden.add(c); row.classList.toggle('off'); applyFlags() }
+    box.appendChild(row)
   }
-  // connexions
-  const hl = hlLinks.size > 0
-  for (let i = 0; i < NL; i++) {
-    const l = links[i], s = nodes[l.source], d = nodes[l.target], j = i * 6
-    lpos[j] = s.x; lpos[j + 1] = s.y; lpos[j + 2] = s.z; lpos[j + 3] = d.x; lpos[j + 4] = d.y; lpos[j + 5] = d.z
-    let k = (hidden.has(s.cat) || hidden.has(d.cat)) ? 0 : hl ? (hlLinks.has(l) ? 0.95 : 0.02) : linkK * (0.5 + 0.5 * Math.sin(t / 700 + l.ph)) * ((s.small && d.small) ? 0.6 : 1) * l.w
-    k = Math.min(0.7, k + l.flash * 0.35); if (l.flash > 0.01) l.flash *= 0.93; else l.flash = 0
-    const a = s.__base, b = d.__base
-    if (a && b) { lcol[j] = a.r * k; lcol[j + 1] = a.g * k; lcol[j + 2] = a.b * k; lcol[j + 3] = b.r * k; lcol[j + 4] = b.g * k; lcol[j + 5] = b.b * k }
-  }
-  lgeo.attributes.position.needsUpdate = true; lgeo.attributes.color.needsUpdate = true
-  // signaux
-  for (let i = pulses.length - 1; i >= 0; i--) { const p = pulses[i]; p.t += p.sp * dt / 16; if (p.t >= 1) { pulses.splice(i, 1); p.cb && p.cb(p.b) } }
-  for (let i = 0; i < NP; i++) {
-    const p = pulses[i]
-    if (p) { ppos[i * 3] = p.a.x + (p.b.x - p.a.x) * p.t; ppos[i * 3 + 1] = p.a.y + (p.b.y - p.a.y) * p.t; ppos[i * 3 + 2] = p.a.z + (p.b.z - p.a.z) * p.t; pcol[i * 3] = p.col.r; pcol[i * 3 + 1] = p.col.g; pcol[i * 3 + 2] = p.col.b }
-    else { pcol[i * 3] = pcol[i * 3 + 1] = pcol[i * 3 + 2] = 0 }
-  }
-  pgeo.attributes.position.needsUpdate = true; pgeo.attributes.color.needsUpdate = true
-  // tissu : visible en anatomie seulement, respire doucement
-  const want = layout === 'anat' ? tissueTarget : 0
-  tissue.mat.opacity += (want * (0.9 + 0.1 * Math.sin(t / 1800)) - tissue.mat.opacity) * 0.04
-  tissue.obj.visible = tissue.mat.opacity > 0.005
-  // rotation lente
-  if (spinning && spinK > 0 && !focusN && !cine.busy && !fitting && performance.now() > idleUntil) {
-    const p = graph.camera().position
-    if (!camR) { camR = Math.hypot(p.x, p.z) || 600; angle = Math.atan2(p.x, p.z); camY = p.y }
-    angle += 0.0011 * spinK * dt / 16
-    graph.cameraPosition({ x: camR * Math.sin(angle), y: camY, z: camR * Math.cos(angle) }, { x: 0, y: 0, z: 0 })
-  }
-  requestAnimationFrame(frame)
 }
-function fit (ms) { fitting = true; graph.zoomToFit(ms, 10); setTimeout(() => { const p = graph.camera().position; const dist = Math.hypot(p.x, p.y, p.z) * (layout === 'anat' ? 1.02 : 1.08); const ang = Math.atan2(p.x, p.z), el = layout === 'galaxy' ? 0.85 : layout === 'sphere' ? 0.35 : 0.18; graph.cameraPosition({ x: Math.sin(ang) * Math.cos(el) * dist, y: Math.sin(el) * dist, z: Math.cos(ang) * Math.cos(el) * dist }, { x: 0, y: 0, z: 0 }, 600); setTimeout(() => { camR = 0; fitting = false }, 700) }, ms + 50) }
-graph.onEngineStop(() => { if (!fitted) { fitted = true; fit(1200) } })
-setTimeout(() => { if (!fitted) fit(1000) }, 3200)
-requestAnimationFrame(frame)
-addEventListener('resize', () => { graph.width(innerWidth).height(innerHeight); bloom.setSize(innerWidth, innerHeight) })
-window.__brainOk = true
-$('boot').style.opacity = '0'
-
-const tThink = $('tThink'), tSpin = $('tSpin')
-const showT = () => { tThink.classList.toggle('on', thinking); tSpin.classList.toggle('on', spinning) }
+buildLegend(); for (const lb of labels) if (lb.hub) lb.el.style.setProperty('--c', cssCol(lb.hub))
+const tThink = $('tThink'), tSpin = $('tSpin'), tAnon = $('tAnon')
+const showT = () => { tThink.classList.toggle('on', thinking); tSpin.classList.toggle('on', spinning); tAnon.classList.toggle('on', anon) }
 tThink.onclick = () => { thinking = !thinking; showT() }
-tSpin.onclick = () => { spinning = !spinning; camR = 0; showT() }
+tSpin.onclick = () => { spinning = !spinning; showT() }
+tAnon.onclick = () => { anon = !anon; store.set('anon', anon); if (anon) closePanel(); showT() }
 showT()
+const setHud = open => { document.body.classList.toggle('nohud', !open); store.set('hud', open); shiftTo = open && !NARROW && !document.body.classList.contains('screen') ? 174 : 0; if (intro >= 1 && !focusN && !fly) flyTo(camera.position.clone().sub(controls.target), fitDist(), 900) }
+$('hudClose').onclick = () => setHud(false); $('hudBtn').onclick = () => setHud(true)
+setHud(HASH.noui ? false : store.get('hud', !NARROW))
 
-// ---------- Mode écran : 2e écran / écran de veille ----------
+// Survol / clic : le neurone le plus proche du curseur
+const tip = $('tip'); let mouse = null, dragging = false
+function pickAt (x, y) {
+  let best = null, bd = 1e9
+  for (const n of nodes) {
+    if (hidden.has(n.cat)) continue
+    nodePos(n, tmp); project(tmp, sp); if (sp.z >= 1) continue
+    const r = Math.max(7, n.size * uScale.value / DPR / camera.position.distanceTo(v3.set(tmp[0], tmp[1], tmp[2])) * 0.5), d = Math.hypot(sp.x - x, sp.y - y)
+    if (d < r + 4 && d - (n.small ? 0 : 6) < bd) { bd = d - (n.small ? 0 : 6); best = n }
+  }
+  return best
+}
+canvas.addEventListener('pointerdown', e => { dragging = false; mouse = { x: e.clientX, y: e.clientY } })
+canvas.addEventListener('pointermove', e => {
+  if (e.buttons) { if (mouse && Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y) > 5) dragging = true; tip.style.display = 'none'; return }
+  if (document.body.classList.contains('screen')) return
+  const n = pickAt(e.clientX, e.clientY)
+  if (n !== hoverN) { hoverN = n; if (!focusN) applyFlags(); canvas.style.cursor = n ? 'pointer' : '' }
+  if (n) { tip.style.display = 'block'; tip.innerHTML = ''; const b = document.createElement('b'); b.style.color = cssCol(n); b.textContent = '● '; const t = document.createElement('span'); t.textContent = shown(n); const s = document.createElement('small'); s.textContent = `${(G[n.group] && G[n.group].label) || n.group} · ${anatName(n)}`; tip.append(b, t, s); tip.style.left = Math.min(innerWidth - 330, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px' } else tip.style.display = 'none'
+})
+canvas.addEventListener('pointerleave', () => { tip.style.display = 'none'; if (hoverN) { hoverN = null; if (!focusN) applyFlags() } })
+canvas.addEventListener('click', e => { if (dragging || document.body.classList.contains('screen')) return; const n = pickAt(e.clientX, e.clientY); if (n) openNode(n); else closePanel() })
+
+// Fiche d'un neurone
+function openNode (n) {
+  if (document.body.classList.contains('screen')) return
+  focusN = n; applyFlags(); fire(n, 2, null, null)
+  nodePos(n, tmp); const dir = new THREE.Vector3(tmp[0], tmp[1], tmp[2])
+  if (dir.length() < 30) dir.copy(camera.position).sub(controls.target)
+  if (layout === 'anat') flyTo(dir, fitDist() * 0.62, 1500); else flyTo(camera.position.clone().sub(controls.target), 300, 1500, new THREE.Vector3(tmp[0], tmp[1], tmp[2]))
+  if (anon) return
+  const tag = $('ptag'); tag.innerHTML = ''
+  const i = document.createElement('i'); i.style.background = cssCol(n); i.style.boxShadow = '0 0 10px ' + cssCol(n)
+  const t = document.createElement('span'); t.textContent = [...new Set([(G[n.group] && G[n.group].label) || n.group, catLabel(n.cat), anatName(n)])].join(' · ')
+  tag.append(i, t)
+  $('ptitle').textContent = n.name; $('ptext').textContent = n.text || ''
+  const ob = $('pobs'); if (n.path) { ob.style.display = ''; ob.href = 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' + encodeURIComponent('ScaleFlow/' + n.path) } else ob.style.display = 'none'
+  const ul = $('plinks'); ul.innerHTML = ''
+  adj[n.id].map(l => other(l, n)).sort((a, b) => (a.small - b.small) || (b.deg - a.deg)).slice(0, 80).forEach(m => {
+    const li = document.createElement('li'), d = document.createElement('i'); d.style.background = cssCol(m)
+    const s = document.createElement('span'); s.textContent = m.name; li.append(d, s); li.onclick = () => openNode(m); ul.appendChild(li)
+  })
+  $('panel').classList.add('open')
+}
+function closePanel () { if (!focusN && !$('panel').classList.contains('open')) return; const had = focusN; focusN = null; applyFlags(); $('panel').classList.remove('open'); if (had) flyTo(camera.position.clone().sub(controls.target), fitDist(), 1400) }
+$('close').onclick = closePanel
+
+// Recherche
+const q = $('q')
+q.addEventListener('input', () => { const v = norm(q.value.trim()); matches.clear(); if (v.length >= 2) for (const n of nodes) if (norm(n.name).includes(v)) matches.add(n); applyFlags() })
+q.addEventListener('keydown', e => { if (e.key !== 'Enter' || !matches.size) return; let best = null; for (const n of matches) if (!best || (best.small && !n.small) || (best.small === n.small && n.deg > best.deg)) best = n; if (best) openNode(best) })
+
+// ───────────── Mode écran : 2e écran / écran de veille ─────────────
 let screenOn = false, wake = null, moveT = 0
-const cine = { busy: false, timer: 0 }
-function showCaption (k, t, s) { $('capK').textContent = k; $('capT').textContent = t; $('capS').textContent = s || ''; $('caption').style.setProperty('--cc', '#C77DFF') }
+function caption (k, t, s, col) { $('capK').textContent = k; $('capT').textContent = t; $('capS').textContent = s || ''; $('caption').style.setProperty('--cc', col || '#C77DFF') }
 function clock () { const d = new Date(); $('clH').textContent = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); $('clD').textContent = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) }
 async function lockWake () { try { wake = await navigator.wakeLock?.request('screen') } catch {} }
 function enterScreen (fromClick) {
-  screenOn = true; document.body.classList.add('screen'); closePanel(); thinking = true; spinning = true; showT()
+  screenOn = true; closePanel(); document.body.classList.add('screen'); shiftTo = 0; thinking = true; spinning = true; showT()
   if (fromClick) { try { document.documentElement.requestFullscreen?.() } catch {} }
-  lockWake(); clock(); cine.timer = setTimeout(cinema, 9000)
-  showCaption('Cerveau ScaleFlow', 'En réflexion', `${nodes.length} neurones · ${links.length} connexions`)
+  lockWake(); clock(); clearTimeout(cine.timer); cine.timer = setTimeout(cinema, 9000)
+  caption('Cerveau ScaleFlow', 'En réflexion', `${fmt(nodes.length)} neurones · ${fmt(links.length)} fibres`)
 }
 function exitScreen () {
   screenOn = false; document.body.classList.remove('screen', 'moved'); clearTimeout(cine.timer); cine.busy = false
   try { wake?.release() } catch {}; wake = null
   if (document.fullscreenElement) { try { document.exitFullscreen() } catch {} }
-  camR = 0
+  setHud(store.get('hud', !NARROW)); flyTo(camera.position.clone().sub(controls.target), fitDist(), 1500)
 }
+const dateFr = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : ''
 function cinema () {
   if (!screenOn) return
-  const pool = big.filter(n => !hidden.has(n.cat)), n = pool[Math.floor(Math.random() * pool.length)]
-  cine.busy = true
-  const h = Math.hypot(n.x, n.y, n.z) || 1, k = 1 + 190 / h
-  graph.cameraPosition({ x: n.x * k + 40, y: n.y * k + 50, z: n.z * k }, n, 3600)
-  showCaption(regionName(n), n.name, (G[n.group] && G[n.group].label) || '')
-  setTimeout(() => fire(n, 3, null, null), 2400)
-  setTimeout(() => { if (!screenOn) return; fit(3000); setTimeout(() => { cine.busy = false }, 3800) }, 9500)
-  cine.timer = setTimeout(cinema, 24000)
+  const r = Math.random(), kind = r < 0.6 ? null : r < 0.8 ? 'souvenir' : 'conversation'
+  const pool = (kind ? nodes.filter(n => n.group === kind) : big).filter(n => !hidden.has(n.cat)), n = pool[Math.floor(Math.random() * pool.length)] || big[0]
+  nodePos(n, tmp); const dir = new THREE.Vector3(tmp[0], tmp[1], tmp[2]); if (dir.length() < 30) dir.set(-0.6, 0.3, 0.7)
+  dir.normalize().lerp(camera.position.clone().sub(controls.target).normalize(), 0.25).normalize()
+  if (layout === 'anat') flyTo(dir, fitDist() * 0.78, 4200); else flyTo(camera.position.clone().sub(controls.target), fitDist() * 0.42, 4200, new THREE.Vector3(tmp[0], tmp[1], tmp[2]))
+  const zone = catLabel(n.cat), col = cssCol(n)
+  if (anon) caption(anatName(n), zone, 'Pensée en cours', col)
+  else if (kind === 'souvenir') caption(`Souvenir de travail · ${dateFr(n.date)}`, n.name, `${zone} · ${anatName(n)}`, col)
+  else if (kind === 'conversation') caption(`Conversation · ${dateFr(n.date)}`, zone, anatName(n), col)
+  else caption(anatName(n), n.name, zone, col)
+  setTimeout(() => { if (screenOn) fire(n.small ? (n.par || n) : n, 4, null, null); n.fl = 1 }, 3400)
+  setTimeout(() => { if (screenOn) flyTo(camera.position.clone().sub(controls.target), fitDist(), 4800) }, 13500)
+  cine.timer = setTimeout(cinema, 26000)
 }
 $('tScreen').onclick = () => enterScreen(true)
 $('exitScr').onclick = exitScreen
 addEventListener('mousemove', () => { if (!screenOn) return; document.body.classList.add('moved'); clearTimeout(moveT); moveT = setTimeout(() => document.body.classList.remove('moved'), 2500) })
 document.addEventListener('visibilitychange', () => { if (screenOn && document.visibilityState === 'visible') lockWake() })
 setInterval(() => { if (screenOn) clock() }, 10000)
-if (SCREEN_URL) setTimeout(() => enterScreen(false), 2500)
+addEventListener('keydown', e => { if (e.target === q) return; if (e.key === 'Escape') { if (screenOn) exitScreen(); else closePanel() } if (e.key === 'e' || e.key === 'E') screenOn ? exitScreen() : enterScreen(true) })
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); bloom.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); setScale(); sizeOv(); for (const lb of labels) lb.w = 0 })
 
-// ---------- Panneau ----------
-function openNode (n) {
-  if (screenOn) return
-  focusN = n; setHL(n); fire(n, 2, null, null)
-  const tag = $('ptag'); tag.innerHTML = ''
-  const i = document.createElement('i'); i.style.background = colorOf(n); i.style.boxShadow = '0 0 10px ' + colorOf(n)
-  const t = document.createElement('span'); t.textContent = `${(G[n.group] && G[n.group].label) || n.group} · ${regionName(n)}`
-  tag.append(i, t)
-  $('ptitle').textContent = n.name
-  $('ptext').textContent = n.text || ''
-  const ob = $('pobs')
-  if (n.path) { ob.style.display = ''; ob.href = 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' + encodeURIComponent('ScaleFlow/' + n.path) } else ob.style.display = 'none'
-  const ul = $('plinks'); ul.innerHTML = ''
-  adj[n.id].map(l => other(l, n)).sort((a, b) => (a.small - b.small) || (b.deg - a.deg)).slice(0, 80).forEach(m => {
-    const li = document.createElement('li'); const d = document.createElement('i'); d.style.background = colorOf(m); d.style.boxShadow = '0 0 6px ' + colorOf(m)
-    const s = document.createElement('span'); s.textContent = m.name; li.append(d, s)
-    li.onclick = () => openNode(m); ul.appendChild(li)
-  })
-  $('panel').classList.add('open')
-  const h = Math.hypot(n.x, n.y, n.z) || 1, k = 1 + 60 / h
-  graph.cameraPosition({ x: n.x * k, y: n.y * k, z: n.z * k }, n, 1400)
-}
-function closePanel () { focusN = null; camR = 0; setHL(hoverN); $('panel').classList.remove('open') }
-$('close').onclick = closePanel
-addEventListener('keydown', e => { if (e.key === 'Escape') { if (screenOn) exitScreen(); else closePanel() } if ((e.key === 'e' || e.key === 'E') && e.target === document.body) screenOn ? exitScreen() : enterScreen(true) })
-
-// ---------- Recherche ----------
-const q = $('q')
-q.addEventListener('input', () => { const v = norm(q.value.trim()); matches.clear(); if (v.length >= 2) for (const n of nodes) if (norm(n.name).includes(v)) matches.add(n) })
-q.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || !matches.size) return
-  let best = null; for (const n of matches) if (!best || (best.small && !n.small) || (best.small === n.small && n.deg > best.deg)) best = n
-  if (best) openNode(best)
-})
+// ───────────── C'est parti ─────────────
+window.__brainOk = true; window.__brain = { pulses, acts, fire, pick, nodes }
+$('boot').style.opacity = '0'
+stats()
+if (!REDUCE && HASH.az == null) flyTo(viewDir(), fitDist(), 5200)
+if (HASH.intro === '0') { intro = 1; tU.uMorph.value = 1; tU.uAnat.value = layout === 'anat' ? 1 : 0; uReveal.value = 1 }
+if (REDUCE) { tU.uMorph.value = 1; tU.uAnat.value = layout === 'anat' ? 1 : 0; uReveal.value = 1 }
+requestAnimationFrame(frame)
+setTimeout(think, REDUCE ? 1e9 : 5600)
+if (HASH.ecran) setTimeout(() => enterScreen(false), 6200)
 </script>
 </body>
 </html>

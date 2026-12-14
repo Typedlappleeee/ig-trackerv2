@@ -360,8 +360,10 @@ const askName = new Map()
     commits = raw.split('\x1e').filter(Boolean).map(b => { const [head, ...rest] = b.split('\n'); const [h, date, subj] = head.split('\x1f'); return { h, date, subj, files: rest.map(x => x.trim()).filter(Boolean) } })
   } catch {}
   for (const c of commits) {
-    const cnt = new Map(); for (const f of c.files) { const r = rubOfPath(f); cnt.set(r, (cnt.get(r) || 0) + 1) }
-    const r = [...cnt].sort((a, b) => b[1] - a[1])[0]?.[0] || 'Architecture'
+    // Zone du souvenir : d'abord le sujet du commit, sinon les fichiers touchés (hors fichiers touchés à chaque fois)
+    const cnt = new Map(); for (const f of c.files) { if (/i18n|changelog|CLAUDE\.md|package(-lock)?\.json|\.test\.|^notes\/ScaleFlow/.test(f)) continue; const r = rubOfPath(f); cnt.set(r, (cnt.get(r) || 0) + 1) }
+    const SUBJ = [[/cerveau|obsidian|coffre/i, 't:Second cerveau'], [/dreamy/i, 'p:dreamymeow'], [/genjutsu|higgsfield|studio libre/i, 'Genjutsu'], [/banque|bank|spoof/i, 'Banque'], [/irt|iremotech|iphone|story cta|posting|routine|preset|serveur|lien en bio|suivi|trial|winner|mode avion|statut|scan/i, 'iRemoTech'], [/geelark|mass ?posting|warm-?up|watchguard/i, 'GeeLark'], [/duoplus|facebook|reels fb|scaleflow link|sous-titres|subtitles/i, 'Autres services'], [/équipe|rôle|va création|invit|aperçu/i, 'Équipe & rôles'], [/veille|accueil|menu|espace|landing|page publique|mobile|téléphone|intro|navigation/i, 'Espaces & interface']]
+    const r = SUBJ.find(([re]) => re.test(c.subj))?.[1] || [...cnt].sort((a, b) => b[1] - a[1])[0]?.[0] || 'Architecture'
     const nm = c.subj.length > 70 ? c.subj.slice(0, 70).replace(/\s+\S*$/, '') + '…' : c.subj
     add('k:' + c.h, nm, 'souvenir', null, `Commit du ${c.date.split('-').reverse().join('/')} · ${c.files.length} fichier(s)\n${c.files.slice(0, 10).join('\n')}`)
     Object.assign(nodes[nodes.length - 1], { rub: r, c: tint(colOfRub(r)), date: c.date })
@@ -396,7 +398,13 @@ const askName = new Map()
   groups.sujet = { label: 'Sujets perso', color: '#FF9E00' }
   groups.souvenir = { label: 'Souvenirs de travail', color: '#9FB4FF' }
   groups.conversation = { label: 'Conversations', color: '#FFD6A5' }
-  const data = JSON.stringify({ nodes, links, groups, regionColors: Object.fromEntries([...RUB_ORDER.map(r => [r, colOfRub(r)]), ...Object.entries(EXTRA_COL)]), vault: 'notes', built: new Date().toISOString().slice(0, 10) }).replace(/</g, '\\u003c')
+  // Lignes de code du dépôt (hors notes, images, bibliothèques) : le cortex du cerveau 3D a un point par ligne.
+  let codeLines = 0
+  for (const f of repoFilesList) {
+    if (/^notes\/|package-lock|\.(png|jpe?g|webp|ico|svg|wasm|woff2?|ttf|mp4|mp3|pdf|gif|icns|zip)$|\/vendor\/|^dreamymeow\/ffmpeg/.test(f)) continue
+    try { const t = readFileSync(join(ROOT, f), 'utf8'); let n = 0; for (let i = 0; i < t.length; i++) if (t.charCodeAt(i) === 10) n++; codeLines += n } catch {}
+  }
+  const data = JSON.stringify({ codeLines, nodes, links, groups, regionColors: Object.fromEntries([...RUB_ORDER.map(r => [r, colOfRub(r)]), ...Object.entries(EXTRA_COL)]), vault: 'notes', built: new Date().toISOString().slice(0, 10) }).replace(/</g, '\\u003c')
   // 3D (page principale) et 2D (repli, appareils sans WebGL)
   const fill = (tpl, out) => writeFileSync(join(ROOT, 'notes', out), readFileSync(join(ROOT, 'notes', tpl), 'utf8').replace('/*DATA*/null', () => data))
   fill('brain3d-template.html', 'Cerveau ScaleFlow.html')
