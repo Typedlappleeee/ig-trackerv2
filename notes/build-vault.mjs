@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+// Coffre Obsidian de ScaleFlow : fabrique notes/ScaleFlow/ à partir de CLAUDE.md.
+// Lancer depuis la racine du dépôt : node notes/build-vault.mjs
+// Le dossier notes/ScaleFlow/ est EFFACÉ puis refait à chaque fois : ne rien y écrire à la main
+// (les notes perso vont ailleurs dans notes/).
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, readdirSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const OUT = join(ROOT, 'notes', 'ScaleFlow')
+const src = readFileSync(join(ROOT, 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n')
+const lines = src.split('\n')
+
+// ---------- 1. Découpage ----------
+// Une note par titre ## / ###, une note par paragraphe qui commence par **Titre**,
+// une note par puce « - **Titre** » longue (> 300 caractères).
+const units = [] // { title, heading, body, kind }
+let h2 = '', h3 = '', cur = null
+const heading = () => h3 || h2
+const startHeadingUnit = title => { cur = { title, heading: title, body: [], kind: 'section', children: [] }; units.push(cur) }
+
+for (let i = 0; i < lines.length; i++) {
+  const l = lines[i]
+  const m = /^(#{1,3})\s+(.*)$/.exec(l)
+  if (m) {
+    if (m[1].length === 1) { if (m[2] !== 'CLAUDE.md') { h2 = m[2]; h3 = ''; startHeadingUnit(m[2]) } else cur = null; continue }
+    if (m[1].length === 2) { h2 = m[2]; h3 = ''; startHeadingUnit(m[2]); continue }
+    h3 = m[2]; startHeadingUnit(m[2]); continue
+  }
+  const bold = /^\*\*(.+?)\*\*/.exec(l)
+  const bullet = /^- \*\*(.+?)\*\*/.exec(l)
+  if (cur && bold && l.length > 300) {
+    const u = { title: bold[1], heading: heading(), body: [l], kind: 'para', parent: cur }
+    units.push(u); cur.children.push(u); continue
+  }
+  if (cur && bullet && l.length > 300) {
+    const u = { title: bullet[1], heading: heading(), body: [l.replace(/^- /, '')], kind: 'bullet', parent: cur }
+    units.push(u); cur.children.push(u); continue
+  }
+  if (cur) cur.body.push(l)
+}
+
+// ---------- 2. Titres courts et uniques ----------
+function shortTitle(t) {
+  let s = t.replace(/`/g, '').replace(/\*\*/g, '')
+  const cut = s.search(/\s\((?!s\))|\s:\s«|\s—\s(?:demande|signalé)/)
+  if (cut >= 8) s = s.slice(0, cut)
+  s = s.replace(/[\\/:*?"<>|#^[\]]/g, '-').replace(/\s+/g, ' ').trim().replace(/[\s,.;:–—-]+$/, '')
+  if (s.length > 72) s = s.slice(0, 72).replace(/\s+\S*$/, '') + '…'
+  return s || 'Sans titre'
+}
+const used = new Map()
+for (const u of units) {
+  let s = shortTitle(u.title)
+  const n = (used.get(s.toLowerCase()) || 0) + 1
+  used.set(s.toLowerCase(), n)
+  u.name = n > 1 ? `${s} (${n})` : s
+}
+const RENAME = { Story: 'Tâche automatique de type Story', Menu: 'Menu (Shell)', Accueil: 'Accueil ScaleFlow', 'Concurrency': 'Concurrency (GeeLark)' }
+for (const u of units) if (RENAME[u.name]) u.name = RENAME[u.name]
+// Titres de section trop vagues : on y ajoute leur rubrique parente.
+for (const u of units) if (u.kind === 'section' && u.name === 'Implémentation') u.name = 'Crédits — implémentation'
+
+// ---------- 3. Rubriques (dossiers) ----------
+const RUBRIQUES = [
+  ['Genjutsu', /genjutsu|higgsfield/i],
+  ['Banque', /^banque|références|r[ée]f[ée]rences des mod/i],
+  ['iRemoTech', /iremotech|story cta|trial|winner|routine|preset|série|statut instagram|lien en bio|liens cta|mode avion|interrupteurs|comptes frères|profil d.instagram|heures programmées|compte professionnel|passer en pro|copier le lien|compte derrière|api des stats|listes gardées/i],
+  ['Autres services', /duoplus|reels facebook|scaleflow link|sous-titres/i],
+  ['Équipe & rôles', /va création|inviter un membre|voir l.appli comme|orgs & permissions/i],
+]
+function rubriqueOf(u) {
+  const t = u.title + ' ' + u.name
+  for (const [r, re] of RUBRIQUES) if (re.test(t)) return r
+  const h = u.heading
+  if (/^Espaces/.test(h)) return 'Espaces & interface'
+  if (/Posting execution|Server.side|Règles métier|Système de crédits|Coûts des actions|Tâches automatiques|Implémentation|Exécution serveur des Stories|GeeLark API|Media upload/i.test(h + ' ' + u.name)) return 'GeeLark'
+  return 'Architecture'
+}
+for (const u of units) u.rub = rubriqueOf(u)
+// Une section vide (tout est parti dans ses sous-notes) reste comme sommaire.
+const RUB_ORDER = ['Architecture', 'Espaces & interface', 'iRemoTech', 'Genjutsu', 'Banque', 'GeeLark', 'Équipe & rôles', 'Autres services']
+const RUB_INFO = {
+  Architecture: 'Comment l’app est construite : PC + web, Supabase, Vercel, conventions, traductions, notes de mise à jour.',
+  'Espaces & interface': 'Espaces (ScaleFlow, services), navigation, accueil, Veille, téléphone, performance, liens par page.',
+  iRemoTech: 'Automatisation des iPhones : posting, Story CTA, setup, lien en bio, serveur, routines, presets, Suivi des comptes, stats.',
+  Genjutsu: 'Rendus Higgsfield (Genjutsu, WAN, studio libre), modèles, presets de prompt.',
+  Banque: 'Banque de contenus : modèles, dossiers, spoof, Références.',
+  GeeLark: 'Téléphones cloud GeeLark : posting, stories, tâches automatiques, crédits, serveur Supabase.',
+  'Équipe & rôles': 'Agence, rôles, VA création, invitations, aperçu « Voir l’appli comme… ».',
+  'Autres services': 'DuoPlus, Reels Facebook, API publique ScaleFlow Link, sous-titres.',
+}
+
+// ---------- 4. Liens entre notes ----------
+const FILE_RE = /[\w./-]+\.(?:tsx?|mjs|cjs|js|sql|json|html|ps1|sh)\b/g
+const idsOf = text => {
+  const out = new Set()
+  for (const m of text.matchAll(/`([^`\n]{3,80})`/g)) out.add(m[1].trim())
+  return out
+}
+for (const u of units) {
+  u.text = u.body.join('\n').trim()
+  u.ids = idsOf(u.text)
+  u.files = new Set([...u.text.matchAll(FILE_RE)].map(m => m[0].replace(/^\.?\//, '')).filter(f => !/^\d/.test(f) && !/\.(?:com|net|io|ai|fr|app)\//.test(f) && !/^scratchpad\//.test(f)))
+}
+// Vrais chemins du dépôt : un nom cité seul (« App.tsx ») ou en partie (« src/lib/x.ts ») est rattaché au fichier qui existe.
+const repoFiles = []
+const SKIP = new Set(['node_modules', 'dist', 'dist-electron', 'release', '.git', '.harness', 'ScaleFlow'])
+;(function walk(dir, rel) {
+  let ents = []
+  try { ents = readdirSync(dir, { withFileTypes: true }) } catch { return }
+  for (const e of ents) {
+    if (SKIP.has(e.name)) continue
+    if (e.isDirectory()) walk(join(dir, e.name), rel ? rel + '/' + e.name : e.name)
+    else repoFiles.push(rel ? rel + '/' + e.name : e.name)
+  }
+})(ROOT, '')
+const realPath = f => {
+  const hits = repoFiles.filter(r => r === f || r.endsWith('/' + f))
+  if (hits.length === 1) return hits[0]
+  const dm = hits.filter(h => h.startsWith('desktop-app/'))
+  return dm.length === 1 ? dm[0] : f
+}
+for (const u of units) u.files = new Set([...u.files].map(realPath))
+const full = new Map()
+for (const u of units) for (const f of u.files) if (f.includes('/')) { const b = f.slice(f.lastIndexOf('/') + 1); if (!full.has(b)) full.set(b, new Set()); full.get(b).add(f) }
+const longest = set => [...set].sort((a, b) => b.length - a.length)[0]
+for (const u of units) u.files = new Set([...u.files].map(f => (!f.includes('/') && full.has(f) && full.get(f).size === 1) ? longest(full.get(f)) : f))
+for (const u of units) { const fs = [...u.files]; u.files = new Set(fs.filter(f => !fs.some(g => g !== f && g.endsWith('/' + f)))) }
+const freq = new Map()
+for (const u of units) for (const id of u.ids) freq.set(id, (freq.get(id) || 0) + 1)
+const tooCommon = id => (freq.get(id) || 0) > Math.max(6, units.length * 0.2)
+for (const u of units) {
+  const scored = []
+  for (const v of units) {
+    if (v === u) continue
+    let s = 0
+    for (const id of u.ids) if (v.ids.has(id) && !tooCommon(id)) s++
+    if (v.rub === u.rub) s += 0.5
+    if (s >= 2) scored.push([s, v])
+  }
+  scored.sort((a, b) => b[0] - a[0])
+  u.related = scored.slice(0, 6).map(x => x[1])
+}
+
+// ---------- 5. Demandes du propriétaire (frise) ----------
+const asks = []
+const ASK_RE = /demandes? du propriétaire(?: du)?,?\s*(\d{2}\/\d{2}\/\d{4})\s*:\s*« ([^»]{3,300}) »/g
+for (const u of units) for (const m of u.text.matchAll(ASK_RE)) asks.push({ date: m[1], quote: m[2].trim(), note: u.name })
+const dkey = d => d.split('/').reverse().join('')
+asks.sort((a, b) => dkey(b.date).localeCompare(dkey(a.date)))
+
+// ---------- 6. Écriture ----------
+if (existsSync(OUT)) rmSync(OUT, { recursive: true, force: true })
+mkdirSync(OUT, { recursive: true })
+const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+const link = u => `[[${u.name}]]`
+const write = (rel, content) => { const p = join(OUT, rel); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, content) }
+const header = (tags, extra = '') => `---\ntags: [${tags.join(', ')}]\nsource: CLAUDE.md${extra}\n---\n`
+
+for (const u of units) {
+  const parts = [header(['scaleflow', slug(u.rub)]), `# ${u.name}\n`]
+  if (u.text) parts.push(u.text + '\n')
+  const kids = (u.children || []).filter(c => c.rub === u.rub)
+  if (kids.length) parts.push('## Sous-notes\n\n' + kids.map(c => `- ${link(c)}`).join('\n') + '\n')
+  const links = [`- Rubrique : [[${u.rub}]]`]
+  if (u.parent && u.parent.rub === u.rub) links.push(`- Dans : ${link(u.parent)}`)
+  if (u.related.length) links.push(`- Voir aussi : ${u.related.map(link).join(' · ')}`)
+  if (u.files.size) links.push(`- Fichiers : ${[...u.files].slice(0, 12).map(f => '`' + f + '`').join(', ')}`)
+  parts.push('## Liens\n\n' + links.join('\n') + '\n')
+  write(join(u.rub, u.name + '.md'), parts.join('\n'))
+}
+
+const byRub = new Map(RUB_ORDER.map(r => [r, []]))
+for (const u of units) (byRub.get(u.rub) || byRub.set(u.rub, []).get(u.rub)).push(u)
+for (const [r, list] of byRub) {
+  if (!list.length) continue
+  const tops = list.filter(u => !u.parent || u.parent.rub !== r)
+  const body = [header(['scaleflow', 'sommaire']), `# ${r}\n`, `${RUB_INFO[r] || ''}\n`, '## Notes\n']
+  for (const u of tops) {
+    body.push(`- ${link(u)}`)
+    for (const c of (u.children || []).filter(c => c.rub === r)) body.push(`  - ${link(c)}`)
+  }
+  body.push('\n← [[🏠 Accueil]]\n')
+  write(r + '.md', body.join('\n'))
+}
+
+// Fichiers du code → notes
+const fileMap = new Map()
+for (const u of units) for (const f of u.files) { if (!fileMap.has(f)) fileMap.set(f, new Set()); fileMap.get(f).add(u) }
+const byDir = new Map()
+for (const f of [...fileMap.keys()].sort()) { const d = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '(racine)'; if (!byDir.has(d)) byDir.set(d, []); byDir.get(d).push(f) }
+const fparts = [header(['scaleflow', 'code']), '# Fichiers du code\n', 'Chaque fichier cité dans la doc, avec les notes qui en parlent.\n']
+for (const [d, fs] of [...byDir].sort((a, b) => a[0].localeCompare(b[0]))) {
+  fparts.push(`## ${d}\n`)
+  for (const f of fs) fparts.push(`- \`${f}\` — ${[...fileMap.get(f)].slice(0, 6).map(link).join(' · ')}`)
+  fparts.push('')
+}
+fparts.push('← [[🏠 Accueil]]\n')
+write('Fichiers du code.md', fparts.join('\n'))
+
+// Demandes du propriétaire
+const aparts = [header(['scaleflow', 'demandes']), '# Demandes du propriétaire\n', 'Les demandes citées dans la doc, de la plus récente à la plus ancienne.\n']
+let lastDate = ''
+for (const a of asks) {
+  if (a.date !== lastDate) { aparts.push(`\n## ${a.date}\n`); lastDate = a.date }
+  aparts.push(`- « ${a.quote} » → [[${a.note}]]`)
+}
+aparts.push('\n← [[🏠 Accueil]]\n')
+write('Demandes du propriétaire.md', aparts.join('\n'))
+
+// Accueil
+const intro = units.find(u => u.name === 'ScaleFlow' && u.kind === 'para') || units.find(u => /What this is/.test(u.title))
+const home = [header(['scaleflow', 'accueil']), '# 🏠 ScaleFlow\n',
+  'Toute la doc de ScaleFlow, rangée par rubrique. Ouvre la **vue graphique** (Ctrl/Cmd + G) pour voir comment tout est relié.\n',
+  '## Rubriques\n',
+  ...RUB_ORDER.filter(r => byRub.get(r)?.length).map(r => `- [[${r}]] — ${byRub.get(r).length} notes · ${RUB_INFO[r]}`),
+  '',
+  '## Index\n',
+  `- [[Demandes du propriétaire]] — ${asks.length} demandes, par date`,
+  `- [[Fichiers du code]] — ${fileMap.size} fichiers et les notes qui en parlent`,
+  existsSync(join(ROOT, 'notes', 'veille-comptes-par-marche.md')) ? '- [[veille-comptes-par-marche]] — comptes de veille par marché' : null,
+  '',
+  intro ? `## En bref\n\n${intro.text}\n` : null,
+  '---',
+  `Généré à partir de \`CLAUDE.md\` par \`node notes/build-vault.mjs\` (${units.length} notes). Ce dossier est refait à chaque fois : écris tes notes perso ailleurs dans \`notes/\`.\n`,
+]
+write('🏠 Accueil.md', home.filter(x => x !== null).join('\n'))
+
+console.log(`${units.length} notes · ${asks.length} demandes · ${fileMap.size} fichiers → notes/ScaleFlow/`)
