@@ -281,7 +281,7 @@ graph.d3Force('anchor', anchorForce)
 
 const scene = graph.scene()
 const brain = new THREE.Group(); scene.add(brain)
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), store.get('bloom', 0.85), 0.45, 0.32)
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), store.get('bloom', 0.5), 0.4, 0.45)
 graph.postProcessingComposer().addPass(bloom)
 
 // Texture ronde pour les points lumineux
@@ -352,12 +352,12 @@ let linkK = store.get('links', 0.12)
 const NP = 500, ppos = new Float32Array(NP * 3), pcol = new Float32Array(NP * 3), pulses = []
 const pgeo = new THREE.BufferGeometry()
 pgeo.setAttribute('position', new THREE.BufferAttribute(ppos, 3)); pgeo.setAttribute('color', new THREE.BufferAttribute(pcol, 3))
-const pts = new THREE.Points(pgeo, new THREE.PointsMaterial({ size: 5, map: dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
+const pts = new THREE.Points(pgeo, new THREE.PointsMaterial({ size: 3, map: dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
 pts.frustumCulled = false; scene.add(pts)
 function emit (l, from, onArrive) {
   if (pulses.length >= NP) return
   const to = other(l, from)
-  pulses.push({ l, a: from, b: to, t: 0, sp: 0.016 + Math.random() * 0.01, col: new THREE.Color(colorOf(from)).lerp(new THREE.Color('#ffffff'), 0.5), cb: onArrive })
+  pulses.push({ l, a: from, b: to, t: 0, sp: 0.016 + Math.random() * 0.01, col: new THREE.Color(colorOf(from)).lerp(new THREE.Color('#ffffff'), 0.2).multiplyScalar(0.8), cb: onArrive })
   l.flash = 1
 }
 
@@ -395,7 +395,7 @@ function setPalette (k) {
 }
 const slider = (id, key, def, apply) => { const s = $(id); s.value = store.get(key, def); apply(+s.value); s.oninput = () => { apply(+s.value); store.set(key, +s.value) } }
 let spinK = 1, thinkRate = 1, tissueTarget = 0.24
-slider('sBloom', 'bloom', 0.8, v => { bloom.strength = v })
+slider('sBloom', 'bloom', 0.5, v => { bloom.strength = v })
 slider('sSize', 'size', 1, v => { sizeK = v })
 slider('sTissue', 'tissue', 0.24, v => { tissue.mat.opacity = v; tissueTarget = v })
 slider('sLinks', 'links', 0.12, v => { linkK = v })
@@ -425,7 +425,7 @@ function fire (n, depth, from, chain) {
   if (!n.small && chain && chain.length < 6) { chain.push(n.name); if (chain === chainNow) { $('tk').textContent = chain.join('  →  ') } }
   if (depth <= 0) return
   const out = adj[n.id].filter(l => { const m = other(l, n); return m !== from && !hidden.has(m.cat) }).sort(() => Math.random() - 0.5)
-  out.slice(0, depth >= 3 ? 5 : 3).forEach((l, k) => { sig++; emit(l, n, m => fire(m, m.small ? 0 : depth - 1, n, k === 0 ? chain : null)) })
+  out.slice(0, depth >= 3 ? 3 : 2).forEach((l, k) => { sig++; emit(l, n, m => fire(m, m.small ? 0 : depth - 1, n, k === 0 ? chain : null)) })
 }
 function think () {
   if (thinking) { thoughts++; const c = []; chainNow = c; const n = pick(); fire(n, 3 + (Math.random() < 0.4 ? 1 : 0), null, c); if (screenOn && !cine.busy) showCaption(regionName(n), n.name, 'Pensée en cours') }
@@ -450,8 +450,8 @@ function frame (t) {
   for (const n of nodes) {
     const m = n.__mesh; if (!m) continue
     const pulse = 1 + 0.07 * Math.sin(t / 520 + n.id)
-    m.scale.setScalar(n.r * sizeK * pulse * (matches.has(n) ? 2 : 1) * (1 + n.fl * (n.small ? 1.8 : 0.6)))
-    if (n.fl > 0.01) { m.material.color.copy(n.__base).lerp(white, n.fl * (n.small ? 0.8 : 0.5)); n.fl *= 0.95 } else if (n.fl) { n.fl = 0; m.material.color.copy(n.__base) }
+    m.scale.setScalar(n.r * sizeK * pulse * (matches.has(n) ? 2 : 1) * (1 + n.fl * (n.small ? 0.8 : 0.25)))
+    if (n.fl > 0.01) { m.material.color.copy(n.__base).lerp(white, n.fl * (n.small ? 0.35 : 0.2)); n.fl *= 0.93 } else if (n.fl) { n.fl = 0; m.material.color.copy(n.__base) }
   }
   // connexions
   const hl = hlLinks.size > 0
@@ -459,7 +459,7 @@ function frame (t) {
     const l = links[i], s = nodes[l.source], d = nodes[l.target], j = i * 6
     lpos[j] = s.x; lpos[j + 1] = s.y; lpos[j + 2] = s.z; lpos[j + 3] = d.x; lpos[j + 4] = d.y; lpos[j + 5] = d.z
     let k = (hidden.has(s.cat) || hidden.has(d.cat)) ? 0 : hl ? (hlLinks.has(l) ? 0.95 : 0.02) : linkK * (0.5 + 0.5 * Math.sin(t / 700 + l.ph)) * ((s.small && d.small) ? 0.6 : 1) * l.w
-    k = Math.min(1.2, k + l.flash * 0.9); if (l.flash > 0.01) l.flash *= 0.955; else l.flash = 0
+    k = Math.min(0.7, k + l.flash * 0.35); if (l.flash > 0.01) l.flash *= 0.93; else l.flash = 0
     const a = s.__base, b = d.__base
     if (a && b) { lcol[j] = a.r * k; lcol[j + 1] = a.g * k; lcol[j + 2] = a.b * k; lcol[j + 3] = b.r * k; lcol[j + 4] = b.g * k; lcol[j + 5] = b.b * k }
   }
@@ -524,7 +524,7 @@ function cinema () {
   const h = Math.hypot(n.x, n.y, n.z) || 1, k = 1 + 190 / h
   graph.cameraPosition({ x: n.x * k + 40, y: n.y * k + 50, z: n.z * k }, n, 3600)
   showCaption(regionName(n), n.name, (G[n.group] && G[n.group].label) || '')
-  setTimeout(() => fire(n, 4, null, null), 2400)
+  setTimeout(() => fire(n, 3, null, null), 2400)
   setTimeout(() => { if (!screenOn) return; fit(3000); setTimeout(() => { cine.busy = false }, 3800) }, 9500)
   cine.timer = setTimeout(cinema, 24000)
 }
