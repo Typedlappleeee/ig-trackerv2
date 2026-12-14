@@ -9,6 +9,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 
 ## (racine)
 
+- `ScaleFlow.html` — [[Listes gardées pour le propriétaire]]
 - `version.json` — [[Page publique]]
 
 ## api
@@ -35,15 +36,15 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/api/fb.test.js` — [[Reels Facebook]]
 - `desktop-app/api/geelark-upload.js` — [[GeeLark API access & the CORS-serverless…]] · [[Media upload for RPA]]
 - `desktop-app/api/gms.test.js` — [[Lien en bio]]
-- `desktop-app/api/ig-share.js` — [[Genjutsu]]
-- `desktop-app/api/ig-share.test.js` — [[Genjutsu]]
+- `desktop-app/api/ig-share.js` — [[Onglet Genjutsu]]
+- `desktop-app/api/ig-share.test.js` — [[Onglet Genjutsu]]
 - `desktop-app/api/igstat.test.js` — [[API des stats au choix - HikerAPI - Trendlytic]]
 - `desktop-app/api/iremotech.js` — [[Création de comptes]] · [[Lien en bio]] · [[Compte derrière un Reel]] · [[Stats Instagram]] · [[API des stats au choix - HikerAPI - Trendlytic]] · [[Statut Instagram des comptes]]
 - `desktop-app/api/link.js` — [[ScaleFlow Link]] · [[VA création]]
 - `desktop-app/api/link.test.js` — [[ScaleFlow Link]]
 - `desktop-app/api/rotate.js` — [[GeeLark API access & the CORS-serverless…]]
-- `desktop-app/api/tiktok.js` — [[Genjutsu]]
-- `desktop-app/api/tiktok.test.js` — [[Genjutsu]]
+- `desktop-app/api/tiktok.js` — [[Onglet Genjutsu]]
+- `desktop-app/api/tiktok.test.js` — [[Onglet Genjutsu]]
 - `desktop-app/api/tools.test.js` — [[ScaleFlow Link]]
 - `desktop-app/api/v1-tools.js` — [[ScaleFlow Link]] · [[VA création]]
 - `desktop-app/api/v1.js` — [[ScaleFlow Link]]
@@ -74,7 +75,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 ## desktop-app/src/components
 
 - `desktop-app/src/components/BankFolderOptions.tsx` — [[Banque par modèle]]
-- `desktop-app/src/components/BankSpoof.tsx` — [[ScaleFlow Link]] · [[Genjutsu]]
+- `desktop-app/src/components/BankSpoof.tsx` — [[ScaleFlow Link]] · [[Onglet Genjutsu]]
 - `desktop-app/src/components/BioLinkBadge.tsx` — [[Lien en bio]]
 - `desktop-app/src/components/CopyIgLink.tsx` — [[Copier le lien d'un compte]]
 - `desktop-app/src/components/DuoAccounts.tsx` — [[DuoPlus (téléphones virtuels, accès Blowsome…]]
@@ -100,7 +101,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 
 - `desktop-app/src/lib/activitySeries.ts` — [[Chiffres par service, jamais mélangés]]
 - `desktop-app/src/lib/appVersion.ts` — [[Mise à jour pendant qu'un onglet est ouvert]]
-- `desktop-app/src/lib/bankFolders.ts` — [[Genjutsu]] · [[Sous-dossiers]]
+- `desktop-app/src/lib/bankFolders.ts` — [[Onglet Genjutsu]] · [[Sous-dossiers]]
 - `desktop-app/src/lib/bankIntegrity.ts` — [[Médias fantômes]]
 - `desktop-app/src/lib/bankSpaces.test.ts` — [[Banque par modèle]] · [[Page « références » des modèles]]
 - `desktop-app/src/lib/bankSpaces.ts` — [[Banque par modèle]]
@@ -113,10 +114,10 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/lib/fbPages.ts` — [[Reels Facebook]]
 - `desktop-app/src/lib/flowEngine.ts` — [[Flow-automation guards]]
 - `desktop-app/src/lib/geelark.ts` — [[GeeLark API access & the CORS-serverless…]] · [[Conventions]]
-- `desktop-app/src/lib/genjutsuHF.ts` — [[Genjutsu]] · [[« 🛡 studio libre »]]
-- `desktop-app/src/lib/gjLayout.ts` — [[Genjutsu]]
-- `desktop-app/src/lib/gjPresets.ts` — [[Genjutsu]]
-- `desktop-app/src/lib/gjSave.test.ts` — [[Genjutsu]]
+- `desktop-app/src/lib/genjutsuHF.ts` — [[Onglet Genjutsu]] · [[« 🛡 studio libre »]]
+- `desktop-app/src/lib/gjLayout.ts` — [[Onglet Genjutsu]]
+- `desktop-app/src/lib/gjPresets.ts` — [[Onglet Genjutsu]]
+- `desktop-app/src/lib/gjSave.test.ts` — [[Onglet Genjutsu]]
 - `desktop-app/src/lib/gmsLinks.ts` — [[Lien en bio]]
 - `desktop-app/src/lib/gps.ts` — [[ScaleFlow Link]]
 - `desktop-app/src/lib/hfLocal.ts` — [[Higgsfield en local]]
@@ -199,7 +200,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/pages/DuoPlus.tsx` — [[DuoPlus (téléphones virtuels, accès Blowsome…]]
 - `desktop-app/src/pages/Explore.tsx` — [[Accueil ScaleFlow]]
 - `desktop-app/src/pages/FbComposer.tsx` — [[Reels Facebook]]
-- `desktop-app/src/pages/GenjutsuVip.tsx` — [[Genjutsu]] · [[« 🛡 studio libre »]]
+- `desktop-app/src/pages/GenjutsuVip.tsx` — [[Onglet Genjutsu]] · [[« 🛡 studio libre »]]
 - `desktop-app/src/pages/ModelRefs.tsx` — [[Page « références » des modèles]]
 - `desktop-app/src/pages/Phones.tsx` — [[Téléphone]]
 - `desktop-app/src/pages/Scheduled.tsx` — [[iRemoTech sur serveur]]
@@ -245,10 +246,12 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 
 ## notes
 
+- `notes/brain-template.html` — [[Listes gardées pour le propriétaire]]
 - `notes/build-vault.mjs` — [[Listes gardées pour le propriétaire]]
 
 ## notes/.obsidian
 
+- `notes/.obsidian/appearance.json` — [[Listes gardées pour le propriétaire]]
 - `notes/.obsidian/graph.json` — [[Listes gardées pour le propriétaire]]
 
 ## supabase/functions/run-scheduled-posts

@@ -4,7 +4,7 @@
   "showTags": false,
   "showAttachments": false,
   "hideUnresolved": true,
-  "showOrphans": false,
+  "showOrphans": true,
   "collapse-color-groups": true,
   "colorGroups": [
     {
@@ -15,56 +15,70 @@
       }
     },
     {
-      "query": "path:\"ScaleFlow/Architecture\" OR file:\"Architecture\"",
+      "query": "path:\"ScaleFlow/Code\"",
+      "color": {
+        "a": 1,
+        "rgb": 5032432
+      }
+    },
+    {
+      "query": "path:\"ScaleFlow/Demandes\"",
+      "color": {
+        "a": 1,
+        "rgb": 16316922
+      }
+    },
+    {
+      "query": "path:\"ScaleFlow/Architecture\"",
       "color": {
         "a": 1,
         "rgb": 9279918
       }
     },
     {
-      "query": "path:\"ScaleFlow/Espaces & interface\" OR file:\"Espaces & interface\"",
+      "query": "path:\"ScaleFlow/Espaces & interface\"",
       "color": {
         "a": 1,
         "rgb": 15817653
       }
     },
     {
-      "query": "path:\"ScaleFlow/iRemoTech\" OR file:\"iRemoTech\"",
+      "query": "path:\"ScaleFlow/iRemoTech\"",
       "color": {
         "a": 1,
         "rgb": 15320170
       }
     },
     {
-      "query": "path:\"ScaleFlow/Genjutsu\" OR file:\"Genjutsu\"",
+      "query": "path:\"ScaleFlow/Genjutsu\"",
       "color": {
         "a": 1,
         "rgb": 10182117
       }
     },
     {
-      "query": "path:\"ScaleFlow/Banque\" OR file:\"Banque\"",
+      "query": "path:\"ScaleFlow/Banque\"",
       "color": {
         "a": 1,
         "rgb": 2792847
       }
     },
     {
-      "query": "path:\"ScaleFlow/GeeLark\" OR file:\"GeeLark\"",
+      "query": "path:\"ScaleFlow/GeeLark\"",
       "color": {
         "a": 1,
         "rgb": 3835647
       }
     },
     {
-      "query": "path:\"ScaleFlow/Équipe & rôles\" OR file:\"Équipe & rôles\"",
+      "query": "path:\"ScaleFlow/Équipe & rôles\"",
       "color": {
         "a": 1,
         "rgb": 16483584
       }
     },
     {
-      "query": "path:\"ScaleFlow/Autres services\" OR file:\"Autres services\"",
+      "query": "path:\"ScaleFlow/Autres services\"",
       "color": {
         "a": 1,
         "rgb": 448160
@@ -73,14 +87,14 @@
   ],
   "collapse-display": true,
   "showArrow": false,
-  "textFadeMultiplier": 1.2,
-  "nodeSizeMultiplier": 1.4,
-  "lineSizeMultiplier": 0.6,
+  "textFadeMultiplier": 2,
+  "nodeSizeMultiplier": 1.15,
+  "lineSizeMultiplier": 0.45,
   "collapse-forces": true,
-  "centerStrength": 0.45,
-  "repelStrength": 16,
-  "linkStrength": 0.7,
-  "linkDistance": 160,
-  "scale": 0.6,
+  "centerStrength": 0.55,
+  "repelStrength": 12,
+  "linkStrength": 0.8,
+  "linkDistance": 90,
+  "scale": 0.5,
   "close": true
 }

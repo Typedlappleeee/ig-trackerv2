@@ -1,0 +1,24 @@
+---
+tags: [scaleflow, code]
+source: CLAUDE.md
+---
+
+# worker.mjs
+
+Fichier `desktop-app/public/irt-worker/worker.mjs`
+
+## Notes qui en parlent
+
+- [[Liens CTA automatiques]]
+- [[Compte plus détecté sur son iPhone depuis 48…]]
+- [[Passage en compte professionnel]]
+- [[Lien en bio]]
+- [[Page Résultats]]
+- [[iRemoTech sur serveur]]
+- [[Série « toutes les X heures, N fois »]]
+- [[Routines - toujours les comptes réels des…]]
+- [[Preset « 🧪 trials des meilleures vidéos »]]
+- [[Winner reposté chaque jour, en premier, tant…]]
+- [[Statut Instagram des comptes]]
+
+← [[Fichiers du code]]

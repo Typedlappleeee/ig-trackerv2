@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[Genjutsu]]
-- Voir aussi : [[Genjutsu]] · [[Presets de lancement]] · [[Création de comptes]]
+- Voir aussi : [[Onglet Genjutsu]] · [[Presets de lancement]] · [[Création de comptes]]
 - Fichiers : `desktop-app/src/pages/GenjutsuVip.tsx`, `desktop-app/src/components/HfStudio.tsx`, `desktop-app/src/lib/genjutsuHF.ts`, `desktop-app/src/lib/hfStudio.ts`, `desktop-app/src/lib/hfStudio.test.ts`

@@ -36,13 +36,13 @@ Les demandes citées dans la doc, de la plus récente à la plus ancienne.
 ## 07/12/2026
 
 - « chaque onglet a un lien » → [[Un lien par page]]
-- « le link en mode reel et pouvoir faire du genjutsu » → [[Genjutsu]]
+- « le link en mode reel et pouvoir faire du genjutsu » → [[Onglet Genjutsu]]
 - « tester cette API sans pour autant tester l'autre, un choix entre 2 API » → [[API des stats au choix - HikerAPI - Trendlytic]]
 - « un endroit pour mettre les comptes exemple par modèle, directement les IG référence » → [[Page « références » des modèles]]
 
 ## 06/12/2026
 
-- « tous les comptes ont les modèles en commun, prends le 1 par défaut, trop de bugs sinon » → [[Genjutsu]]
+- « tous les comptes ont les modèles en commun, prends le 1 par défaut, trop de bugs sinon » → [[Onglet Genjutsu]]
 - « les trials, pas besoin de choisir de fichiers, ça reprend juste les vidéos qui ont le plus marché sur le compte » → [[Preset « 🧪 trials des meilleures vidéos »]]
 - « une modèle universelle, sur aucun marché en particulier » → [[Banque par modèle]]
 - « des VA création, qui ont accès seulement à la Banque et à Genjutsu » → [[VA création]]

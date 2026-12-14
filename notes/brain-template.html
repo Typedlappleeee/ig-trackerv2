@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cerveau ScaleFlow</title>
+<!-- Modèle de la page « Cerveau ScaleFlow.html » : rempli par node notes/build-vault.mjs (ne pas ouvrir celui-ci). -->
+<style>
+  :root { --bg: #05070d; --ink: #e8ecf4; --muted: #8b93a7; --card: rgba(14, 18, 30, 0.78); --edge: rgba(255,255,255,0.08); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, "Segoe UI", system-ui, -apple-system, sans-serif; overflow: hidden; }
+  body { background: radial-gradient(1200px 800px at 50% 45%, #0e1630 0%, #070a14 55%, #04050a 100%); }
+  #graph { position: fixed; inset: 0; }
+  .card { position: fixed; background: var(--card); border: 1px solid var(--edge); border-radius: 16px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 10px 40px rgba(0,0,0,0.45); }
+  #hud { top: 16px; left: 16px; width: 300px; max-width: calc(100vw - 32px); padding: 16px; }
+  h1 { margin: 0; font-size: 18px; letter-spacing: 0.2px; }
+  h1 span { background: linear-gradient(90deg, #9B5DE5, #4CC9F0, #E9C46A); -webkit-background-clip: text; background-clip: text; color: transparent; padding: 2px 0; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  #q { width: 100%; margin-top: 12px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--edge); background: rgba(255,255,255,0.05); color: var(--ink); font: inherit; outline: none; }
+  #q:focus { border-color: rgba(155,93,229,0.7); box-shadow: 0 0 0 3px rgba(155,93,229,0.18); }
+  #legwrap summary { margin-top: 10px; color: var(--muted); font-size: 12px; cursor: pointer; }
+  #legend { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(255,255,255,0.04); color: var(--ink); font: 12px/1.3 inherit; cursor: pointer; user-select: none; }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }
+  .chip b { color: var(--muted); font-weight: 500; }
+  .chip.off { opacity: 0.35; }
+  #panel { top: 16px; right: 16px; width: 360px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; padding: 18px; display: none; }
+  #panel.open { display: block; }
+  #panel h2 { margin: 6px 0 8px; font-size: 17px; line-height: 1.3; }
+  #panel .txt { color: #c9cfdd; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  #panel .tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  #panel .tag i { width: 8px; height: 8px; border-radius: 50%; }
+  #panel .x { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; }
+  #panel h3 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+  #panel ul { list-style: none; margin: 0; padding: 0; }
+  #panel li { padding: 5px 8px; border-radius: 8px; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  #panel li:hover { background: rgba(255,255,255,0.06); }
+  #panel li i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .btn { display: inline-block; margin-top: 14px; padding: 8px 12px; border-radius: 10px; background: linear-gradient(90deg, #7b3fe4, #9B5DE5); color: #fff; text-decoration: none; font-weight: 600; font-size: 13px; }
+  #hint { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 12px; pointer-events: none; text-align: center; padding: 0 16px; }
+  @media (max-width: 700px) {
+    #hud { width: auto; right: 16px; }
+    #panel { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-width: none; max-height: 55vh; border-radius: 16px 16px 0 0; }
+    #hint { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="graph"></div>
+<div id="hud" class="card">
+  <h1><span>Cerveau ScaleFlow</span></h1>
+  <div class="sub" id="stats"></div>
+  <input id="q" type="search" placeholder="Chercher une note, un fichier…" autocomplete="off">
+  <details id="legwrap" open><summary>Rubriques</summary><div id="legend"></div></details>
+</div>
+<div id="panel" class="card" aria-live="polite">
+  <button class="x" id="close" aria-label="Fermer">×</button>
+  <div class="tag" id="ptag"></div>
+  <h2 id="ptitle"></h2>
+  <div class="txt" id="ptext"></div>
+  <a class="btn" id="pobs" href="#">Ouvrir dans Obsidian</a>
+  <h3>Reliée à</h3>
+  <ul id="plinks"></ul>
+</div>
+<div id="hint">Survole un point pour voir ses liens · clic pour l'ouvrir · molette pour zoomer</div>
+
+<script id="data" type="application/json">/*DATA*/null</script>
+<script src="https://cdn.jsdelivr.net/npm/force-graph@1.49.6/dist/force-graph.min.js"></script>
+<script>
+(function () {
+  var D = JSON.parse(document.getElementById('data').textContent || 'null')
+  if (!D || !window.ForceGraph) { document.getElementById('hint').textContent = 'Graphe indisponible (connexion internet nécessaire pour la 1re ouverture).'; return }
+  var G = D.groups, nodes = D.nodes, links = D.links
+  var nb = nodes.map(function () { return new Set() }), deg = nodes.map(function () { return 0 })
+  links.forEach(function (l) { nb[l.source].add(l.target); nb[l.target].add(l.source); deg[l.source]++; deg[l.target]++ })
+  var HUB = { accueil: 11 }
+  nodes.forEach(function (n) {
+    n.deg = deg[n.id]
+    n.r = HUB[n.group] || (n.name === n.group ? 7.5 : (n.group === 'code' || n.group === 'demande') ? 1.6 + Math.sqrt(n.deg) * 0.7 : 2.4 + Math.sqrt(n.deg) * 1.15)
+    n.hub = n.group === 'accueil' || n.name === n.group
+  })
+  var hidden = new Set(), hoverN = null, focusN = null, hl = new Set(), hlLinks = new Set(), matches = new Set()
+  function col(g) { return (G[g] && G[g].color) || '#8D99AE' }
+  function ncol(n) { return n.c || col(n.group) }
+  function rgba(hex, a) { var n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')' }
+  function norm(s) { return (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase() }
+
+  // Légende
+  if (matchMedia('(max-width: 700px)').matches) document.getElementById('legwrap').open = false
+  var counts = {}; nodes.forEach(function (n) { counts[n.group] = (counts[n.group] || 0) + 1 })
+  var legend = document.getElementById('legend')
+  Object.keys(G).forEach(function (g) {
+    if (!counts[g]) return
+    var c = document.createElement('button'); c.className = 'chip'; c.style.color = col(g)
+    var i = document.createElement('i'); i.style.background = col(g)
+    var t = document.createElement('span'); t.style.color = 'var(--ink)'; t.textContent = G[g].label
+    var b = document.createElement('b'); b.textContent = counts[g]
+    c.append(i, t, b)
+    c.onclick = function () { if (hidden.has(g)) hidden.delete(g); else hidden.add(g); c.classList.toggle('off'); graph.nodeVisibility(graph.nodeVisibility()) }
+    legend.appendChild(c)
+  })
+  document.getElementById('stats').textContent = nodes.length + ' points · ' + links.length + ' liens · ' + D.built
+
+  function setHighlight(n) {
+    hl.clear(); hlLinks.clear()
+    if (n) { hl.add(n); nb[n.id].forEach(function (id) { hl.add(nodes[id]) }); links.forEach(function (l) { if (l.source === n || l.target === n) hlLinks.add(l) }) }
+  }
+  var el = document.getElementById('graph')
+  var graph = ForceGraph()(el)
+    .graphData({ nodes: nodes, links: links })
+    .backgroundColor('rgba(0,0,0,0)')
+    .nodeId('id')
+    .nodeVal(function (n) { return n.r * n.r })
+    .nodeRelSize(1)
+    .nodeVisibility(function (n) { return !hidden.has(n.group) })
+    .linkVisibility(function (l) { return !hidden.has(l.source.group) && !hidden.has(l.target.group) })
+    .linkColor(function (l) {
+      var on = hl.size ? hlLinks.has(l) : true
+      return rgba(ncol(l.source), on ? (hl.size ? 0.8 : 0.24) : 0.03)
+    })
+    .linkWidth(function (l) { return hlLinks.has(l) ? 1.4 : 0.5 })
+    .linkDirectionalParticles(function (l) { return hlLinks.has(l) ? 2 : 0 })
+    .linkDirectionalParticleWidth(2.2)
+    .linkDirectionalParticleSpeed(0.006)
+    .linkDirectionalParticleColor(function (l) { return ncol(l.source) })
+    .nodeCanvasObjectMode(function () { return 'replace' })
+    .nodeCanvasObject(function (n, ctx, scale) {
+      if (!isFinite(n.x) || !isFinite(n.y) || !isFinite(n.r)) return
+      var c = ncol(n), dim = (hl.size && !hl.has(n)) || (matches.size && !matches.has(n))
+      var a = dim ? 0.12 : 1
+      // halo
+      var g = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r * 4)
+      g.addColorStop(0, rgba(c, 0.6 * a)); g.addColorStop(0.35, rgba(c, 0.18 * a)); g.addColorStop(1, rgba(c, 0))
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 4, 0, 2 * Math.PI); ctx.fill()
+      // cœur
+      ctx.fillStyle = rgba(c, a); ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, 2 * Math.PI); ctx.fill()
+      if (n === focusN || matches.has(n)) { ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.2 / scale; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 2 / scale, 0, 2 * Math.PI); ctx.stroke() }
+      // étiquette
+      var show = n.hub ? scale > 0.35 : (hl.has(n) || matches.has(n) || scale > (n.group === 'code' || n.group === 'demande' ? 4.2 : 2.3))
+      if (show && !dim) {
+        var fs = (n.hub ? 15 : 11) / Math.max(scale, 0.6)
+        ctx.font = (n.hub ? '600 ' : '') + fs + 'px Inter, Segoe UI, system-ui, sans-serif'
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top'
+        ctx.fillStyle = n.hub ? 'rgba(255,255,255,0.95)' : 'rgba(232,236,244,0.85)'
+        ctx.fillText(n.name, n.x, n.y + n.r + 2 / scale)
+      }
+    })
+    .nodePointerAreaPaint(function (n, color, ctx) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(n.x, n.y, Math.max(n.r, 4), 0, 2 * Math.PI); ctx.fill() })
+    .onNodeHover(function (n) { el.style.cursor = n ? 'pointer' : ''; hoverN = n; setHighlight(n || focusN) })
+    .onNodeClick(function (n) { openNode(n, true) })
+    .onBackgroundClick(function () { closePanel() })
+    .autoPauseRedraw(false)
+    .cooldownTicks(400)
+    .warmupTicks(60)
+  graph.d3Force('charge').strength(function (n) { return n.hub ? -260 : (n.group === 'code' || n.group === 'demande') ? -18 : -55 })
+  graph.d3Force('link').distance(function (l) { return (l.source.hub || l.target.hub) ? 70 : (l.source.group === l.target.group ? 26 : 48) }).strength(function (l) { return l.source.group === l.target.group ? 0.5 : 0.12 })
+  var fitted = false
+  graph.onEngineStop(function () { if (!fitted) { fitted = true; graph.zoomToFit(800, 60) } })
+  setTimeout(function () { if (!fitted) graph.zoomToFit(600, 60) }, 1600)
+  window.addEventListener('resize', function () { graph.width(innerWidth).height(innerHeight) })
+
+  // Panneau
+  var panel = document.getElementById('panel')
+  function openNode(n, center) {
+    focusN = n; setHighlight(n)
+    document.getElementById('ptag').innerHTML = ''
+    var i = document.createElement('i'); i.style.background = col(n.group); i.style.boxShadow = '0 0 8px ' + col(n.group)
+    var t = document.createElement('span'); t.textContent = (G[n.group] && G[n.group].label) || n.group
+    document.getElementById('ptag').append(i, t)
+    document.getElementById('ptitle').textContent = n.name
+    document.getElementById('ptext').textContent = n.text || ''
+    document.getElementById('pobs').href = 'obsidian://open?vault=' + encodeURIComponent(D.vault) + '&file=' + encodeURIComponent('ScaleFlow/' + n.path)
+    var ul = document.getElementById('plinks'); ul.innerHTML = ''
+    Array.from(nb[n.id]).map(function (id) { return nodes[id] }).sort(function (a, b) { return b.deg - a.deg }).forEach(function (m) {
+      var li = document.createElement('li'); var d = document.createElement('i'); d.style.background = ncol(m)
+      var s = document.createElement('span'); s.textContent = m.name; li.append(d, s)
+      li.onclick = function () { openNode(m, true) }; ul.appendChild(li)
+    })
+    panel.classList.add('open')
+    if (center) { graph.centerAt(n.x, n.y, 700); graph.zoom(Math.max(graph.zoom(), 2.6), 700) }
+  }
+  function closePanel() { focusN = null; setHighlight(hoverN); panel.classList.remove('open') }
+  document.getElementById('close').onclick = closePanel
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanel() })
+
+  // Recherche
+  var q = document.getElementById('q')
+  q.addEventListener('input', function () {
+    var v = norm(q.value.trim()); matches.clear()
+    if (v.length >= 2) nodes.forEach(function (n) { if (norm(n.name).indexOf(v) >= 0 || norm(n.text).indexOf(v) >= 0) matches.add(n) })
+  })
+  q.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !matches.size) return
+    var v = norm(q.value.trim()), best = null
+    matches.forEach(function (n) { if (!best || (norm(n.name).indexOf(v) >= 0 && norm(best.name).indexOf(v) < 0) || n.deg > best.deg && (norm(n.name).indexOf(v) >= 0) === (norm(best.name).indexOf(v) >= 0)) best = n })
+    if (best) openNode(best, true)
+  })
+})()
+</script>
+</body>
+</html>

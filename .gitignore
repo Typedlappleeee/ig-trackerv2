@@ -16,3 +16,4 @@ _redesign/
 # Obsidian (réglages locaux du coffre notes/)
 notes/.obsidian/*
 !notes/.obsidian/graph.json
+!notes/.obsidian/appearance.json

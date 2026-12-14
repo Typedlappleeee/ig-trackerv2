@@ -63,7 +63,7 @@ for (const u of units) {
   used.set(s.toLowerCase(), n)
   u.name = n > 1 ? `${s} (${n})` : s
 }
-const RENAME = { Story: 'Tâche automatique de type Story', Menu: 'Menu (Shell)', Accueil: 'Accueil ScaleFlow', 'Concurrency': 'Concurrency (GeeLark)' }
+const RENAME = { Genjutsu: 'Onglet Genjutsu', Story: 'Tâche automatique de type Story', Menu: 'Menu (Shell)', Accueil: 'Accueil ScaleFlow', 'Concurrency': 'Concurrency (GeeLark)' }
 for (const u of units) if (RENAME[u.name]) u.name = RENAME[u.name]
 // Titres de section trop vagues : on y ajoute leur rubrique parente.
 for (const u of units) if (u.kind === 'section' && u.name === 'Implémentation') u.name = 'Crédits — implémentation'
@@ -234,24 +234,94 @@ const home = [header(['scaleflow', 'accueil']), '# 🏠 ScaleFlow\n',
 ]
 write('🏠 Accueil.md', home.filter(x => x !== null).join('\n'))
 
-// Réglages de la vue graphique du coffre (notes/.obsidian/graph.json, versionné).
 const COLORS = {
   iRemoTech: 0xE9C46A, Genjutsu: 0x9B5DE5, Banque: 0x2A9D8F, GeeLark: 0x3A86FF,
   'Espaces & interface': 0xF15BB5, Architecture: 0x8D99AE, 'Équipe & rôles': 0xFB8500, 'Autres services': 0x06D6A0,
 }
+
+// ---------- 7. Notes « Code » et « Demandes » (satellites du graphe) ----------
+const codeName = new Map()
+{
+  const byBase = new Map()
+  for (const f of fileMap.keys()) { const b = f.slice(f.lastIndexOf('/') + 1); byBase.set(b, (byBase.get(b) || 0) + 1) }
+  const clean = t => t.replace(/[\\/:*?"<>|#^[\]]/g, '-')
+  for (const f of fileMap.keys()) {
+    const parts = f.split('/'); const b = parts[parts.length - 1]
+    codeName.set(f, clean(byBase.get(b) > 1 && parts.length > 1 ? `${parts[parts.length - 2]} › ${b}` : b))
+  }
+}
+const codeDir = f => f.includes('/') ? f.slice(0, f.lastIndexOf('/')).split('/').join(' › ') : 'racine'
+for (const [f, us] of fileMap) {
+  write(join('Code', codeDir(f), codeName.get(f) + '.md'), [header(['scaleflow', 'code']), `# ${codeName.get(f)}\n`, `Fichier \`${f}\`\n`,
+    '## Notes qui en parlent\n', ...[...us].map(u => `- ${link(u)}`), '\n← [[Fichiers du code]]\n'].join('\n'))
+}
+const askName = new Map()
+{
+  const usedA = new Set()
+  for (const a of asks) {
+    const iso = a.date.split('/').reverse().join('-')
+    let q = a.quote.replace(/[\\/:*?"<>|#^[\]]/g, '-').replace(/\s+/g, ' ')
+    if (q.length > 42) q = q.slice(0, 42).replace(/\s+\S*$/, '') + '…'
+    let n = `${iso} — ${q}`, k = 2
+    while (usedA.has(n.toLowerCase())) n = `${iso} — ${q} (${k++})`
+    usedA.add(n.toLowerCase()); askName.set(a, n)
+    write(join('Demandes', n + '.md'), [header(['scaleflow', 'demande']), `# Demande du ${a.date}\n`, `> « ${a.quote} »\n`, `Fait dans : [[${a.note}]]\n`, '← [[Demandes du propriétaire]]\n'].join('\n'))
+  }
+}
+
+// ---------- 8. « Cerveau ScaleFlow.html » : le graphe en page web (ouvrir d'un double-clic) ----------
+{
+  const plain = t => t.replace(/\*\*/g, '').replace(/`/g, '').replace(/\s+/g, ' ').trim()
+  const nodes = [], links = [], idOf = new Map()
+  const add = (key, name, group, path, text) => { idOf.set(key, nodes.length); nodes.push({ id: nodes.length, name, group, path, text }) }
+  add('home', '🏠 Accueil', 'accueil', '🏠 Accueil', 'Le sommaire du cerveau de ScaleFlow.')
+  for (const r of RUB_ORDER) if (byRub.get(r)?.length) add('rub:' + r, r, r, r, RUB_INFO[r] || '')
+  for (const u of units) add(u, u.name, u.rub, `${u.rub}/${u.name}`, plain(u.text).slice(0, 520))
+  const hex6 = n => '#' + n.toString(16).padStart(6, '0')
+  const tint = h => { const n = parseInt(h.slice(1), 16); const m = c => Math.round(c + (255 - c) * 0.35); return '#' + [n >> 16 & 255, n >> 8 & 255, n & 255].map(m).map(v => v.toString(16).padStart(2, '0')).join('') }
+  for (const [f, us] of fileMap) {
+    const cnt = new Map(); for (const u of us) cnt.set(u.rub, (cnt.get(u.rub) || 0) + 1)
+    const top = [...cnt].sort((a, b) => b[1] - a[1])[0]?.[0]
+    add('f:' + f, codeName.get(f), 'code', `Code/${codeDir(f)}/${codeName.get(f)}`, `${f}\nUtilisé dans : ${[...us].map(u => u.name).join(' · ')}`)
+    nodes[nodes.length - 1].c = tint(hex6(COLORS[top] ?? 0x4CC9F0))
+  }
+  for (const a of asks) add(a, askName.get(a), 'demande', `Demandes/${askName.get(a)}`, `« ${a.quote} » (${a.date})`)
+  const seen = new Set()
+  const L = (a, b) => { const x = idOf.get(a), y = idOf.get(b); if (x == null || y == null || x === y) return; const k = x < y ? x + ':' + y : y + ':' + x; if (seen.has(k)) return; seen.add(k); links.push({ source: x, target: y }) }
+  for (const r of RUB_ORDER) L('home', 'rub:' + r)
+  for (const u of units) {
+    if (u.parent && u.parent.rub === u.rub) L(u, u.parent); else L(u, 'rub:' + u.rub)
+    for (const v of u.related) L(u, v)
+  }
+  for (const [f, us] of fileMap) for (const u of us) L('f:' + f, u)
+  for (const a of asks) { const u = units.find(x => x.name === a.note); if (u) L(a, u) }
+  const hex = n => '#' + n.toString(16).padStart(6, '0')
+  const groups = { accueil: { label: '🏠 Accueil', color: '#EF476F' } }
+  for (const r of RUB_ORDER) groups[r] = { label: r, color: hex(COLORS[r] ?? 0x8D99AE) }
+  groups.code = { label: 'Code', color: '#4CC9F0' }
+  groups.demande = { label: 'Demandes', color: '#F8F9FA' }
+  const data = JSON.stringify({ nodes, links, groups, vault: 'notes', built: new Date().toISOString().slice(0, 10) }).replace(/</g, '\\u003c')
+  const tpl = readFileSync(join(ROOT, 'notes', 'brain-template.html'), 'utf8')
+  writeFileSync(join(ROOT, 'notes', 'Cerveau ScaleFlow.html'), tpl.replace('/*DATA*/null', data))
+}
+
+// Réglages de la vue graphique du coffre (notes/.obsidian/graph.json, versionné).
 const graph = {
   'collapse-filter': true,
   search: '-file:"Fichiers du code" -file:"Demandes du propriétaire" -path:SCALEFLOW1',
-  showTags: false, showAttachments: false, hideUnresolved: true, showOrphans: false,
+  showTags: false, showAttachments: false, hideUnresolved: true, showOrphans: true,
   'collapse-color-groups': true,
   colorGroups: [
     { query: 'file:"🏠 Accueil"', color: { a: 1, rgb: 0xEF476F } },
-    ...RUB_ORDER.map(r => ({ query: `path:"ScaleFlow/${r}" OR file:"${r}"`, color: { a: 1, rgb: COLORS[r] ?? 0x8D99AE } })),
+    { query: 'path:"ScaleFlow/Code"', color: { a: 1, rgb: 0x4CC9F0 } },
+    { query: 'path:"ScaleFlow/Demandes"', color: { a: 1, rgb: 0xF8F9FA } },
+    ...RUB_ORDER.map(r => ({ query: `path:"ScaleFlow/${r}"`, color: { a: 1, rgb: COLORS[r] ?? 0x8D99AE } })),
   ],
-  'collapse-display': true, showArrow: false, textFadeMultiplier: 1.2, nodeSizeMultiplier: 1.4, lineSizeMultiplier: 0.6,
-  'collapse-forces': true, centerStrength: 0.45, repelStrength: 16, linkStrength: 0.7, linkDistance: 160, scale: 0.6, close: true,
+  'collapse-display': true, showArrow: false, textFadeMultiplier: 2, nodeSizeMultiplier: 1.15, lineSizeMultiplier: 0.45,
+  'collapse-forces': true, centerStrength: 0.55, repelStrength: 12, linkStrength: 0.8, linkDistance: 90, scale: 0.5, close: true,
 }
 mkdirSync(join(ROOT, 'notes', '.obsidian'), { recursive: true })
 writeFileSync(join(ROOT, 'notes', '.obsidian', 'graph.json'), JSON.stringify(graph, null, 2) + '\n')
+writeFileSync(join(ROOT, 'notes', '.obsidian', 'appearance.json'), JSON.stringify({ theme: 'obsidian', accentColor: '#9B5DE5' }, null, 2) + '\n')
 
 console.log(`${units.length} notes · ${asks.length} demandes · ${fileMap.size} fichiers → notes/ScaleFlow/`)
