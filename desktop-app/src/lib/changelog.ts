@@ -12,6 +12,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15b',
+    date: '2026-12-15',
+    title: { fr: 'Copies : seulement quand tu spoofes', en: 'Copies: only when you spoof' },
+    items: {
+      fr: [
+        'Story CTA : quand la dernière copie d’une photo est publiée, ScaleFlow ne refait plus de copies tout seul. Le journal le signale, et les copies se refont par « Spoofer en copies » dans la Banque.',
+      ],
+      en: [
+        'CTA Story: when the last copy of a photo is posted, ScaleFlow no longer makes new copies on its own. The log says so, and copies are made again with “Spoof into copies” in the Bank.',
+      ],
+    },
+  },
+  {
     id: '2026-12-15',
     date: '2026-12-15',
     title: { fr: 'Bilan du posting allégé', en: 'Lighter posting report' },

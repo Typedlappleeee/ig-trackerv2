@@ -7287,5 +7287,6 @@ export const EN: Dict = {
     ["▶ Préparer les Reels sur ces {0} compte(s)", "▶ Prepare Reels on these {0} account(s)"],
     ["▶ Préparer la Story CTA sur ces {0} compte(s)", "▶ Prepare the CTA Story on these {0} account(s)"],
     ["Dernière lecture à {0}.", "Last read at {0}."],
+    ["🧬 plus de copie pour « {0} » : refais des copies dans la Banque (Spoofer en copies)", "🧬 no copy left for “{0}”: make new copies in the Bank (Spoof into copies)"],
   ],
 }

@@ -876,37 +876,17 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   }, [curTab, storySub, reelSrc.mode, storySrc.mode, photoSrc.mode, postType, currentOrg?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // Après une publication réussie : +1 au compteur du média (« Jamais publiées » / tri
   // « Moins publiées » de la Banque ; le mode dossier prend ainsi des vidéos fraîches).
-  // Story CTA : quand la DERNIÈRE copie spoofée d'une photo vient d'être publiée, de nouvelles copies sont refaites
-  // automatiquement à partir de l'original (jamais publié lui-même), dans le même dossier — en tâche de fond.
-  async function respoofIfNoCopyLeft(copy: VidRef, market: Market, log: (m: string) => void) {
+  // Story CTA : quand la DERNIÈRE copie spoofée d'une photo vient d'être publiée, on le DIT au journal, sans rien créer.
+  // Avant, de nouvelles copies étaient refaites toutes seules (jusqu'à 10 par original) — retiré à la demande du
+  // propriétaire (15/12/2026 : « ça fait full copie, ça doit faire des copies que quand je spoof ») : une copie ne se
+  // crée plus que par un spoof lancé à la main (Banque « Spoofer en copies », Studio, Genjutsu, Trials).
+  async function warnIfNoCopyLeft(copy: VidRef, log: (m: string) => void) {
     try {
       const base = copy.title.split(' · ')[0].trim()
       const esc = (t: string) => t.replace(/[\\%_]/g, m => `\\${m}`)
       const scoped = <Q extends { eq: (c: string, v: string) => Q; is: (c: string, v: null) => Q }>(q: Q) => bankScope.orgId ? q.eq('org_id', bankScope.orgId) : q.eq('user_id', bankScope.userId).is('org_id', null)
       const { data: left } = await scoped(supabase.from('content_bank').select('id').ilike('title', `${esc(base)} · copie%`).is('deleted_at', null).limit(1))
-      if ((left ?? []).length) return
-      const { data: orig } = await scoped(supabase.from('content_bank').select('id,title,folder').eq('title', base).is('deleted_at', null).limit(1))
-      const o = ((orig ?? []) as { id: string; title: string; folder: string | null }[])[0]
-      if (!o) return
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) return
-      let n = 3
-      try { n = Math.max(1, Math.min(10, Number(localStorage.getItem('sf-bank-spoof-n') ?? '3') || 3)) } catch { /* noop */ }
-      const devices = SPOOF_DEVICES.filter(d => d.k !== 'none')
-      const gps = market === 'us' ? 'usa' : market === 'de' ? 'germany' : 'france'
-      let made = 0
-      for (let k = 1; k <= n; k++) {
-        const body = JSON.stringify({ file_id: o.id, org_id: bankScope.orgId, device: devices[Math.floor(Math.random() * devices.length)].k, gps, intensity: 'normal', title: `${o.title} · copie ${k}`, ...(o.folder ? { folder: o.folder } : {}) })
-        for (let attempt = 0; attempt < 3; attempt++) {   // 504 (traitement long) / réseau → nouvel essai espacé
-          if (attempt) await sleep(4000 * attempt)
-          const token = (await freshAccessToken(attempt > 0)) ?? session.access_token
-          const r = await fetch(`${API_ORIGIN}/api/v1/tools/spoof`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body }).catch(() => null)
-          const b = r ? await r.json().catch(() => null) as { ok?: boolean } | null : null
-          if (b?.ok) { made++; break }
-          if (r && b && ![500, 502, 503, 504].includes(r.status)) break
-        }
-      }
-      if (made) log(`🧬 plus de copie pour « ${base} » → ${made} nouvelle(s) copie(s) spoofée(s) créée(s) automatiquement`)
+      if (!(left ?? []).length) log(`🧬 plus de copie pour « ${base} » : refais des copies dans la Banque (Spoofer en copies)`)
     } catch { /* best-effort */ }
   }
   async function bumpUsed(id: string) {
@@ -1635,9 +1615,9 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         // Reel / carrousel publié : ses vidéos d'origine retenues pour ce compte (jamais une autre copie plus tard)
         if (posted && kind !== 'story') { const own = `${p.dev}::${job.container}`, b = job.vids.map(baseOf); editTeam(t => { t.posted[own] = [...new Set([...(t.posted[own] ?? []), ...b])].slice(-200) }) }
         // Story CTA : une COPIE spoofée publiée est consommée (corbeille, récupérable 7 j) → le compteur « N copies »
-        // de l'original baisse ; quand il n'y en a plus, on re-spoofe l'original (jamais publié lui-même)
+        // de l'original baisse ; quand il n'y en a plus, on le dit au journal (plus de copie refaite toute seule)
         if (posted && kind === 'story') for (const v of job.vids) if (isSpoofCopy(v.title)) {
-          try { await supabase.from('content_bank').update({ deleted_at: new Date().toISOString() }).eq('id', v.id); push(`${tag} 🧬 copie « ${v.title} » consommée (corbeille)`); void respoofIfNoCopyLeft(v, marketOf(p.dev, job.container), m => push(`${tag} ${m}`)) } catch { /* noop */ }
+          try { await supabase.from('content_bank').update({ deleted_at: new Date().toISOString() }).eq('id', v.id); push(`${tag} 🧬 copie « ${v.title} » consommée (corbeille)`); void warnIfNoCopyLeft(v, m => push(`${tag} ${m}`)) } catch { /* noop */ }
         }
         // Reels / carrousels : média supprimé de la Banque une fois publié (option)
         if (posted && kind !== 'story' && reelOnce) for (const v of job.vids) {
