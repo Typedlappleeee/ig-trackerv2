@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-15',
+    date: '2026-12-15',
+    title: { fr: 'Bilan du posting allégé', en: 'Lighter posting report' },
+    items: {
+      fr: [
+        'Bilan du posting : le bloc « Vus sur Instagram » et la colonne du même nom sont retirés. Il reste les Reels publiés, les comptes avec un Reel et les Story CTA.',
+        'La relecture automatique des profils après un posting est retirée : plus de lecture de stats en plus.',
+      ],
+      en: [
+        'Posting report: the “Seen on Instagram” block and column are removed. Reels posted, accounts with a Reel and CTA Stories remain.',
+        'The automatic profile re-read after a posting is removed: no extra stats reads.',
+      ],
+    },
+  },
+  {
     id: '2026-12-14',
     date: '2026-12-14',
     title: { fr: 'iRemoTech : bilan du posting sur 24 h', en: 'iRemoTech: 24-hour posting report' },

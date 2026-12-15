@@ -51,9 +51,8 @@ const TABLE_WRAP: CSSProperties = { borderRadius: 14, border: `1px solid ${EDGE}
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
 type Acc = { name: string; device: string; phone: string; group?: string | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; market?: Market | null }   // fresh = ajouté il y a moins de 24 h ; market = marché du compte (le sien, sinon celui de son iPhone)
 
-export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink, onStatus, statusRun, onTrial, reposting, repostOf, onStopRepost, lastStory, autoVerify }: {
+export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink, onStatus, statusRun, onTrial, reposting, repostOf, onStopRepost, lastStory }: {
   lastStory?: Record<string, number>   // Story CTA notées dans les réglages d'équipe (bilan du posting)
-  autoVerify?: { on: boolean; set: (v: boolean) => void }   // vérification automatique sur Instagram après un posting
   reposting?: Record<string, { n: number; done: boolean }>   // winners repostés chaque jour, par code du Reel
   repostOf?: (user: string) => WinnerState | undefined
   onStopRepost?: (user: string) => void
@@ -158,7 +157,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10' }}>
           <button onClick={() => setV('crm')} style={seg(view === 'crm')}>👥 Comptes</button>
-          <button onClick={() => setV('day')} style={seg(view === 'day')} title="Combien de Reels et de Story CTA ont été publiés, et ce qu’on en retrouve sur Instagram">📊 Bilan</button>
+          <button onClick={() => setV('day')} style={seg(view === 'day')} title="Combien de Reels et de Story CTA ont été publiés, par groupe">📊 Bilan</button>
           <button onClick={() => setV('reels')} style={seg(view === 'reels')}>🏆 Reels</button>
           <button onClick={() => setV('auto')} style={seg(view === 'auto')}>Automatisations</button>
         </div>
@@ -195,8 +194,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
       </div>
 
       {view === 'day' && (
-        <IrtDayReport scope={scope} loading={loading} reading={reading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} entries={entries90 ?? entries} lastStory={lastStory} auto={autoVerify}
-          onLaunch={onLaunch} onVerify={onRefreshStats ? users => onRefreshStats(users.map(u => `@${u}`)) : undefined} />
+        <IrtDayReport scope={scope} loading={loading} reading={reading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} entries={entries90 ?? entries} lastStory={lastStory} onLaunch={onLaunch} />
       )}
       {view === 'reels' && (
         <IrtReelsBoard onTrial={onTrial} reposting={reposting} loading={loading} reading={reading} igstats={igstats} wins={wins} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} busy={statsBusy} error={statsErr}

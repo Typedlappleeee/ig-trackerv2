@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildDayRows, catchUp, dayReportText, groupDay, periodRange, sumDay, verifyDue, VERIFY_GRACE, type DayAccount } from './irtDayReport'
+import { buildDayRows, catchUp, dayReportText, groupDay, periodRange, sumDay, VERIFY_GRACE, type DayAccount } from './irtDayReport'
 import type { IgStat } from './irtStats'
 import type { IrtResultEntry } from './irtResults'
 
@@ -136,20 +136,10 @@ describe('sumDay / groupDay / catchUp', () => {
     expect(txt.split('\n')).toEqual([
       'Posting — dernières 24 h',
       '-> Posting Reels Modèle 1 : 2 publié(s) · 1/2 comptes · 1 raté(s)',
-      '-> Posting Reels Modèle 2 : 1 publié(s) · 1/1 comptes · 1 pas vu(s) sur Instagram',
+      '-> Posting Reels Modèle 2 : 1 publié(s) · 1/1 comptes',
       '-> Story CTA Modèle 1 : 1/2 comptes',
       '-> Story CTA Modèle 2 : 0/1 comptes',
       '-> Total : 3 Reels · Story CTA 1/3 comptes',
     ])
-  })
-})
-
-describe('verifyDue', () => {
-  it('seulement les posts assez anciens pour être vérifiés, les plus anciens d’abord', () => {
-    const rows = buildDayRows([acc('@a'), acc('@b'), acc('@c'), acc('@d')], {
-      ...range, stats: { d: stat('d', NOW - MIN, [NOW - 2 * H]) },
-      entries: [e('@a', 'reel', NOW - 20 * MIN), e('@b', 'reel', NOW - 3 * MIN), e('@c', 'story', NOW - 2 * H), e('@d', 'reel', NOW - 2 * H + MIN)],
-    })
-    expect(verifyDue(rows, NOW)).toEqual(['c', 'a'])
   })
 })

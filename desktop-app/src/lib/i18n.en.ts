@@ -5460,6 +5460,7 @@ export const EN: Dict = {
     "Combien de Reels et de Story CTA ont été publiés, et ce qu’on en retrouve sur Instagram": "How many Reels and CTA Stories were posted, and what is found on Instagram",
     "📊 Bilan": "📊 Report",
     "Dernières 24 h": "Last 24 h",
+    "Combien de Reels et de Story CTA ont été publiés, par groupe": "How many Reels and CTA Stories were posted, per group",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

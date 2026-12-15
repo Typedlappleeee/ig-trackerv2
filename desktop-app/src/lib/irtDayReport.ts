@@ -199,26 +199,11 @@ export function catchUp(rows: DayRow[], goal = 0): Record<CatchKey, DayRow[]> {
   }
 }
 
-/** Comptes dont un post de ScaleFlow attend encore sa vérification, et pour lesquels une lecture des stats serait
- *  concluante MAINTENANT (post vieux d'au moins 10 min). Les plus anciens d'abord. Pure. */
-export function verifyDue(rows: DayRow[], now = Date.now()): string[] {
-  const due: { user: string; at: number }[] = []
-  for (const r of rows) {
-    const ats: number[] = []
-    if (r.wait > 0 && r.lastPost) ats.push(r.lastPost)
-    if (r.story === 'wait' && r.storyAt) ats.push(r.storyAt)
-    const at = Math.max(0, ...ats)
-    if (at && now - at >= VERIFY_GRACE + 2 * 60_000) due.push({ user: r.user, at })
-  }
-  return [...new Map(due.sort((a, b) => a.at - b.at).map(d => [d.user, d])).keys()]
-}
-
 /** Bilan à coller dans un message (une ligne Reels et une ligne Story CTA par groupe, phrases courtes). Pure. */
 export function dayReportText(groups: DayGroup[], total: DaySum, opts: { title: string; goal?: number }): string {
   const g = Math.floor(opts.goal ?? 0) || 0
   const reelLine = (s: DaySum) => {
     const bits = [`${s.reels + s.cars} publié(s)`, g > 1 ? `${s.atGoal}/${s.n} comptes à ${g}` : `${s.withPost}/${s.n} comptes`]
-    if (s.miss) bits.push(`${s.miss} pas vu(s) sur Instagram`)
     if (s.postErr) bits.push(`${s.postErr} raté(s)`)
     return bits.join(' · ')
   }
