@@ -5461,6 +5461,8 @@ export const EN: Dict = {
     "📊 Bilan": "📊 Report",
     "Dernières 24 h": "Last 24 h",
     "Combien de Reels et de Story CTA ont été publiés, par groupe": "How many Reels and CTA Stories were posted, per group",
+    "Chaque vidéo reçoit un nom à elle (« nom (2) », « nom (3) »…) et chaque copie est rangée avec sa vidéo, reconnue à l’image. Une copie qu’on ne reconnaît pas avec certitude reste sous l’ancien nom. Seuls des noms changent : aucun fichier n’est modifié ni supprimé.": "Each video gets its own name (“name (2)”, “name (3)”…) and each copy is filed with its video, recognised from its picture. A copy that cannot be recognised for sure stays under the old name. Only names change: no file is modified or deleted.",
+    "Séparer les vidéos": "Separate the videos",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -7288,5 +7290,10 @@ export const EN: Dict = {
     ["▶ Préparer la Story CTA sur ces {0} compte(s)", "▶ Prepare the CTA Story on these {0} account(s)"],
     ["Dernière lecture à {0}.", "Last read at {0}."],
     ["🧬 plus de copie pour « {0} » : refais des copies dans la Banque (Spoofer en copies)", "🧬 no copy left for “{0}”: make new copies in the Bank (Spoof into copies)"],
+    ["nom de la vidéo non trouvé : {0}", "video name not found: {0}"],
+    ["{0} vidéo(s) séparée(s) · {1} copie(s) rangée(s) avec leur vidéo · {2} non reconnue(s), laissée(s) sous l’ancien nom", "{0} video(s) separated · {1} copy(ies) filed with their video · {2} not recognised, left under the old name"],
+    ["{0} changement(s) de nom refusé(s) par la Banque", "{0} rename(s) refused by the Bank"],
+    ["Séparation des vidéos… {0} / {1}", "Separating the videos… {0} / {1}"],
+    ["⚠ {0} nom(s) porté(s) par plusieurs vidéos différentes : leurs copies sont mélangées dans la même pile.", "⚠ {0} name(s) shared by several different videos: their copies are mixed in the same stack."],
   ],
 }

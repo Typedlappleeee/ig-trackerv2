@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-16b',
+    date: '2026-12-16',
+    title: { fr: 'Banque : chaque vidéo a son nom', en: 'Bank: each video has its own name' },
+    items: {
+      fr: [
+        'Genjutsu ne donne plus le même numéro à deux vidéos différentes. Ça arrivait quand plusieurs rendus finissaient en même temps, ou quand une modèle avait plus de 1 000 fichiers : leurs copies se retrouvaient mélangées dans une seule pile.',
+        'Banque : quand des vidéos différentes portent déjà le même nom, un bandeau le signale. « Séparer les vidéos » donne un nom à chacune et range chaque copie avec sa vidéo, reconnue à l’image. Aucun fichier n’est modifié ni supprimé.',
+      ],
+      en: [
+        'Genjutsu no longer gives the same number to two different videos. It happened when several renders finished at the same time, or when a model had more than 1,000 files: their copies ended up mixed in a single stack.',
+        'Bank: when different videos already share a name, a banner says so. “Separate the videos” gives each one its own name and files each copy with its video, recognised from its picture. No file is modified or deleted.',
+      ],
+    },
+  },
+  {
     id: '2026-12-16',
     date: '2026-12-16',
     title: { fr: 'Spoof : jamais deux copies pareilles', en: 'Spoof: never two identical copies' },

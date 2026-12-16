@@ -11,6 +11,7 @@ Banque de contenus : modèles, dossiers, spoof, Références.
 
 - [[Banque par modèle]]
 - [[Page « références » des modèles]]
+- [[Vidéos différentes sous le même nom]]
 - [[Médias fantômes]]
 - [[Sous-dossiers]]
 

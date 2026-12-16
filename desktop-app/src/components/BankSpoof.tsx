@@ -62,13 +62,20 @@ export default function BankSpoof({ theme, items, orgId, onClose, onDone, folder
     if (!jobs) {
       const scope = { orgId, userId: session.user.id }
       const firstOf = new Map<string, number>()
+      // originaux du MÊME nom : l'un après l'autre, numéros à la suite (jamais deux « copie 3 » sous un même nom)
+      const sameName = new Map<string, SpoofItem[]>()
+      for (const it of items) { const g = sameName.get(it.title); if (g) g.push(it); else sameName.set(it.title, [it]) }
+      const groups = [...sameName.values()]
       let k = 0
-      await Promise.all(Array.from({ length: Math.min(6, items.length) }, async () => {
+      await Promise.all(Array.from({ length: Math.min(6, groups.length) }, async () => {
         for (;;) {
-          const it = items[k++]
-          if (!it) return
-          const floor = await topCopyNumber(scope, it.title)
-          firstOf.set(it.id, (await reserveSpoofCopies(it.id, n, floor, ['spoof-src'])).first)
+          const g = groups[k++]
+          if (!g) return
+          let floor = await topCopyNumber(scope, g[0].title)
+          for (const it of g) {
+            const first = (await reserveSpoofCopies(it.id, n, floor, ['spoof-src'])).first
+            firstOf.set(it.id, first); floor = first + n - 1
+          }
         }
       }))
       jobs = planSpoofCopies(items, n, device, Math.random, it => firstOf.get(it.id) ?? 1)

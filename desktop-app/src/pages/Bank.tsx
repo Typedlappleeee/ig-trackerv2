@@ -26,6 +26,7 @@ import { loadTeamCache, pullTeam, updateTeam } from '@/lib/irtTeam'
 import { isCreator } from '@/lib/teamRoles'
 import { mediaKindOf, kindOfFile, extOfPath, isFav, withFav, AUDIO_MIME, AUDIO_EXT, type MediaKind } from '@/lib/mediaKind'
 import { isSpoofSeqTag } from '@/lib/spoofUnique'
+import { mixedGroups, ownersByImage, planSplit } from '@/lib/bankSplit'
 
 // File System Access API (Chrome/Edge) — type minimal pour l'écriture streaming du ZIP.
 type FSHandle = { createWritable: () => Promise<WritableStream> }
@@ -1436,6 +1437,38 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
   // Copies spoofées EMPILÉES sous leur original (pile dépliable) : la grille ne montre plus 5 fois la même vidéo
   const stacked = useMemo(() => stackOn && !ql ? stackCopies(shownAll, openStacks) : { list: shownAll, size: new Map<string, number>(), keyOf: new Map<string, string>() }, [shownAll, stackOn, openStacks, ql])
   const shown = stacked.list
+  // Vidéos différentes rangées sous le même nom (leurs copies sont mélangées dans une seule pile) : bankSplit.ts
+  const mixedPiles = useMemo(() => mixedGroups(shownAll).filter(g => g.copies.length > 0), [shownAll])
+  const [splitRun, setSplitRun] = useState<{ done: number; total: number } | null>(null)
+  async function splitMixed() {
+    if (splitRun || !mixedPiles.length) return
+    const groups = mixedPiles
+    const names = new Set(items.map(i => (i.title ?? '').trim().toLowerCase()))
+    const total = groups.reduce((n, g) => n + g.originals.length + g.copies.length, 0)
+    let base = 0, videos = 0, moved = 0, unknown = 0, failed = 0
+    setSplitRun({ done: 0, total })
+    try {
+      for (const g of groups) {
+        const owner = await ownersByImage(g, p => signedUrl(p), d => setSplitRun({ done: base + d, total }))
+        base += g.originals.length + g.copies.length
+        const plan = planSplit(g, owner, t => names.has(t.toLowerCase()))
+        for (const r of plan.renames) names.add(r.title.toLowerCase())
+        const writes: (() => PromiseLike<{ error: unknown }>)[] = [
+          ...plan.renames.map(r => () => supabase.from('content_bank').update({ title: r.title }).eq('id', r.id)),
+          ...plan.counters.map(c => () => supabase.from('content_bank').update({ tags: c.tags }).eq('id', c.id)),
+        ]
+        let k = 0
+        await Promise.all(Array.from({ length: Math.min(6, writes.length) }, async () => {
+          for (;;) { const w = writes[k++]; if (!w) return; try { if ((await w()).error) failed++ } catch { failed++ } }
+        }))
+        videos += plan.videos.length; unknown += plan.unknown
+        moved += plan.videos.reduce((n, v) => n + v.copies, 0)
+      }
+    } finally { setSplitRun(null) }
+    void load()
+    toast(`${videos} vidéo(s) séparée(s) · ${moved} copie(s) rangée(s) avec leur vidéo · ${unknown} non reconnue(s), laissée(s) sous l’ancien nom`, 'ok', 9000)
+    if (failed) toast(`${failed} changement(s) de nom refusé(s) par la Banque`, 'bad', 9000)
+  }
   const postedHidden = useMemo(() => hidePosted && folder !== 'Publiés' && folder !== 'Jamais publiées' ? typed.filter(i => (i.used_count ?? 0) > 0 && (folder === 'Tous' || folder === '★ Favoris' ? true : isWithin(i.folder, folder))).length : 0, [typed, hidePosted, folder])
 
   // Affichage PROGRESSIF : 60 vignettes, puis les suivantes en arrivant en bas (avant : les
@@ -1881,6 +1914,19 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
         items={TABS.map(t => ({ k: t.k, l: t.l, n: loading ? undefined : t.n, icon: t.k === 'models' ? 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M4 21a8 8 0 0 1 16 0' : t.k === 'media' ? 'M4 4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2H4z' : t.k === 'pool' ? 'M4 6h16|M4 12h16|M4 18h10' : 'M4 7V4h16v3|M9 20h6|M12 4v16' }))} />
 
       <input ref={logoInput} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; const t = logoTarget.current; e.target.value = ''; if (f && t) void setFolderLogo(t, f) }} />
+      {tab === 'media' && (mixedPiles.length > 0 || splitRun) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px', padding: '10px 14px', borderRadius: 10, background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.3)', fontSize: 13, color: '#FDE68A' }}>
+          <span>{splitRun
+            ? `Séparation des vidéos… ${splitRun.done} / ${splitRun.total}`
+            : `⚠ ${mixedPiles.length} nom(s) porté(s) par plusieurs vidéos différentes : leurs copies sont mélangées dans la même pile.`}</span>
+          {!splitRun && (
+            <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}
+              title="Chaque vidéo reçoit un nom à elle (« nom (2) », « nom (3) »…) et chaque copie est rangée avec sa vidéo, reconnue à l’image. Une copie qu’on ne reconnaît pas avec certitude reste sous l’ancien nom. Seuls des noms changent : aucun fichier n’est modifié ni supprimé.">
+              <Btn theme={theme} sm tone="primary" label="Séparer les vidéos" onClick={() => void splitMixed()} />
+            </span>
+          )}
+        </div>
+      )}
       {tab === 'media' && undoDel && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px', padding: '10px 14px', borderRadius: 10, background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.3)', fontSize: 13, color: '#FDE68A' }}>
           <span>{`Dossier « ${leafOf(undoDel.name)} » supprimé — ses ${undoDel.moves.length} média(s) n’ont pas été effacés.`}</span>

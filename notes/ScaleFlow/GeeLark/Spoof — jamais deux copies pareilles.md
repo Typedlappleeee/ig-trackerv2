@@ -11,5 +11,5 @@ source: CLAUDE.md
 
 - Rubrique : [[GeeLark]]
 - Dans : [[GeeLark API access & the CORS-serverless…]]
-- Voir aussi : [[ScaleFlow Link]]
+- Voir aussi : [[ScaleFlow Link]] · [[Vidéos différentes sous le même nom]]
 - Fichiers : `desktop-app/src/lib/spoofUnique.ts`, `desktop-app/src/lib/spoofUnique.test.ts`, `desktop-app/api/_studio.js`, `desktop-app/api/v1-tools.js`, `desktop-app/src/lib/studioFilters.ts`, `desktop-app/src/lib/studioTools.ts`, `desktop-app/src/lib/spoofSeq.ts`, `desktop-app/src/components/BankSpoof.tsx`, `desktop-app/src/pages/Bank.tsx`, `desktop-app/src/lib/irtTrialPrep.ts`, `desktop-app/src/components/studio/Workspace.tsx`

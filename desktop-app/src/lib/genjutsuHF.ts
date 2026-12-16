@@ -14,7 +14,8 @@ import { freshAccessToken } from './scaleflowLink'
 import { saveOutputToBank } from './studioTools'
 import { runFfmpeg } from './ffmpeg'
 import { spoofSeedFor } from './spoofUnique'
-import { reserveForTitle } from './spoofSeq'
+import { reserveForTitle, reserveSpoofCopies, topCopyNumber } from './spoofSeq'
+import { makeVideoNumbering, videoTitle } from './gjVideoNo'
 
 export const GJ_ORIGIN = IS_WEB && typeof window !== 'undefined' && /^https?:/.test(window.location.origin) ? window.location.origin : 'https://scaleflow.company'
 const RELAY = `${GJ_ORIGIN}/api/hf`
@@ -714,6 +715,7 @@ export interface GjJob {
   spoofDone?: number
   spoofSeq?: number               // plus grand numéro de version spoofée déjà donné pour ce rendu (jamais repris)
   originalSaved?: boolean         // l'original est TOUJOURS gardé dans la Banque, en plus des versions spoofées
+  originalId?: string | null      // ligne de la Banque de l'original (ses versions suivent son nom, même renommé)
   spoofFailed?: number
   spoofError?: string | null
   createdAt: number
@@ -996,28 +998,33 @@ async function collect(id: string, st?: Any): Promise<void> {
 
 // Nom des vidéos : « <Modèle> <numéro> » (numéro suivant pour cette modèle dans la Banque de l'espace),
 // puis « · v1, v2… » pour les variantes — une architecture par vidéo : modèle › numéro › variante.
-const lastNo = new Map<string, number>()
-const escRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-export const videoTitle = (model: string, no: number) => `${model} ${String(no).padStart(3, '0')}`
-async function nextVideoNo(model: string, orgId: string | null, userId: string): Promise<number> {
-  const key = `${orgId ?? 'u:' + userId}|${model}`
-  if (!lastNo.has(key)) {
-    let q = supabase.from('content_bank').select('title').ilike('title', `${model} %`).limit(5000)
-    q = orgId ? q.eq('org_id', orgId) : q.eq('user_id', userId).is('org_id', null)
-    const { data } = await q
-    const re = new RegExp(`^${escRe(model)} (\\d+)`, 'i')
-    let max = 0
-    for (const r of (data ?? []) as { title: string | null }[]) { const m = re.exec(r.title ?? ''); if (m) max = Math.max(max, Number(m[1])) }
-    lastNo.set(key, max)
-  }
-  const n = (lastNo.get(key) ?? 0) + 1
-  lastNo.set(key, n)
-  return n
-}
+// Numéro suivant : gjVideoNo.ts (un calcul à la fois par modèle, toute la Banque lue par pages, numéro vérifié libre —
+// avant, plusieurs vidéos différentes recevaient le même numéro, d'où des piles de « copies » mélangées dans la Banque).
+const escLike = (t: string) => t.replace(/[\\%_]/g, m => `\\${m}`)
+export { videoTitle }
+const nextVideoNo = makeVideoNumbering({
+  titles: async (sc, model, from, size) => {
+    let q = supabase.from('content_bank').select('title').ilike('title', `${escLike(model)} %`).order('id').range(from, from + size - 1)
+    q = sc.orgId ? q.eq('org_id', sc.orgId) : q.eq('user_id', sc.userId).is('org_id', null)
+    const { data, error } = await q
+    if (error) throw new Error(`Banque illisible : ${error.message}`)
+    return ((data ?? []) as { title: string | null }[]).map(r => r.title ?? '')
+  },
+  taken: async (sc, title) => {
+    for (const pat of [escLike(title), `${escLike(title)} ·%`]) {
+      let q = supabase.from('content_bank').select('id').ilike('title', pat).limit(1)
+      q = sc.orgId ? q.eq('org_id', sc.orgId) : q.eq('user_id', sc.userId).is('org_id', null)
+      const { data, error } = await q
+      if (error) throw new Error(`Banque illisible : ${error.message}`)
+      if ((data ?? []).length) return true
+    }
+    return false
+  },
+})
 async function titleOf(id: string, userId: string): Promise<string> {
   const j = byId(id)!
   let no = j.videoNo
-  if (!no) { no = await nextVideoNo(j.model.name, j.spoof?.orgId ?? null, userId); patch(id, { videoNo: no }) }
+  if (!no) { no = await nextVideoNo({ orgId: j.spoof?.orgId ?? null, userId }, j.model.name); patch(id, { videoNo: no }) }
   return videoTitle(j.model.name, no)
 }
 
@@ -1032,7 +1039,7 @@ async function storeOriginal(id: string): Promise<void> {
   if (!r.ok) throw new Error(`vidéo indisponible (HTTP ${r.status})`)
   const bankId = await saveOutputToBank(session.user.id, j.spoof.orgId, new Uint8Array(await r.arrayBuffer()), await titleOf(id, session.user.id), 'mp4', j.spoof.folder)
   if (!bankId) throw new Error('enregistrement dans la Banque refusé')
-  patch(id, { originalSaved: true })
+  patch(id, { originalSaved: true, originalId: bankId })
 }
 async function saveOriginal(id: string): Promise<void> {
   const j = byId(id)
@@ -1052,11 +1059,24 @@ async function spoofJob(id: string): Promise<void> {
   if (!session) { patch(id, { status: 'done', spoofError: 'Session expirée : reconnecte-toi puis « Spoofer ».' }); return }
   let origErr: string | null = null
   try { await storeOriginal(id) } catch (e) { origErr = `original non gardé : ${errMsg(e)}` }
-  const base = await titleOf(id, session.user.id)
+  let base: string
+  try { base = await titleOf(id, session.user.id) }
+  catch (e) { patch(id, { status: 'done', spoofFailed: n, spoofError: `nom de la vidéo non trouvé : ${errMsg(e)}` }); return }
   // Numéros de version jamais repris pour ce rendu : le numéro fixe les réglages de la version (spoofUnique.ts), donc
   // un 2e « Spoofer » ne refait jamais une version pareille. Compteur gardé sur l'original rangé dans la Banque, et en
-  // secours sur le rendu lui-même.
-  const kept = await reserveForTitle({ orgId: plan.orgId, userId: session.user.id }, base, n, ' · v').catch(() => null)
+  // secours sur le rendu lui-même. L'original a pu être renommé dans la Banque (« Séparer ») : ses versions suivent
+  // son nom actuel.
+  const scope = { orgId: plan.orgId, userId: session.user.id }
+  const origId = byId(id)?.originalId ?? null
+  let kept: { first: number; saved: boolean } | null = null
+  if (origId) {
+    try {
+      const { data: row } = await supabase.from('content_bank').select('title').eq('id', origId).is('deleted_at', null).maybeSingle()
+      const cur = ((row as { title: string | null } | null)?.title ?? '').trim()
+      if (cur) { base = cur; kept = await reserveSpoofCopies(origId, n, await topCopyNumber(scope, base, ' · v')) }
+    } catch { /* original introuvable : par le titre */ }
+  }
+  if (!kept) kept = await reserveForTitle(scope, base, n, ' · v').catch(() => null)
   const first = Math.max(kept?.first ?? 1, kept?.saved ? 1 : (j.spoofSeq ?? 0) + 1)
   patch(id, { spoofSeq: first + n - 1 })
   let done = 0, failed = 0, lastErr: string | null = null

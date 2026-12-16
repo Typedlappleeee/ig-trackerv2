@@ -77,7 +77,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 ## desktop-app/src/components
 
 - `desktop-app/src/components/BankFolderOptions.tsx` — [[Banque par modèle]]
-- `desktop-app/src/components/BankSpoof.tsx` — [[ScaleFlow Link]] · [[Onglet Genjutsu]] · [[Spoof — jamais deux copies pareilles]]
+- `desktop-app/src/components/BankSpoof.tsx` — [[ScaleFlow Link]] · [[Onglet Genjutsu]] · [[Spoof — jamais deux copies pareilles]] · [[Vidéos différentes sous le même nom]]
 - `desktop-app/src/components/BioLinkBadge.tsx` — [[Lien en bio]]
 - `desktop-app/src/components/CopyIgLink.tsx` — [[Copier le lien d'un compte]]
 - `desktop-app/src/components/DuoAccounts.tsx` — [[DuoPlus (téléphones virtuels, accès Blowsome…]]
@@ -112,6 +112,8 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/lib/bankIntegrity.ts` — [[Médias fantômes]]
 - `desktop-app/src/lib/bankSpaces.test.ts` — [[Banque par modèle]] · [[Page « références » des modèles]]
 - `desktop-app/src/lib/bankSpaces.ts` — [[Banque par modèle]]
+- `desktop-app/src/lib/bankSplit.test.ts` — [[Vidéos différentes sous le même nom]]
+- `desktop-app/src/lib/bankSplit.ts` — [[Vidéos différentes sous le même nom]]
 - `desktop-app/src/lib/captionMarkets.ts` — [[Création de comptes]]
 - `desktop-app/src/lib/changelog.ts` — [[Data & auth]]
 - `desktop-app/src/lib/claude.ts` — [[Conventions]]
@@ -125,6 +127,8 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/lib/gjLayout.ts` — [[Onglet Genjutsu]]
 - `desktop-app/src/lib/gjPresets.ts` — [[Onglet Genjutsu]]
 - `desktop-app/src/lib/gjSave.test.ts` — [[Onglet Genjutsu]]
+- `desktop-app/src/lib/gjVideoNo.test.ts` — [[Vidéos différentes sous le même nom]]
+- `desktop-app/src/lib/gjVideoNo.ts` — [[Vidéos différentes sous le même nom]]
 - `desktop-app/src/lib/gmsLinks.ts` — [[Lien en bio]]
 - `desktop-app/src/lib/gps.ts` — [[ScaleFlow Link]]
 - `desktop-app/src/lib/hfLocal.ts` — [[Higgsfield en local]]

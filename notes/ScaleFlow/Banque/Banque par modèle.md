@@ -10,4 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[Banque]]
+- Voir aussi : [[Vidéos différentes sous le même nom]]
 - Fichiers : `desktop-app/src/lib/bankSpaces.ts`, `desktop-app/src/lib/bankSpaces.test.ts`, `desktop-app/src/components/BankFolderOptions.tsx`
