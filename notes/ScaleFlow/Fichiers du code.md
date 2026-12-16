@@ -31,7 +31,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/api/_gms.js` — [[Lien en bio]]
 - `desktop-app/api/_igstat.js` — [[Lien en bio]] · [[API des stats au choix - HikerAPI - Trendlytic]]
 - `desktop-app/api/_linkdocs.js` — [[ScaleFlow Link]]
-- `desktop-app/api/_studio.js` — [[ScaleFlow Link]]
+- `desktop-app/api/_studio.js` — [[ScaleFlow Link]] · [[Spoof — jamais deux copies pareilles]]
 - `desktop-app/api/claude.mjs` — [[Conventions]]
 - `desktop-app/api/duoplus.js` — [[DuoPlus (téléphones virtuels, accès Blowsome…]] · [[VA création]]
 - `desktop-app/api/fb.js` — [[Reels Facebook]] · [[VA création]]
@@ -48,7 +48,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/api/tiktok.js` — [[Onglet Genjutsu]]
 - `desktop-app/api/tiktok.test.js` — [[Onglet Genjutsu]]
 - `desktop-app/api/tools.test.js` — [[ScaleFlow Link]]
-- `desktop-app/api/v1-tools.js` — [[ScaleFlow Link]] · [[VA création]]
+- `desktop-app/api/v1-tools.js` — [[ScaleFlow Link]] · [[Spoof — jamais deux copies pareilles]] · [[VA création]]
 - `desktop-app/api/v1.js` — [[ScaleFlow Link]]
 
 ## desktop-app/electron
@@ -77,7 +77,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 ## desktop-app/src/components
 
 - `desktop-app/src/components/BankFolderOptions.tsx` — [[Banque par modèle]]
-- `desktop-app/src/components/BankSpoof.tsx` — [[ScaleFlow Link]] · [[Onglet Genjutsu]]
+- `desktop-app/src/components/BankSpoof.tsx` — [[ScaleFlow Link]] · [[Onglet Genjutsu]] · [[Spoof — jamais deux copies pareilles]]
 - `desktop-app/src/components/BioLinkBadge.tsx` — [[Lien en bio]]
 - `desktop-app/src/components/CopyIgLink.tsx` — [[Copier le lien d'un compte]]
 - `desktop-app/src/components/DuoAccounts.tsx` — [[DuoPlus (téléphones virtuels, accès Blowsome…]]
@@ -99,6 +99,10 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/components/RolePreviewBar.tsx` — [[« Voir l'appli comme… »]]
 - `desktop-app/src/components/SpaceMark.tsx` — [[Marques]]
 - `desktop-app/src/components/ViralTrends.tsx` — [[Veille de contenu]]
+
+## desktop-app/src/components/studio
+
+- `desktop-app/src/components/studio/Workspace.tsx` — [[Spoof — jamais deux copies pareilles]]
 
 ## desktop-app/src/lib
 
@@ -174,7 +178,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/lib/irtStats.ts` — [[Stats Instagram]] · [[API des stats au choix - HikerAPI - Trendlytic]]
 - `desktop-app/src/lib/irtStatusGate.ts` — [[Statut Instagram des comptes]]
 - `desktop-app/src/lib/irtTeam.ts` — [[Création de comptes]] · [[Presets de lancement]]
-- `desktop-app/src/lib/irtTrialPrep.ts` — [[« 🧪 Reposter en Trial »]]
+- `desktop-app/src/lib/irtTrialPrep.ts` — [[« 🧪 Reposter en Trial »]] · [[Spoof — jamais deux copies pareilles]]
 - `desktop-app/src/lib/irtVisible.ts` — [[iRemoTech reste monté]]
 - `desktop-app/src/lib/irtWinnerRepost.ts` — [[Winner reposté chaque jour, en premier, tant…]]
 - `desktop-app/src/lib/irtWinners.ts` — [[Stats Instagram]]
@@ -189,8 +193,11 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/lib/runStore.ts` — [[Mise à jour pendant qu'un onglet est ouvert]]
 - `desktop-app/src/lib/scaleflowLink.ts` — [[ScaleFlow Link]]
 - `desktop-app/src/lib/spaces.ts` — [[Qui vit où]] · [[Navigation]] · [[Veille = un espace à elle]]
-- `desktop-app/src/lib/studioFilters.ts` — [[ScaleFlow Link]]
-- `desktop-app/src/lib/studioTools.ts` — [[ScaleFlow Link]]
+- `desktop-app/src/lib/spoofSeq.ts` — [[Spoof — jamais deux copies pareilles]]
+- `desktop-app/src/lib/spoofUnique.test.ts` — [[Spoof — jamais deux copies pareilles]]
+- `desktop-app/src/lib/spoofUnique.ts` — [[Spoof — jamais deux copies pareilles]]
+- `desktop-app/src/lib/studioFilters.ts` — [[ScaleFlow Link]] · [[Spoof — jamais deux copies pareilles]]
+- `desktop-app/src/lib/studioTools.ts` — [[ScaleFlow Link]] · [[Spoof — jamais deux copies pareilles]]
 - `desktop-app/src/lib/supabase.ts` — [[Data & auth]]
 - `desktop-app/src/lib/teamRoles.ts` — [[VA création]]
 - `desktop-app/src/lib/theme.ts` — [[Espaces (desktop-app, refonte du 02-12-2026)]]
@@ -200,6 +207,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 
 ## desktop-app/src/pages
 
+- `desktop-app/src/pages/Bank.tsx` — [[Spoof — jamais deux copies pareilles]]
 - `desktop-app/src/pages/BlowAutoPilot.tsx` — [[Performance — règles]] · [[Création de comptes]] · [[Suivi des comptes]] · [[Liste des comptes partagée de chaque iPhone]] · [[Liens CTA automatiques]] · [[Le média choisi dans la galerie est vérifié]]
 - `desktop-app/src/pages/DuoPlus.tsx` — [[DuoPlus (téléphones virtuels, accès Blowsome…]]
 - `desktop-app/src/pages/Explore.tsx` — [[Accueil ScaleFlow]]

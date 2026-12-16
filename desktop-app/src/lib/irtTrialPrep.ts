@@ -10,6 +10,8 @@ import { downloadIgPost } from './igLink'
 import { saveOutputToBank, SPOOF_DEVICES } from './studioTools'
 import { API_ORIGIN, freshAccessToken } from './scaleflowLink'
 import { reelUrl } from './irtReels'
+import { spoofSeedFor, spoofSeqOf } from './spoofUnique'
+import { reserveSpoofCopies } from './spoofSeq'
 import type { Market } from './captionMarkets'
 
 export const TRIAL_ROOT = 'Trials'
@@ -18,7 +20,7 @@ export const TRIAL_MAX = 40
 export const trialFolder = (code: string, root = TRIAL_ROOT) => `${root}/${code}`
 export const trialTitle = (code: string) => `Insta ${code}`
 
-type Row = { id: string; title: string; folder: string | null; used_count: number | null; deleted_at: string | null }
+type Row = { id: string; title: string; folder: string | null; used_count: number | null; deleted_at: string | null; tags?: string[] | null }
 /** Numéro d'une copie (« Insta ABC · copie 7 » → 7) ; null si ce n'est pas une copie de ce Reel. Pure. */
 export function copyNo(title: string, base: string): number | null {
   if (!title.startsWith(`${base} · copie `)) return null
@@ -33,7 +35,8 @@ export function trialPlan(rows: Row[], code: string, wanted: number, root = TRIA
   const original = rows.find(r => r.title === base && !r.deleted_at) ?? null
   const copies = rows.map(r => ({ r, n: copyNo(r.title, base) })).filter((x): x is { r: Row; n: number } => x.n != null)
   const ready = copies.filter(x => !x.r.deleted_at && (x.r.used_count ?? 0) === 0 && x.r.folder === folder).length
-  const top = copies.reduce((m, x) => Math.max(m, x.n), 0)
+  // le compteur gardé sur l'original (tag « spoofn:N ») couvre aussi les copies publiées puis vidées de la corbeille
+  const top = Math.max(copies.reduce((m, x) => Math.max(m, x.n), 0), ...rows.filter(r => r.title === base).map(r => spoofSeqOf(r.tags)))
   const need = Math.max(0, Math.min(TRIAL_MAX, Math.floor(wanted)) - ready)
   return { originalId: original?.id ?? null, ready, make: Array.from({ length: need }, (_, i) => top + 1 + i) }
 }
@@ -46,7 +49,7 @@ export async function prepareTrialFolder(scope: { orgId: string | null; userId: 
   log: (m: string) => void, stop: () => boolean = () => false, root = TRIAL_ROOT): Promise<{ folder: string; ready: number }> {
   const base = trialTitle(code), folder = trialFolder(code, root), originals = `${root}/Originaux`
   const read = async (): Promise<Row[]> => {
-    let q = supabase.from('content_bank').select('id,title,folder,used_count,deleted_at').ilike('title', `${base.replace(/[\\%_]/g, m => `\\${m}`)}%`).limit(500)
+    let q = supabase.from('content_bank').select('id,title,folder,used_count,deleted_at,tags').ilike('title', `${base.replace(/[\\%_]/g, m => `\\${m}`)}%`).limit(500)
     q = scope.orgId ? q.eq('org_id', scope.orgId) : q.eq('user_id', scope.userId).is('org_id', null)
     const { data, error } = await q
     if (error) throw new Error(`Banque illisible : ${error.message}`)
@@ -67,11 +70,15 @@ export async function prepareTrialFolder(scope: { orgId: string | null; userId: 
   if (!plan.make.length) { log(`   ✓ ${plan.ready} copie(s) déjà prête(s)`); return { folder, ready: plan.ready } }
   const devices = SPOOF_DEVICES.filter(d => d.k !== 'none')
   const gps = market === 'us' ? 'usa' : market === 'de' ? 'germany' : 'france'
+  // Numéros jamais repris (gardés sur l'original) : le numéro fixe les réglages de la copie, deux copies du même Reel
+  // ne sont donc jamais pareilles (spoofUnique.ts).
+  const first = (await reserveSpoofCopies(originalId, plan.make.length, plan.make[0] - 1)).first
+  const numbers = plan.make.map((_, i) => first + i)
   let made = 0
-  for (const [i, k] of plan.make.entries()) {
+  for (const [i, k] of numbers.entries()) {
     if (stop()) { log('⏹ arrêt demandé'); break }
-    log(`🧬 Copie spoofée ${i + 1}/${plan.make.length}…`)
-    const body = JSON.stringify({ file_id: originalId, org_id: scope.orgId, device: devices[Math.floor(Math.random() * devices.length)].k, gps, intensity: 'normal', title: `${base} · copie ${k}`, folder })
+    log(`🧬 Copie spoofée ${i + 1}/${numbers.length}…`)
+    const body = JSON.stringify({ file_id: originalId, org_id: scope.orgId, device: devices[Math.floor(Math.random() * devices.length)].k, gps, intensity: 'normal', seed: spoofSeedFor(base, k, 'video'), title: `${base} · copie ${k}`, folder })
     let ok = false, why = ''
     for (let attempt = 0; attempt < 3 && !ok; attempt++) {   // 504 (traitement long) / réseau → nouvel essai espacé
       if (attempt) await sleep(4000 * attempt)

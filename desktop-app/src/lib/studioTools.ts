@@ -5,7 +5,7 @@ import { runFfmpeg, fetchInput } from './ffmpeg'
 import { uploadThumbFor } from './bankStorage'
 import { transcribeWordsGroq, type Segment } from './subtitles'
 import piexif from 'piexifjs'
-import { remixParams, remixFilter, remixAudioFilter, overlayFilter, concatFilter, spoofTrimArgs, spoofTrim, mp4Duration, soundOutDuration, type RemixIntensity, type RemixToggles } from './studioFilters'
+import { remixParams, remixFilter, remixAudioFilter, overlayFilter, concatFilter, spoofTrimArgs, spoofTrim, mp4Duration, soundOutDuration, spoofZoomFactor, SPOOF_ZOOM, type SpoofIntensity, type RemixIntensity, type RemixToggles } from './studioFilters'
 export { remixParams, captionLines, captionFor, type RemixToggles } from './studioFilters'
 import { randomFranceGps } from './gps'
 export { GPS_CITIES, gpsFor, randomFranceGps, randomUsGps, type GpsCity } from './gps'
@@ -60,22 +60,19 @@ type Hooks = { onProgress?: (r: number) => void; onLog?: (m: string) => void }
 
 // ── Spoof : micro-variations + nettoyage métadonnées → unique pour l'algo ──────
 // Pas de changement de vitesse (éviterait un désync A/V sur vidéos sans piste audio).
-export type SpoofIntensity = 'subtle' | 'normal' | 'strong'
+export type { SpoofIntensity } from './studioFilters'
 export interface SpoofOpts { gps?: { lat: number; lon: number } | null; intensity?: SpoofIntensity; device?: string | null }
 
 // Amplitude des micro-variations selon l'intensité choisie.
 function intensityRanges(i: SpoofIntensity) {
-  if (i === 'subtle') return { b: 0.02, c: [0.99, 1.02], s: [0.99, 1.02], z: [1.01, 1.025] } as const
-  if (i === 'strong') return { b: 0.07, c: [0.94, 1.07], s: [0.93, 1.08], z: [1.03, 1.08] } as const
-  return { b: 0.04, c: [0.97, 1.04], s: [0.97, 1.05], z: [1.02, 1.05] } as const
+  if (i === 'subtle') return { b: 0.02, c: [0.99, 1.02], s: [0.99, 1.02], z: SPOOF_ZOOM.subtle } as const
+  if (i === 'strong') return { b: 0.07, c: [0.94, 1.07], s: [0.93, 1.08], z: SPOOF_ZOOM.strong } as const
+  return { b: 0.04, c: [0.97, 1.04], s: [0.97, 1.05], z: SPOOF_ZOOM.normal } as const
 }
 // Spoof visuel = UNIQUEMENT le zoom/recadrage (pas de brightness/contrast/saturation).
 // L'unicité vient du zoom + des métadonnées effacées/réécrites (voir runSpoof).
 // Facteur de zoom du spoof (exposé pour l'afficher à l'utilisateur).
-export function spoofZoomFactor(seed: number, intensity: SpoofIntensity = 'normal'): number {
-  const r = intensityRanges(intensity)
-  return r.z[0] + ((Math.sin(seed * 197.5) + 1) / 2) * (r.z[1] - r.z[0])
-}
+export { spoofZoomFactor }
 export function spoofFilter(seed: number, intensity: SpoofIntensity = 'normal'): string {
   const z = spoofZoomFactor(seed, intensity).toFixed(3)
   return `scale=iw*${z}:ih*${z},crop=iw/${z}:ih/${z},${EVEN}`

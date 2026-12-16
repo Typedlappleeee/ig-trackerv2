@@ -81,6 +81,15 @@ export function captionFor(lines: string[], i: number, mode: 'seq' | 'random' = 
   return mode === 'random' ? lines[Math.floor(rand() * lines.length)] : lines[i % lines.length]
 }
 
+// Zoom du spoof (vidéo et photo) : plage par intensité et facteur tiré du seed. Ici (fichier sans dépendance) pour que
+// les règles « jamais deux copies pareilles » (spoofUnique.ts) lisent EXACTEMENT les formules du spoof.
+export type SpoofIntensity = 'subtle' | 'normal' | 'strong'
+export const SPOOF_ZOOM: Record<SpoofIntensity, readonly [number, number]> = { subtle: [1.01, 1.025], normal: [1.02, 1.05], strong: [1.03, 1.08] }
+export function spoofZoomFactor(seed: number, intensity: SpoofIntensity = 'normal'): number {
+  const z = SPOOF_ZOOM[intensity] ?? SPOOF_ZOOM.normal
+  return z[0] + ((Math.sin(seed * 197.5) + 1) / 2) * (z[1] - z[0])
+}
+
 // ── Spoof : micro-coupe aléatoire de 0,1 à 0,8 s au DÉBUT et à la FIN (chaque version a sa durée) ──
 // Copie JS côté serveur : api/_studio.js (parité testée dans api/tools.test.js).
 export function spoofTrim(seed: number): { start: number; end: number } {

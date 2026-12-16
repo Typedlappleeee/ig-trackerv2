@@ -25,6 +25,7 @@ import { OTHER_TAG, MODEL_TAG, COMMON_SPACE, stackCopies, baseTitle, proposeMode
 import { loadTeamCache, pullTeam, updateTeam } from '@/lib/irtTeam'
 import { isCreator } from '@/lib/teamRoles'
 import { mediaKindOf, kindOfFile, extOfPath, isFav, withFav, AUDIO_MIME, AUDIO_EXT, type MediaKind } from '@/lib/mediaKind'
+import { isSpoofSeqTag } from '@/lib/spoofUnique'
 
 // File System Access API (Chrome/Edge) — type minimal pour l'écriture streaming du ZIP.
 type FSHandle = { createWritable: () => Promise<WritableStream> }
@@ -1057,11 +1058,12 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
   const [renameVal, setRenameVal] = useState('')
   const [tagsVal, setTagsVal] = useState('')
   const [savingRename, setSavingRename] = useState(false)
-  function openRename(i: ContentItem) { setRenameItem(i); setRenameVal(i.title); setTagsVal((i.tags ?? []).join(', ')) }
+  // le compteur de copies spoofées (tag « spoofn:N ») n'est pas montré et jamais retiré par cette fenêtre
+  function openRename(i: ContentItem) { setRenameItem(i); setRenameVal(i.title); setTagsVal((i.tags ?? []).filter(t => !isSpoofSeqTag(t)).join(', ')) }
   async function saveRename() {
     if (!renameItem) return
     setSavingRename(true)
-    const tags = tagsVal.split(',').map(t => t.trim()).filter(Boolean)
+    const tags = [...tagsVal.split(',').map(t => t.trim()).filter(t => t && !isSpoofSeqTag(t)), ...(renameItem.tags ?? []).filter(isSpoofSeqTag)]
     const { error: err } = await supabase.from('content_bank').update({ title: renameVal.trim() || renameItem.title, tags }).eq('id', renameItem.id)
     setSavingRename(false)
     if (!err) { setRenameItem(null); load() }
@@ -2294,7 +2296,7 @@ export default function Bank({ theme, infra, user, org, onNavigate }: {
           defaultFolder={!SPECIAL_F.has(folder) ? folder : 'ScaleFlow'} onClose={() => setSendIds(null)} />
       )}
       {spoofIds && <BankSpoof theme={theme} orgId={currentOrg?.id ?? null}
-        items={spoofIds.map(id => items.find(x => x.id === id)).filter((x): x is ContentItem => !!x).map(x => ({ id: x.id, title: x.title }))}
+        items={spoofIds.map(id => items.find(x => x.id === id)).filter((x): x is ContentItem => !!x).map(x => ({ id: x.id, title: x.title, kind: inferType(x) === 'image' ? 'image' as const : 'video' as const }))}
         folders={folderTree([...items.map(i => i.folder), ...folderNames]).map(t => t.path)} models={modelRoots}
         onClose={() => setSpoofIds(null)} onDone={() => void load()} />}
       {moveOpen && (

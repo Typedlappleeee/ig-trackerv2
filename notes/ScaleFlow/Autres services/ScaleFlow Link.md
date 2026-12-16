@@ -10,4 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[Autres services]]
+- Voir aussi : [[Spoof — jamais deux copies pareilles]]
 - Fichiers : `desktop-app/api/v1.js`, `desktop-app/api/link.js`, `desktop-app/api/_bank.js`, `desktop-app/api/_linkdocs.js`, `desktop-app/api/link.test.js`, `desktop-app/api/v1-tools.js`, `desktop-app/vercel.json`, `desktop-app/src/lib/studioFilters.ts`, `desktop-app/src/lib/gps.ts`, `desktop-app/src/lib/studioTools.ts`, `desktop-app/api/_studio.js`, `desktop-app/api/tools.test.js`

@@ -13,6 +13,8 @@ import { IS_WEB } from './platform'
 import { freshAccessToken } from './scaleflowLink'
 import { saveOutputToBank } from './studioTools'
 import { runFfmpeg } from './ffmpeg'
+import { spoofSeedFor } from './spoofUnique'
+import { reserveForTitle } from './spoofSeq'
 
 export const GJ_ORIGIN = IS_WEB && typeof window !== 'undefined' && /^https?:/.test(window.location.origin) ? window.location.origin : 'https://scaleflow.company'
 const RELAY = `${GJ_ORIGIN}/api/hf`
@@ -710,6 +712,7 @@ export interface GjJob {
   resultUrl?: string | null
   spoof?: SpoofPlan | null
   spoofDone?: number
+  spoofSeq?: number               // plus grand numéro de version spoofée déjà donné pour ce rendu (jamais repris)
   originalSaved?: boolean         // l'original est TOUJOURS gardé dans la Banque, en plus des versions spoofées
   spoofFailed?: number
   spoofError?: string | null
@@ -1050,8 +1053,15 @@ async function spoofJob(id: string): Promise<void> {
   let origErr: string | null = null
   try { await storeOriginal(id) } catch (e) { origErr = `original non gardé : ${errMsg(e)}` }
   const base = await titleOf(id, session.user.id)
+  // Numéros de version jamais repris pour ce rendu : le numéro fixe les réglages de la version (spoofUnique.ts), donc
+  // un 2e « Spoofer » ne refait jamais une version pareille. Compteur gardé sur l'original rangé dans la Banque, et en
+  // secours sur le rendu lui-même.
+  const kept = await reserveForTitle({ orgId: plan.orgId, userId: session.user.id }, base, n, ' · v').catch(() => null)
+  const first = Math.max(kept?.first ?? 1, kept?.saved ? 1 : (j.spoofSeq ?? 0) + 1)
+  patch(id, { spoofSeq: first + n - 1 })
   let done = 0, failed = 0, lastErr: string | null = null
   await Promise.all(Array.from({ length: n }, async (_, i) => {
+    const k = first + i
     // 504 (traitement serveur trop long) / 5xx / coupure réseau → 2 nouveaux essais espacés avant l'échec
     let ok = false, err: string | null = null
     for (let attempt = 0; attempt < 3 && !ok; attempt++) {
@@ -1061,7 +1071,7 @@ async function spoofJob(id: string): Promise<void> {
         const r = await fetch(`${GJ_ORIGIN}/api/v1/tools/spoof`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ url: j.resultUrl, org_id: plan.orgId, device: plan.device, gps: plan.gps, intensity: 'normal', folder: plan.folder, title: `${base} · v${i + 1}` }),
+          body: JSON.stringify({ url: j.resultUrl, org_id: plan.orgId, device: plan.device, gps: plan.gps, intensity: 'normal', seed: spoofSeedFor(base, k, 'video'), folder: plan.folder, title: `${base} · v${k}` }),
         })
         const b = await r.json().catch(() => null) as { ok?: boolean; error?: string } | null
         if (b?.ok) ok = true

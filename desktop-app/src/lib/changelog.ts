@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-16',
+    date: '2026-12-16',
+    title: { fr: 'Spoof : jamais deux copies pareilles', en: 'Spoof: never two identical copies' },
+    items: {
+      fr: [
+        'Les copies d’un même fichier ne tombent plus jamais sur les mêmes réglages : chaque copie d’une vidéo a son zoom et son début à elle, chaque copie d’une photo son zoom à elle. Avant, les réglages étaient tirés au hasard et deux copies pouvaient se retrouver avec les mêmes images.',
+        'Valable partout où une copie est créée : « Spoofer en copies » de la Banque, Studio, versions Genjutsu, copies des Trials.',
+        'Les copies sont numérotées à la suite d’un lancement à l’autre (copie 6, 7, 8… au lieu de repartir à 1).',
+      ],
+      en: [
+        'Copies of the same file never get the same settings any more: each copy of a video has its own zoom and its own start, each copy of a photo its own zoom. Before, settings were drawn at random and two copies could end up with the same frames.',
+        'Applies everywhere a copy is created: “Spoof into copies” in the Bank, Studio, Genjutsu versions, Trial copies.',
+        'Copies are numbered on from one run to the next (copy 6, 7, 8… instead of starting again at 1).',
+      ],
+    },
+  },
+  {
     id: '2026-12-15b',
     date: '2026-12-15',
     title: { fr: 'Copies : seulement quand tu spoofes', en: 'Copies: only when you spoof' },

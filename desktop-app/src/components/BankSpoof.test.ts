@@ -11,6 +11,11 @@ describe('Banque — spoofer en copies', () => {
     const r = planSpoofCopies(['a'], 4, 'random')
     expect(r.every(x => x.device !== 'random' && x.device !== 'none')).toBe(true)
   })
+  it('reprend la numérotation après le dernier numéro déjà donné pour chaque original', () => {
+    const p = planSpoofCopies(['a', 'b'], 2, 'iphone15', Math.random, it => it === 'a' ? 6 : 1)
+    expect(p.map(x => `${x.item}${x.n}`)).toEqual(['a6', 'a7', 'b1', 'b2'])
+    expect(planSpoofCopies(['a'], 1, 'x', Math.random, () => 0)[0].n).toBe(1)
+  })
   it('borne le nombre de copies (1 à 20)', () => {
     expect(planSpoofCopies(['a'], 0, 'x')).toHaveLength(1)
     expect(planSpoofCopies(['a'], 99, 'x')).toHaveLength(20)

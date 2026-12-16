@@ -21,6 +21,10 @@ describe('Reel gagnant → copies pour des Reels d’essai', () => {
     const rows = [row(BASE, { deleted_at: '2026-12-01' }), row(`${BASE} · copie 1`), row(`${BASE} · copie 2`)]
     expect(trialPlan(rows, CODE, 2)).toEqual({ originalId: null, ready: 2, make: [] })
   })
+  it('le compteur gardé sur l’original passe devant les titres (copies publiées puis vidées de la corbeille)', () => {
+    const rows = [{ ...row(BASE, { folder: 'Trials/Originaux' }), tags: ['spoof-src', 'spoofn:9'] }, row(`${BASE} · copie 2`)]
+    expect(trialPlan(rows, CODE, 3)).toEqual({ originalId: BASE, ready: 1, make: [10, 11] })
+  })
   it('jamais plus que le plafond', () => {
     expect(trialPlan([], CODE, 500).make.length).toBe(TRIAL_MAX)
   })

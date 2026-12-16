@@ -3,6 +3,8 @@
 // effacées, appareil + GPS réécrits). Les copies arrivent dans le dossier de l'original, ou dans un autre dossier choisi
 // (existant ou nouveau). L'original n'est jamais touché.
 import { BankFolderOptions } from '@/components/BankFolderOptions'
+import { spoofSeedFor, type SpoofKind } from '@/lib/spoofUnique'
+import { reserveSpoofCopies, topCopyNumber } from '@/lib/spoofSeq'
 import { useRef, useState } from 'react'
 import type { Theme } from '@/lib/theme'
 import { supabase } from '@/lib/supabase'
@@ -17,14 +19,17 @@ const DEVICES = SPOOF_DEVICES.filter(d => d.k !== 'none')
 const read = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* bloqué */ } }
 
+/** Média à spoofer ; `kind` dit si c'est une photo (les réglages d'une photo et d'une vidéo ne se choisissent pas pareil). */
+export type SpoofItem = { id: string; title: string; kind?: SpoofKind }
 /** Une tâche par copie ; appareil tiré au hasard par copie quand « Aléatoire » est choisi. */
-export function planSpoofCopies<T>(items: T[], count: number, device: string, rand = Math.random): { item: T; n: number; device: string }[] {
+export function planSpoofCopies<T>(items: T[], count: number, device: string, rand = Math.random, first: (item: T) => number = () => 1): { item: T; n: number; device: string }[] {
   const c = Math.max(1, Math.min(MAX_COPIES, Math.floor(count) || 1))
-  return items.flatMap(item => Array.from({ length: c }, (_, i) => ({ item, n: i + 1, device: device === 'random' ? DEVICES[Math.floor(rand() * DEVICES.length)].k : device })))
+  // `first` = 1er numéro libre de cet original : un numéro de copie n'est jamais repris (il fixe les réglages de la copie)
+  return items.flatMap(item => Array.from({ length: c }, (_, i) => ({ item, n: Math.max(1, Math.floor(first(item)) || 1) + i, device: device === 'random' ? DEVICES[Math.floor(rand() * DEVICES.length)].k : device })))
 }
 
 export default function BankSpoof({ theme, items, orgId, onClose, onDone, folders = [], models = [] }: {
-  theme: Theme; items: { id: string; title: string }[]; orgId: string | null; onClose: () => void; onDone: () => void
+  theme: Theme; items: SpoofItem[]; orgId: string | null; onClose: () => void; onDone: () => void
   /** dossiers de la Banque (chemins « Parent/Enfant ») proposés comme destination des copies */
   folders?: string[]
   models?: string[]
@@ -40,23 +45,35 @@ export default function BankSpoof({ theme, items, orgId, onClose, onDone, folder
   // journal ligne par ligne (une ligne par copie) — copiable
   const journal = useRef<string[]>([])
   // copies ratées de la dernière série (hors originaux cassés) : « Refaire les N copies ratées » ne relance qu'elles
-  const failedJobs = useRef<{ item: { id: string; title: string }; n: number; device: string }[]>([])
+  const failedJobs = useRef<{ item: SpoofItem; n: number; device: string }[]>([])
   const stop = useRef(false)
   const n = Math.max(1, Math.min(MAX_COPIES, Number(count) || 1))
   const running = !!run && run.done + run.failed < run.total
 
-  async function launch(retry?: { item: { id: string; title: string }; n: number; device: string }[]) {
+  async function launch(retry?: { item: SpoofItem; n: number; device: string }[]) {
     if (dest === '+' && !newDest.trim()) { toast('Donne un nom au nouveau dossier', 'bad'); return }
     write('sf-bank-spoof-n', String(n)); write('sf-bank-spoof-device', device); write('sf-bank-spoof-gps', gps); write('sf-bank-spoof-dest', dest === '+' ? '' : dest)
     const { data: { session } } = await supabase.auth.getSession()
     if (!session) { toast('Session expirée : reconnecte-toi', 'bad'); return }
-    const jobs = retry ?? planSpoofCopies(items, n, device)
+    // Numéros de copie jamais repris pour un même original (ils fixent les réglages de chaque copie : deux copies d'un
+    // même fichier ne sont jamais pareilles — spoofUnique.ts). La même écriture marque l'original « source de spoof » :
+    // la Story CTA ne le publiera jamais (seulement ses copies).
+    let jobs = retry
+    if (!jobs) {
+      const scope = { orgId, userId: session.user.id }
+      const firstOf = new Map<string, number>()
+      let k = 0
+      await Promise.all(Array.from({ length: Math.min(6, items.length) }, async () => {
+        for (;;) {
+          const it = items[k++]
+          if (!it) return
+          const floor = await topCopyNumber(scope, it.title)
+          firstOf.set(it.id, (await reserveSpoofCopies(it.id, n, floor, ['spoof-src'])).first)
+        }
+      }))
+      jobs = planSpoofCopies(items, n, device, Math.random, it => firstOf.get(it.id) ?? 1)
+    }
     failedJobs.current = []
-    // l'original est marqué « source de spoof » : la Story CTA ne le publiera jamais (seulement ses copies)
-    try {
-      const { data: cur } = await supabase.from('content_bank').select('id,tags').in('id', items.map(i => i.id))
-      for (const r of (cur ?? []) as { id: string; tags: string[] | null }[]) if (!(r.tags ?? []).includes('spoof-src')) await supabase.from('content_bank').update({ tags: [...(r.tags ?? []), 'spoof-src'] }).eq('id', r.id)
-    } catch { /* best-effort */ }
     let done = 0, failed = 0, next = 0, lastErr = ''
     const broken = new Map<string, string>()   // id de l'original → titre : fichier absent du stockage
     const now = () => new Date().toLocaleTimeString('fr-FR')
@@ -79,7 +96,7 @@ export default function BankSpoof({ theme, items, orgId, onClose, onDone, folder
             const r = await fetch(`${API_ORIGIN}/api/v1/tools/spoof`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ file_id: j.item.id, org_id: orgId, device: j.device, gps, intensity: 'normal', title: `${j.item.title} · copie ${j.n}`, ...(target ? { folder: target } : {}) }),
+              body: JSON.stringify({ file_id: j.item.id, org_id: orgId, device: j.device, gps, intensity: 'normal', seed: spoofSeedFor(j.item.title, j.n, j.item.kind ?? 'video'), title: `${j.item.title} · copie ${j.n}`, ...(target ? { folder: target } : {}) }),
             })
             const b = await r.json().catch(() => null) as { ok?: boolean; error?: string; code?: string } | null
             if (b?.ok) ok = true

@@ -8,6 +8,10 @@ source: CLAUDE.md
 Les demandes citées dans la doc, de la plus récente à la plus ancienne.
 
 
+## 16/12/2026
+
+- « faut que ça soit jamais la même » → [[Spoof — jamais deux copies pareilles]]
+
 ## 14/12/2026
 
 - « flemme de vérifier à chaque fois que ça a bien posté x Reels… afficher combien de Reels, combien de CTA, dernières 24 h » → [[Bilan du posting]]

@@ -2,6 +2,8 @@
 // direct, réglages + lancement (progression globale, annulation), résultats. Les traitements
 // tournent sur l'ordinateur (ffmpeg.wasm) ; chaque sortie est enregistrée dans la Banque.
 import { isHeic, heicToJpeg } from '@/lib/heic'
+import { spoofSeedFor } from '@/lib/spoofUnique'
+import { reserveSpoofCopies } from '@/lib/spoofSeq'
 import { folderTree, listBankFolders } from '@/lib/bankFolders'
 import { BankFolderOptions, useBankModels } from '@/components/BankFolderOptions'
 import { niceBase } from '@/lib/niceTitle'
@@ -227,13 +229,19 @@ export function Workspace({ theme, user, org, tool, label, desc, icon, a, b, onN
             const sOpts = { intensity, gps: gpsFor(gpsCity), device: device === 'none' ? null : device }
             if (tool === 'remix' || tool === 'spoof' || imgTool) {
               const nV = copiesOf(v.id)
+              // Spoof : numéros de variante jamais repris pour ce média (gardés sur sa ligne de la Banque), et le
+              // numéro fixe les réglages — deux variantes d'un même fichier ne sont jamais pareilles (spoofUnique.ts).
+              // Le remix garde son tirage au hasard (couleurs, vitesse… : bien plus de réglages).
+              const uniq = tool !== 'remix'
+              const first = uniq ? (await reserveSpoofCopies(v.id, nV)).first : 1
               for (let k = 0; k < nV; k++) {
                 if (R.isCancelled()) break
                 setPhase(`${vt} · variante ${k + 1}/${nV}`); setStep(0)
-                const seed = Math.random() * 1000 + 1
-                if (imgTool) await save(`${vt} · v${k + 1}`, await runImageSpoof(bytes, { seed, ...sOpts }), 'jpg')
-                else if (tool === 'remix') await save(`${vt} · v${k + 1}`, await runRemix(bytes, seed, hooks, { ...sOpts, toggles }))
-                else await save(`${vt} · v${k + 1}`, await runSpoof(bytes, seed, hooks, sOpts))
+                const no = first + k
+                const seed = uniq ? spoofSeedFor(v.title, no, imgTool ? 'image' : 'video', intensity) : Math.random() * 1000 + 1
+                if (imgTool) await save(`${vt} · v${no}`, await runImageSpoof(bytes, { seed, ...sOpts }), 'jpg')
+                else if (tool === 'remix') await save(`${vt} · v${no}`, await runRemix(bytes, seed, hooks, { ...sOpts, toggles }))
+                else await save(`${vt} · v${no}`, await runSpoof(bytes, seed, hooks, sOpts))
               }
             } else if (tool === 'montage') {
               setPhase(`${vt} · découpe…`)

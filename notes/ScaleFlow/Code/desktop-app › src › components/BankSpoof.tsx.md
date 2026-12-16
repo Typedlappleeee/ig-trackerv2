@@ -11,5 +11,6 @@ Fichier `desktop-app/src/components/BankSpoof.tsx`
 
 - [[ScaleFlow Link]]
 - [[Onglet Genjutsu]]
+- [[Spoof — jamais deux copies pareilles]]
 
 ← [[Fichiers du code]]
