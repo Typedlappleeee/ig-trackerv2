@@ -12,6 +12,7 @@ import { generateMarketCtas } from './lib/ctaMarkets'
 import { onAccountsSeen, sameUsername } from './lib/iremotechVision'
 import { parseSeen, applyRead, devEntries, worthSaving } from './lib/irtSeen'
 import { parseRepostState } from './lib/irtWinnerRepost'
+import { parseGate } from './lib/irtStoryGate'
 import { recalSeen } from './lib/irtAccounts'
 import type { IrtJob } from './lib/iremotech'
 
@@ -128,6 +129,8 @@ type RoutineBridge = {
   /** winners repostés chaque jour (programme serveur VERSION 16+) */
   wrreposts?: () => Promise<unknown>
   wrrepostMark?: (list: { user: string; dev: string; at: number }[]) => Promise<void>
+  wrstorygate?: () => Promise<unknown>
+  wrstoryok?: (list: { user: string; at: number; views: number; code?: string }[]) => Promise<void>
 }
 /** Ligne partagée des stats → { compte : stats } (la ligne est rangée telle quelle, ou sous `stats`). */
 const statsMap = (raw: unknown): Record<string, { recent?: { at: number; views: number; code?: string }[] }> | null => {
@@ -145,6 +148,7 @@ rb.irtBuildRoutine = async (def: RoutineDef) => {
     ...(typeof rb.wrread === 'function' && typeof rb.wrsetconts === 'function' ? { read: (d: string) => rb.wrread!(d), saveConts: (d: string, l: string[]) => rb.wrsetconts!(d, l) } : {}),
     ...(typeof rb.wrseen === 'function' ? { seen: () => rb.wrseen!() } : {}),
     ...(typeof rb.wrigstats === 'function' ? { stats: async () => statsMap(await rb.wrigstats!()) } : {}),
+    ...(typeof rb.wrstorygate === 'function' ? { storyGate: async () => parseGate(await rb.wrstorygate!()), ...(typeof rb.wrstoryok === 'function' ? { markStoryOk: (l: { user: string; at: number; views: number; code?: string }[]) => rb.wrstoryok!(l) } : {}) } : {}),
     ...(typeof rb.wrreposts === 'function' && typeof rb.wrrepostMark === 'function' ? { reposts: async () => parseRepostState(await rb.wrreposts!()), markReposts: (l: { user: string; dev: string; at: number }[]) => rb.wrrepostMark!(l) } : {}),
     city: m => locToServer(pickCity(m)),
     // textes générés avec le prompt gardé dans la routine (posé dans le navigateur du serveur le temps de la génération)

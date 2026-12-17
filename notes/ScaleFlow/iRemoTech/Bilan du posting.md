@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[iRemoTech sur serveur]] · [[Suivi des comptes]] · [[Compte plus détecté sur son iPhone depuis 48…]] · [[Liens CTA automatiques]]
+- Voir aussi : [[iRemoTech sur serveur]] · [[Suivi des comptes]] · [[Compte plus détecté sur son iPhone depuis 48…]] · [[Story CTA seulement sur les comptes éligibles]]
 - Fichiers : `desktop-app/src/lib/irtDayReport.ts`, `desktop-app/src/components/IrtDayReport.tsx`, `desktop-app/public/irt-worker/worker.mjs`, `desktop-app/scripts/i18n-reviewed.json`, `desktop-app/src/pages/BlowAutoPilot.tsx`

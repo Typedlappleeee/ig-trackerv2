@@ -21,5 +21,6 @@ Fichier `desktop-app/public/irt-worker/worker.mjs`
 - [[Preset « 🧪 trials des meilleures vidéos »]]
 - [[Winner reposté chaque jour, en premier, tant…]]
 - [[Statut Instagram des comptes]]
+- [[Story CTA seulement sur les comptes éligibles]]
 
 ← [[Fichiers du code]]

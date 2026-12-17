@@ -7,6 +7,7 @@
 import type { Market } from './captionMarkets'
 import { isSpoofCopy } from './bankSpaces'
 import { dueToday, winnerFolder, userOf, type RepostState } from './irtWinnerRepost'
+import { harvestGate, gateTargets, gateNote, gateNone, type StoryGate } from './irtStoryGate'
 import { autoLink, domainFor } from './irtLinks'
 import { parseTeam, accountMarket, type IrtTeam } from './irtTeam'
 import { scanDrift, refineDrift, accountAddedAt, accountFirstSeenAt } from './irtAccounts'
@@ -309,6 +310,11 @@ export interface RoutineEnv {
    *  la routine poste comme avant, sans winner) */
   reposts?: () => Promise<RepostState | null>
   markReposts?: (list: { user: string; dev: string; at: number }[]) => Promise<void>
+  /** Story CTA réservée aux comptes éligibles (un Reel au seuil de vues, acquis à vie — irtStoryGate.ts) : réglage partagé
+   *  de l'espace et note des comptes trouvés éligibles — programme serveur VERSION 25+ (sinon absents : la routine publie
+   *  sur tous ses comptes, comme avant) */
+  storyGate?: () => Promise<StoryGate | null>
+  markStoryOk?: (list: { user: string; at: number; views: number; code?: string }[]) => Promise<void>
   rnd?: () => number
 }
 const isVideo = (r: BankRowLite) => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(r.storage_path ?? r.file_url ?? '')
@@ -400,6 +406,29 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
     if (list.length) phones.push({ dev: p.dev, name: p.name, targets: list, ...(fresh.length ? { newSkipped: fresh } : {}), ...(p.folder ? { folder: p.folder } : {}) })
   }
   if (!phones.length) throw new Error(tooNewN ? `les ${tooNewN} compte(s) visés ont été ajoutés depuis moins de 24 h : rien à poster pour l’instant` : 'aucun compte connu sur les iPhones de la routine (relance « Détecter »)')
+  // Story CTA : seulement les comptes ÉLIGIBLES quand la règle de l'espace est activée (un Reel au seuil de vues, acquis
+  // à vie). Les autres sont laissés de côté et dits au journal ; aucun éligible = passage sans rien publier.
+  const gateNotes = new Map<string, string[]>()
+  if (def.kind === 'story' && env.storyGate) {
+    const gate0 = await env.storyGate().catch(() => null)
+    if (gate0?.on) {
+      const stats = (env.stats ? await env.stats().catch(() => null) : null) ?? {}
+      const gate = harvestGate(gate0, stats, now0)
+      const fresh = Object.keys(gate.ok).filter(u => !gate0.ok[u])
+      if (fresh.length) await env.markStoryOk?.(fresh.map(u => ({ user: u, ...gate.ok[u] }))).catch(() => undefined)
+      let wantedN = 0
+      const lost: string[] = []   // comptes des iPhones qui n'ont AUCUN compte éligible (iPhone retiré du passage)
+      for (let i = phones.length - 1; i >= 0; i--) {
+        const p = phones[i], { keep, held } = gateTargets(gate, p.targets, u => stats[u])
+        wantedN += p.targets.length
+        if (!held.length) continue
+        if (keep.length) { phones[i] = { ...p, targets: keep }; gateNotes.set(p.dev, [gateNote(held, gate.min)]) }
+        else { phones.splice(i, 1); lost.unshift(...held) }
+      }
+      if (!phones.length) throw new Error(gateNone(wantedN, gate.min))
+      if (lost.length) gateNotes.set(phones[0].dev, [...(gateNotes.get(phones[0].dev) ?? []), gateNote(lost, gate.min)])
+    }
+  }
   const skippedOf = (p: { newSkipped?: string[] }) => p.newSkipped ? { newSkipped: p.newSkipped } : {}
 
   if (def.kind === 'warmup') {
@@ -545,5 +574,6 @@ export async function buildRoutinePlan(def: RoutineDef, env: RoutineEnv): Promis
   if (noFolder) failed.push(`📁 ${noFolder} iPhone(s) sans dossier de la Banque : sautés`)
   if (!all.length) throw new Error(failed.join(' · ') || 'rien à poster')
   if (failed.length) all[0] = { ...all[0], notes: [...(all[0].notes ?? []), ...failed] }
+  if (gateNotes.size) for (let i = 0; i < all.length; i++) { const n = gateNotes.get(all[i].dev); if (n) all[i] = { ...all[i], notes: [...(all[i].notes ?? []), ...n] } }
   return { kind: def.kind === 'story' ? 'story' : 'reel', opts: def.opts, phones: all }
 }

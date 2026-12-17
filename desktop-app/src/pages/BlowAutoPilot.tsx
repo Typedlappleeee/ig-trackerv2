@@ -43,6 +43,8 @@ import IrtTrialRelaunch, { type TrialReel } from '@/components/IrtTrialRelaunch'
 import { prepareTrialFolder } from '@/lib/irtTrialPrep'
 import { cachedProMarks, pullProMarks, saveProMark } from '@/lib/irtProStore'
 import { cachedBioMarks, pullBioMarks, saveBioMark } from '@/lib/irtBioStore'
+import { eligible, harvestGate, gateTargets, gateNote, gateNoneLog, gateUser, type StoryGate } from '@/lib/irtStoryGate'
+import { cachedGate, pullGate, saveGate } from '@/lib/irtStoryGateStore'
 import type { BioMarks } from '@/lib/irtBioLink'
 import { fetchGms, gmsOf, type GmsMap } from '@/lib/gmsLinks'
 import { bioLinkKey } from '@/lib/irtBioLink'
@@ -346,6 +348,10 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
   const [seenSt, setSeenSt] = useState<SeenState | null>(null)   // comptes vus à l'écran (ligne partagée __sf_seen__)
   const autoSynced = useRef(new Map<string, number>())   // « iPhone:heure de la lecture » → fois recalé tout seul (3 au plus par lecture)
   const repostRef = useRef(repostState); repostRef.current = repostState
+  // Story CTA réservée aux comptes éligibles : réglage commun à l'espace + comptes éligibles à vie (irtStoryGate.ts)
+  const [storyGate, setStoryGate] = useState<StoryGate>(() => cachedGate(teamScope))
+  const gateRef = useRef(storyGate); gateRef.current = storyGate
+  const editGate = (fn: (g: StoryGate) => StoryGate) => { const g = fn(gateRef.current); setStoryGate(g); void saveGate(teamScope, g).then(x => setStoryGate(prev => sameJson(prev, x) ? prev : x)) }
   useEffect(() => {
     let alive = true
     const pull = () => void pullReposts(teamScope).then(st => { if (alive && st) setRepostState(st) }, () => undefined)
@@ -358,10 +364,16 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     const pull = () => {
       void pullProMarks(teamScope).then(m => { if (alive && m) setProMarks(m) }, () => undefined)
       void pullBioMarks(teamScope).then(m => { if (alive && m) setBioMarks(prev => sameJson(prev, m) ? prev : m) }, () => undefined)
+      void pullGate(teamScope).then(g => { if (alive && g) setStoryGate(prev => sameJson(prev, g) ? prev : g) }, () => undefined)
     }
     pull(); const t = setInterval(pull, 5 * 60_000)
     return () => { alive = false; clearInterval(t) }
   }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // un compte qui vient de faire un Reel au seuil est noté éligible pour toujours (les stats ne gardent que 12 Reels)
+  useEffect(() => {
+    const g = harvestGate(gateRef.current, igstats, Date.now())
+    if (g !== gateRef.current) { gateRef.current = g; setStoryGate(g); void saveGate(teamScope, g).then(x => setStoryGate(prev => sameJson(prev, x) ? prev : x)) }
+  }, [igstats]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let alive = true
     const pull = () => void pullIgStatus(teamScope).then(st => { if (!alive) return; setStatusReady(true); if (st) setIgStatusShared(cur => mergeStatus(cur, st)) }, () => { if (alive) setStatusReady(true) })
@@ -1233,7 +1245,20 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
     // celui de son iPhone (vu le 04/12/2026 : un compte USA allait recevoir une description du marché France)
     const capOf = (dev: string, c: string): Market => over ? marketOf(dev, c) : capMarket
     const onSrv = over ? over.where === 'server' : serverMode
-    const { sel, selConts } = targetsOf(only)
+    let { sel, selConts } = targetsOf(only)
+    // Story CTA réservée aux comptes éligibles (règle de l'espace) : les autres sont laissés de côté, dits au journal.
+    // Une routine fait ce tri à CHAQUE passage, sur le serveur (buildRoutinePlan) : rien à trier ici pour elle.
+    const gateHeld: string[] = []
+    if (kind === 'story' && storyGate.on && !(!over && serverMode && (repeatOn || everyOn))) {
+      const s2 = new Set<string>(), c2: Record<string, Set<string>> = {}
+      for (const dev of sel) {
+        const { keep, held } = gateTargets(storyGate, [...(selConts[dev] ?? [])], u => igstats[u])
+        gateHeld.push(...held)
+        if (keep.length) { s2.add(dev); c2[dev] = new Set(keep) }
+      }
+      if (!s2.size && gateHeld.length) { setLogs([gateNoneLog(gateHeld.length, storyGate.min)]); return }
+      sel = s2; selConts = c2
+    }
     const totalJobs = [...sel].reduce((n, d) => n + (selConts[d]?.size ?? 0), 0)
     const failed: Record<string, Set<string>> = {}
     const fail = (dev: string, c: string) => { (failed[dev] ??= new Set()).add(c) }
@@ -1434,6 +1459,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
 
     // winners repostés aujourd'hui : notés dès le lancement (une fois par jour et par compte, quelle que soit la session)
     if (winJobs) editReposts(st => Object.entries(winFor).reduce((acc, [k, w]) => recordRepost(acc, w.user, k.split('::')[0], Date.now()), st))
+    if (gateHeld.length) push(gateNote(gateHeld, storyGate.min))
     // ☁ Sur le serveur : la session part dans la file, un serveur ScaleFlow la fait tourner (ce PC peut être éteint)
     if (onSrv) {
       const plan: ServerPlan = {
@@ -3002,7 +3028,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
           <StepHead n={2} title="Quelles photos et quel lien ?" sub="Chaque container publie une Story avec une photo tirée au hasard et son lien sticker." />
           {sourceRow('story')}
           {storySrc.mode === 'folder' && <p style={{ margin: '0 0 12px', fontSize: 12, color: MUTED }}>Au lancement, toutes les copies du dossier sont prises (y compris les nouvelles) : les moins publiées passent en premier, sans doublon.</p>}
-          <p style={{ margin: '0 0 12px', fontSize: 12, color: MUTED }}>🛡 Seules les copies spoofées (« photo · copie 1 »…) sont publiées, puis mises à la corbeille (7 jours). Un original n’est jamais publié ni supprimé : sans copie, la photo est laissée de côté. Quand la dernière copie est publiée, de nouvelles copies sont refaites à partir de l’original.</p>
+          <p style={{ margin: '0 0 12px', fontSize: 12, color: MUTED }}>🛡 Seules les copies spoofées (« photo · copie 1 »…) sont publiées, puis mises à la corbeille (7 jours). Un original n’est jamais publié ni supprimé : sans copie, la photo est laissée de côté. Quand la dernière copie est publiée, le journal le dit : refais des copies dans la Banque (« Spoofer en copies »).</p>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', margin: '0 0 12px' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: INK, cursor: 'pointer' }}>
               <input type="checkbox" checked={storyUnique} disabled={running} onChange={e => { setStoryUnique(e.target.checked); try { localStorage.setItem('sf-irt-story-unique', e.target.checked ? '1' : '0') } catch { /* noop */ } }} />
@@ -3025,6 +3051,32 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
               ))}
             </div>
           )}
+          {/* Story CTA réservée aux comptes éligibles : réglage commun à l'espace (routines et presets compris) — irtStoryGate.ts */}
+          {(() => {
+            const on = storyGate.on
+            const picked = [...sel].flatMap(d => [...(selConts[d] ?? [])]).filter(c => c.startsWith('@'))
+            const okN = picked.filter(c => eligible(storyGate, c, igstats[gateUser(c)])).length
+            return <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', margin: '0 0 14px', padding: '12px 14px', borderRadius: 12, border: on ? `1px solid ${GOLD}` : '1px dashed rgba(233,196,106,0.45)', background: on ? 'rgba(233,196,106,0.09)' : 'rgba(233,196,106,0.03)' }}>
+              <input type="checkbox" id="sf-story-gate" checked={on} disabled={running} onChange={e => { const v = e.target.checked; editGate(g => ({ ...g, on: v, at: Date.now() })) }} style={{ width: 18, height: 18, marginTop: 1, accentColor: GOLD, cursor: running ? 'not-allowed' : 'pointer', flex: '0 0 auto' }} />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <label htmlFor="sf-story-gate" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', cursor: running ? 'not-allowed' : 'pointer' }}>
+                  <b style={{ fontSize: 14, fontWeight: 700, color: INK }}>✅ Story CTA seulement sur les comptes éligibles</b>
+                  <span style={{ padding: '1px 8px', borderRadius: 99, fontSize: 11, fontWeight: 700, color: on ? '#0A0A0B' : MUTED, background: on ? GOLD : 'rgba(255,255,255,0.06)' }}>{on ? 'Activé' : 'Désactivé'}</span>
+                </label>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6, fontSize: 12.5, lineHeight: 1.5, color: MUTED }}>
+                  <span>Un compte devient éligible dès qu’un de ses Reels atteint</span>
+                  <input type="number" min={1} step={100} key={storyGate.min} defaultValue={storyGate.min} disabled={running} aria-label="Vues minimum d’un Reel pour rendre le compte éligible"
+                    onBlur={e => { const v = Math.round(Number(e.target.value)); if (v >= 1 && v !== storyGate.min) editGate(g => ({ ...g, min: v, at: Date.now() })); else e.target.value = String(storyGate.min) }}
+                    style={{ ...inp, width: 92, height: 28 }} />
+                  <span>vues, et il le reste à vie.</span>
+                  <Hint t="Tant qu’un compte n’a pas fait un Reel à ce nombre de vues, il ne reçoit pas de Story CTA : il est laissé de côté et le journal le dit. Dès qu’un de ses Reels atteint le seuil, il est noté éligible pour toujours, même si ce Reel sort ensuite de ses derniers posts. Réglage commun à toute l’équipe : il vaut aussi pour les routines et les presets du serveur. Un container de jailbreak, sans nom de compte, n’est pas filtré." />
+                </span>
+                {picked.length > 0 && <span style={{ display: 'block', marginTop: 6, fontSize: 12.5, lineHeight: 1.5, color: on ? GOLD : INK }}>
+                  {on ? `${okN} compte(s) coché(s) sur ${picked.length} recevront la Story CTA` : `${okN} compte(s) coché(s) sur ${picked.length} sont éligibles`}
+                </span>}
+              </span>
+            </div>
+          })()}
           {/* Liens automatiques : un domaine réglé une fois → chaque compte a domaine/nomducompte, nouveaux comptes compris */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 6px' }}>
             <span style={{ ...lbl, margin: 0 }}>Domaines des liens CTA, par groupe et par marché</span>

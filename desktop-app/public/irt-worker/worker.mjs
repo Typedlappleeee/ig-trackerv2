@@ -31,7 +31,7 @@ const ORIGIN = (process.env.SF_ORIGIN || 'https://scaleflow.company').replace(/\
 const MAX_RUNS = Math.max(1, Number(process.env.MAX_RUNS) || 4)
 const WORKER_ID = process.env.WORKER_ID || hostname()
 const IRT = 'https://api.iremotech.com/v1'
-const VERSION = '24'
+const VERSION = '25'
 const db = createClient(URL_, KEY, { auth: { persistSession: false } })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const now = () => new Date().toISOString()
@@ -485,6 +485,29 @@ async function routinePage() {
     }
     st.at = Date.now()
     await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!routineRow.org_id, device_id: '__sf_reposts__', accounts: st, updated_at: now() }, { onConflict: 'scope_id,device_id' })
+  })
+  // Story CTA réservée aux comptes éligibles (ligne __sf_storyok__ : réglage de l'espace + comptes éligibles à vie) :
+  // la page moteur lit l'état, puis note les comptes qu'elle vient de trouver éligibles dans les stats
+  await page.exposeFunction('wrstorygate', async () => {
+    const { data } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', routineRow.org_id ?? routineRow.user_id).eq('device_id', '__sf_storyok__').maybeSingle()
+    return data?.accounts ?? null
+  })
+  await page.exposeFunction('wrstoryok', async list => {
+    if (!Array.isArray(list) || !list.length) return
+    const scope_id = routineRow.org_id ?? routineRow.user_id
+    const { data, error } = await db.from('iremotech_device_meta').select('accounts').eq('scope_id', scope_id).eq('device_id', '__sf_storyok__').maybeSingle()
+    // sans la ligne (règle jamais réglée dans cet espace) : rien à noter
+    if (error || !data?.accounts || typeof data.accounts !== 'object') return
+    const st = { ...data.accounts, ok: { ...(data.accounts.ok || {}) } }
+    let added = 0
+    for (const e of list.slice(0, 1000)) {
+      const u = String(e?.user || '').replace(/^@/, '').trim().toLowerCase()
+      if (!u || st.ok[u] || !(Number(e.at) > 0)) continue
+      st.ok[u] = { at: Number(e.at), views: Math.max(0, Math.round(Number(e.views) || 0)), ...(typeof e.code === 'string' && e.code ? { code: e.code } : {}) }
+      added++
+    }
+    if (!added) return
+    await db.from('iremotech_device_meta').upsert({ scope_id, is_org: !!routineRow.org_id, device_id: '__sf_storyok__', accounts: st, updated_at: now() }, { onConflict: 'scope_id,device_id' })
   })
   await page.goto(`${ORIGIN}/irt-worker.html?v=${Date.now()}`, { waitUntil: 'load' })
   await page.waitForFunction(() => window.irtReady === true, null, { timeout: 120000 })

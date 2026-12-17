@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[Liens CTA automatiques]] · [[iRemoTech sur serveur]] · [[Série « toutes les X heures, N fois »]] · [[Statut Instagram des comptes]]
+- Voir aussi : [[Story CTA seulement sur les comptes éligibles]] · [[Liens CTA automatiques]] · [[iRemoTech sur serveur]] · [[Série « toutes les X heures, N fois »]]
 - Fichiers : `desktop-app/src/lib/irtPresets.ts`, `desktop-app/src/lib/irtBestTrials.ts`, `desktop-app/src/lib/irtRoutine.ts`, `desktop-app/public/irt-worker/worker.mjs`

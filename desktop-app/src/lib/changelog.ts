@@ -12,6 +12,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-17',
+    date: '2026-12-17',
+    title: { fr: 'Story CTA : seulement les comptes éligibles', en: 'CTA Story: eligible accounts only' },
+    items: {
+      fr: [
+        'Nouvelle règle, à activer dans l’écran Story CTA : la Story CTA ne part que sur les comptes qui ont déjà fait un Reel à 2 000 vues (seuil réglable). Un compte qui l’atteint reste éligible à vie.',
+        'Les comptes pas encore éligibles sont laissés de côté et le journal le dit. La règle est commune à toute l’équipe et vaut aussi pour les routines et les presets du serveur.',
+        'Désactivée par défaut : sans rien toucher, la Story CTA part sur tous les comptes cochés, comme avant.',
+      ],
+      en: [
+        'New rule, to turn on in the CTA Story screen: the CTA Story only goes to accounts that have already made a Reel with 2,000 views (adjustable threshold). An account that reaches it stays eligible for good.',
+        'Accounts not yet eligible are left aside and the log says so. The rule is shared by the whole team and also applies to server routines and presets.',
+        'Off by default: if you change nothing, the CTA Story goes to every checked account, as before.',
+      ],
+    },
+  },
+  {
     id: '2026-12-16b',
     date: '2026-12-16',
     title: { fr: 'Banque : chaque vidéo a son nom', en: 'Bank: each video has its own name' },

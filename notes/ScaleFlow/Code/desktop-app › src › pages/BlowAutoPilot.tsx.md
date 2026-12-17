@@ -26,5 +26,6 @@ Fichier `desktop-app/src/pages/BlowAutoPilot.tsx`
 - [[Comptes frères du même iPhone]]
 - [[Winner reposté chaque jour, en premier, tant…]]
 - [[Statut Instagram des comptes]]
+- [[Story CTA seulement sur les comptes éligibles]]
 
 ← [[Fichiers du code]]

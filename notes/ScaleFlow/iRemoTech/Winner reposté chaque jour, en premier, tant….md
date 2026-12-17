@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[Liens CTA automatiques]] · [[iRemoTech sur serveur]] · [[Statut Instagram des comptes]] · [[Compte plus détecté sur son iPhone depuis 48…]]
+- Voir aussi : [[Liens CTA automatiques]] · [[iRemoTech sur serveur]] · [[Statut Instagram des comptes]] · [[Story CTA seulement sur les comptes éligibles]]
 - Fichiers : `desktop-app/src/lib/irtWinnerRepost.ts`, `desktop-app/src/lib/irtRepostStore.ts`, `desktop-app/src/pages/BlowAutoPilot.tsx`, `desktop-app/public/irt-worker/worker.mjs`

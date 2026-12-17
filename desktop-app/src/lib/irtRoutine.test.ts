@@ -173,6 +173,30 @@ describe('routines : plan d’un passage', () => {
     const plan = await buildRoutinePlan({ ...def, kind: 'story', story }, env([img('o1', 'cta 1'), img('c', 'cta 2 · copie 1')], { containers: async () => ['@a'] }))
     expect(plan.phones[0].jobs[0].vids[0].id).toBe('c')
   })
+  it('Story CTA réservée aux comptes éligibles : seuls ceux qui ont un Reel au seuil (ou déjà notés à vie) la reçoivent', async () => {
+    const img = (id: string, title: string): BankRowLite => ({ id, title, storage_path: `p/${id}.jpg`, file_url: null, used_count: 0 })
+    const rows = [img('c1', 'p · copie 1'), img('c2', 'p · copie 2'), img('c3', 'p · copie 3')]
+    const story = { links: {}, defaultLink: 'https://l.ink/x', texts: { mode: 'list' as const, list: [] } }
+    const stats = async () => ({ neuf: { recent: [{ at: 1, views: 3000, code: 'R1' }] }, faible: { recent: [{ at: 1, views: 120 }] } })
+    const gateOn = async () => ({ on: true, min: 2000, at: 1, ok: { vieux: { at: 1, views: 2100 } } })
+    const marked: unknown[] = []
+    const plan = await buildRoutinePlan({ ...def, kind: 'story', story }, env(rows, { containers: async () => ['@vieux', '@neuf', '@faible'], stats, storyGate: gateOn, markStoryOk: async l => { marked.push(...l) } }))
+    expect(plan.phones[0].jobs.map(j => j.container).sort()).toEqual(['@neuf', '@vieux'])
+    expect((plan.phones[0].notes ?? []).join(' ')).toContain('1 compte(s) pas encore éligible(s) à la Story CTA (aucun Reel à 2 000 vues) : @faible')
+    // le compte trouvé éligible dans les stats est noté pour toujours
+    expect(marked).toEqual([{ user: 'neuf', at: expect.any(Number), views: 3000, code: 'R1' }])
+    // aucun compte éligible : rien n'est publié, la raison est dite
+    await expect(buildRoutinePlan({ ...def, kind: 'story', story }, env(rows, { containers: async () => ['@faible', '@inconnu'], stats, storyGate: gateOn })))
+      .rejects.toThrow(/aucun des 2 compte\(s\) visés n’est éligible à la Story CTA/)
+    // règle coupée, ou programme serveur trop ancien (pas de lecture du réglage) : tous les comptes, comme avant
+    const off = await buildRoutinePlan({ ...def, kind: 'story', story }, env(rows, { containers: async () => ['@faible', '@inconnu'], stats, storyGate: async () => ({ on: false, min: 2000, at: 1, ok: {} }) }))
+    expect(off.phones[0].jobs).toHaveLength(2)
+    const old = await buildRoutinePlan({ ...def, kind: 'story', story }, env(rows, { containers: async () => ['@faible', '@inconnu'], stats }))
+    expect(old.phones[0].jobs).toHaveLength(2)
+    // un Reel (pas une Story) n'est jamais filtré par cette règle
+    const reel = await buildRoutinePlan({ ...def, kind: 'reel' }, env([vid('v1', 'a'), vid('v2', 'b')], { containers: async () => ['@faible', '@inconnu'], stats, storyGate: gateOn }))
+    expect(reel.phones[0].jobs).toHaveLength(2)
+  })
   it('Story CTA : lien AUTOMATIQUE domaine/nomducompte pour les comptes sans lien écrit à la main (nouveaux comptes compris)', async () => {
     const img = (id: string, title: string): BankRowLite => ({ id, title, storage_path: `p/${id}.jpg`, file_url: null, used_count: 0 })
     const rows = [img('c1', 'photo · copie 1'), img('c2', 'photo · copie 2'), img('c3', 'photo · copie 3')]

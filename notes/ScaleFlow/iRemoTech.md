@@ -45,5 +45,6 @@ Automatisation des iPhones : posting, Story CTA, setup, lien en bio, serveur, ro
 - [[« Reposter en Trial » — marché des…]]
 - [[Winner reposté chaque jour, en premier, tant…]]
 - [[Statut Instagram des comptes]]
+- [[Story CTA seulement sur les comptes éligibles]]
 
 ← [[🏠 Accueil]]

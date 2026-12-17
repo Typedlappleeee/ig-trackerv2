@@ -5463,6 +5463,11 @@ export const EN: Dict = {
     "Combien de Reels et de Story CTA ont été publiés, par groupe": "How many Reels and CTA Stories were posted, per group",
     "Chaque vidéo reçoit un nom à elle (« nom (2) », « nom (3) »…) et chaque copie est rangée avec sa vidéo, reconnue à l’image. Une copie qu’on ne reconnaît pas avec certitude reste sous l’ancien nom. Seuls des noms changent : aucun fichier n’est modifié ni supprimé.": "Each video gets its own name (“name (2)”, “name (3)”…) and each copy is filed with its video, recognised from its picture. A copy that cannot be recognised for sure stays under the old name. Only names change: no file is modified or deleted.",
     "Séparer les vidéos": "Separate the videos",
+    "✅ Story CTA seulement sur les comptes éligibles": "✅ CTA Story only on eligible accounts",
+    "Un compte devient éligible dès qu’un de ses Reels atteint": "An account becomes eligible as soon as one of its Reels reaches",
+    "Vues minimum d’un Reel pour rendre le compte éligible": "Minimum views of a Reel to make the account eligible",
+    "Tant qu’un compte n’a pas fait un Reel à ce nombre de vues, il ne reçoit pas de Story CTA : il est laissé de côté et le journal le dit. Dès qu’un de ses Reels atteint le seuil, il est noté éligible pour toujours, même si ce Reel sort ensuite de ses derniers posts. Réglage commun à toute l’équipe : il vaut aussi pour les routines et les presets du serveur. Un container de jailbreak, sans nom de compte, n’est pas filtré.": "Until an account has made a Reel with this many views, it gets no CTA Story: it is left aside and the log says so. As soon as one of its Reels reaches the threshold, it is marked eligible for good, even if that Reel later drops out of its latest posts. Shared by the whole team: it also applies to server routines and presets. A jailbreak container, with no account name, is not filtered.",
+    "🛡 Seules les copies spoofées (« photo · copie 1 »…) sont publiées, puis mises à la corbeille (7 jours). Un original n’est jamais publié ni supprimé : sans copie, la photo est laissée de côté. Quand la dernière copie est publiée, le journal le dit : refais des copies dans la Banque (« Spoofer en copies »).": "🛡 Only spoofed copies (“photo · copy 1”…) are posted, then moved to the bin (7 days). An original is never posted or deleted: with no copy, the photo is left aside. When the last copy is posted, the log says so: make new copies in the Bank (“Spoof into copies”).",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],
@@ -7295,5 +7300,10 @@ export const EN: Dict = {
     ["{0} changement(s) de nom refusé(s) par la Banque", "{0} rename(s) refused by the Bank"],
     ["Séparation des vidéos… {0} / {1}", "Separating the videos… {0} / {1}"],
     ["⚠ {0} nom(s) porté(s) par plusieurs vidéos différentes : leurs copies sont mélangées dans la même pile.", "⚠ {0} name(s) shared by several different videos: their copies are mixed in the same stack."],
+    ["⏸ {0} compte(s) pas encore éligible(s) à la Story CTA (aucun Reel à {1} vues) : {2}{3}", "⏸ {0} account(s) not yet eligible for the CTA Story (no Reel at {1} views): {2}{3}"],
+    ["⚠ Story CTA : aucun des {0} compte(s) cochés n’est éligible (il faut un Reel à {1} vues) : rien à publier", "⚠ CTA Story: none of the {0} checked account(s) is eligible (a Reel at {1} views is needed): nothing to post"],
+    ["aucun des {0} compte(s) visés n’est éligible à la Story CTA (il faut un Reel à {1} vues) : rien à publier", "none of the {0} targeted account(s) is eligible for the CTA Story (a Reel at {1} views is needed): nothing to post"],
+    ["{0} compte(s) coché(s) sur {1} recevront la Story CTA", "{0} of {1} checked account(s) will get the CTA Story"],
+    ["{0} compte(s) coché(s) sur {1} sont éligibles", "{0} of {1} checked account(s) are eligible"],
   ],
 }

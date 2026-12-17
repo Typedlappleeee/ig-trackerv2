@@ -181,6 +181,8 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/lib/irtServerSession.ts` — [[Passage en compte professionnel]] · [[iRemoTech sur serveur]] · [[Statut Instagram des comptes]]
 - `desktop-app/src/lib/irtStats.ts` — [[Stats Instagram]] · [[API des stats au choix - HikerAPI - Trendlytic]]
 - `desktop-app/src/lib/irtStatusGate.ts` — [[Statut Instagram des comptes]]
+- `desktop-app/src/lib/irtStoryGate.ts` — [[Story CTA seulement sur les comptes éligibles]]
+- `desktop-app/src/lib/irtStoryGateStore.ts` — [[Story CTA seulement sur les comptes éligibles]]
 - `desktop-app/src/lib/irtTeam.ts` — [[Création de comptes]] · [[Presets de lancement]]
 - `desktop-app/src/lib/irtTrialPrep.ts` — [[« 🧪 Reposter en Trial »]] · [[Spoof — jamais deux copies pareilles]]
 - `desktop-app/src/lib/irtVisible.ts` — [[iRemoTech reste monté]]

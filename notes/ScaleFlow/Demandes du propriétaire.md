@@ -8,6 +8,10 @@ source: CLAUDE.md
 Les demandes citées dans la doc, de la plus récente à la plus ancienne.
 
 
+## 17/12/2026
+
+- « pour Story CTA, mettre les CTA que sur les comptes éligibles — compte éligible = compte ayant fait un Reel à + 2k vues — une fois fait, le compte est éligible et poste des Stories à vie » → [[Story CTA seulement sur les comptes éligibles]]
+
 ## 16/12/2026
 
 - « faut que ça soit jamais la même » → [[Spoof — jamais deux copies pareilles]]
