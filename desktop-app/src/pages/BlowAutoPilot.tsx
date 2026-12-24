@@ -164,7 +164,7 @@ function Toggle({ on, onClick, label, sub }: { on: boolean; onClick: () => void;
 
 /** Même contenu (petits objets : liste des iPhones, comptes, liens). */
 const sameJson = (a: unknown, b: unknown) => { try { return JSON.stringify(a) === JSON.stringify(b) } catch { return false } }
-export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgState; tab?: IrtTab; onTab?: (t: IrtTab) => void }) {
+export function BlowAutoPilot({ user, org, tab, onTab, isSuperAdmin = false }: { user: User; org: OrgState; tab?: IrtTab; onTab?: (t: IrtTab) => void; /** admin ScaleFlow : seul à pouvoir cacher un Reel de la vue Reels */ isSuperAdmin?: boolean }) {
   const { currentOrg } = org
   const irt = useIremotech(user, org)
   setContainerScope(currentOrg?.id ?? null, user.id)   // containers partagés de l'espace courant
@@ -2830,6 +2830,7 @@ export function BlowAutoPilot({ user, org, tab, onTab }: { user: User; org: OrgS
         </div>
       })()}
       {curTab === 'resultats' && <IrtResults scope={teamScope} igstats={igstats} loading={!dataReady} reading={statsProg}
+        canHideReels={isSuperAdmin}
         hideDevices={new Set(devices.filter(d => kindOf(d.public_id) === 'jb').map(d => d.public_id))}
         accounts={followedAccounts()} entries90={resEntries} lastStory={team.lastStory} byName={myName} onLaunch={launchOn} onLink={setLink} onStatus={irt.key ? readStatusNow : undefined} statusRun={statusRun}
         onRefreshStats={(only, api) => refreshIgStats(true, only, api)} onTrial={running ? undefined : setTrialReel}

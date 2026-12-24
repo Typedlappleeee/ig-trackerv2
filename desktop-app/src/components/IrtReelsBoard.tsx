@@ -7,7 +7,7 @@ import type { IgStat } from '@/lib/irtStats'
 import type { WinArchive } from '@/lib/irtWinners'
 import { shortNum } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
-import { TIERS, tierOf, collectReels, needsReread, marketReport, reportText, reelUrl, BAD_LABEL, type ReelAccount, type TierKey, type MarketReport } from '@/lib/irtReels'
+import { TIERS, tierOf, collectReels, needsReread, marketReport, reportText, reelUrl, BAD_LABEL, type ReelAccount, type ReelRow, type TierKey, type MarketReport } from '@/lib/irtReels'
 import { toast } from '@/lib/ui'
 import { CrmSkeleton, ReadingNote } from '@/components/IrtCrm'
 import CopyIgLink from '@/components/CopyIgLink'
@@ -21,7 +21,11 @@ function lsGet(k: string, d: string): string { try { return localStorage.getItem
 function lsSet(k: string, v: string) { try { localStorage.setItem(k, v) } catch { /* noop */ } }
 const mLabel = (m: Market | null) => m ? MARKETS.find(x => x.k === m)?.label ?? m.toUpperCase() : 'Sans marché'
 
-export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, onRefresh, loading, reading, onTrial, reposting }: {
+export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, onRefresh, loading, reading, onTrial, reposting, hidden, onHide }: {
+  /** codes des Reels cachés par un admin ScaleFlow (super-admin) : ils ne s'affichent pour personne et sortent des chiffres et du rapport */
+  hidden?: ReadonlySet<string>
+  /** cacher / réafficher un Reel — donné aux ADMINS SCALEFLOW (super-admins) seulement : sans lui, ni bouton « Cacher » ni liste des Reels cachés */
+  onHide?: (code: string, on: boolean) => void
   /** winners repostés chaque jour, par code du Reel (nombre de reposts, arrêté ou non) */
   reposting?: Record<string, { n: number; done: boolean }>
   /** reposter un Reel en Reels d'essai (bouton « 🧪 Reposter en Trial » sous chaque Reel, doré sur un Reel à palier) */
@@ -38,14 +42,17 @@ export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, on
   const [sort, setSort] = useState(() => lsGet('sf-irt-reels-sort', 'views'))
   const [more, setMore] = useState(60)
   const [dead, setDead] = useState<Set<string>>(new Set())   // miniatures dont le lien a expiré
+  const [showHidden, setShowHidden] = useState(false)        // admins : la liste des Reels cachés, repliée d'origine
   const P = PERIODS.find(p => p.k === period) ?? PERIODS[0]
   // la période part de l'heure d'ouverture de la page, arrondie à la minute (sinon la liste serait recalculée sans cesse)
   const since = useMemo(() => Math.floor(Date.now() / 60_000) * 60_000 - P.h * 3600_000, [P.h, igstats]) // eslint-disable-line react-hooks/exhaustive-deps
-  const rows = useMemo(() => collectReels(accounts, igstats, since, wins), [accounts, igstats, since, wins])
+  const rows = useMemo(() => collectReels(accounts, igstats, since, wins, hidden), [accounts, igstats, since, wins, hidden])
+  // Reels cachés de la période, pour les admins seulement (les remettre) : jamais calculés pour un membre
+  const hiddenRows = useMemo(() => onHide && hidden?.size ? collectReels(accounts, igstats, since, wins).filter(r => hidden.has(r.code)) : [], [accounts, igstats, since, wins, hidden, !!onHide]) // eslint-disable-line react-hooks/exhaustive-deps
   const reports = useMemo(() => {
     const ms = [...MARKETS.map(m => m.k as Market), null].filter(m => accounts.some(a => (a.market ?? null) === m))
-    return ms.map(m => marketReport(m, accounts, igstats, since, wins))
-  }, [accounts, igstats, since, wins])
+    return ms.map(m => marketReport(m, accounts, igstats, since, wins, hidden))
+  }, [accounts, igstats, since, wins, hidden])
   const count = (k: TierKey) => rows.filter(r => tierOf(r.views)?.k === k).length
   const minViews = tier ? TIERS.find(t => t.k === tier)!.min : 0
   const shown = rows.filter(r => r.views >= minViews).sort((a, b) => sort === 'new' ? b.at - a.at : b.views - a.views || b.at - a.at)
@@ -67,6 +74,45 @@ export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, on
   )
   const setT = (k: TierKey | '') => { const v = tier === k ? '' : k; setTier(v); lsSet('sf-irt-reels-tier', v) }
 
+  // carte d'un Reel — une fonction appelée ({card(r)}), jamais un composant défini ici ; `off` = Reel caché (liste des admins)
+  const card = (r: ReelRow, off = false) => {
+    const t = off ? null : tierOf(r.views)
+    const img = r.thumb && !dead.has(r.code) ? r.thumb : null
+    return (
+      <a key={r.code} href={reelUrl(r.code)} target="_blank" rel="noreferrer" className="pol-card" title="Ouvrir le Reel sur Instagram"
+        style={{ display: 'block', textDecoration: 'none', borderRadius: 12, overflow: 'hidden', background: '#0E0E10', opacity: off ? 0.55 : 1, border: `1px solid ${t ? `${t.color}99` : EDGE}`, boxShadow: t?.k === 't100' ? `0 0 0 1px ${t.color}55, 0 10px 30px -14px ${t.color}` : 'none' }}>
+        <div style={{ position: 'relative', aspectRatio: '9 / 14', background: 'linear-gradient(160deg, #1A1A1F, #101013)' }}>
+          {img
+            ? <img src={img} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setDead(d => new Set(d).add(r.code))} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+            : <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 26, opacity: 0.35 }}>🎬</span>}
+          {t && <span style={{ position: 'absolute', top: 7, left: 7, fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 6, color: '#0A0A0B', background: t.color }}>{t.k === 't100' ? `🏆 ${t.label}` : t.label}</span>}
+
+          <span style={{ position: 'absolute', top: 7, right: 7, fontSize: 10.5, fontWeight: 600, padding: '2px 6px', borderRadius: 6, color: '#fff', background: 'rgba(0,0,0,0.55)' }}>{ago(new Date(r.at).toISOString()).replace(/^il y a /, '')}</span>
+          {off && <span style={{ position: 'absolute', top: 7, left: 7, fontSize: 10.5, fontWeight: 700, padding: '2px 7px', borderRadius: 6, color: '#fff', background: 'rgba(0,0,0,0.6)' }}>🙈 caché</span>}
+          <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '22px 9px 7px', background: 'linear-gradient(180deg, transparent, rgba(0,0,0,0.85))' }}>
+            <span style={{ display: 'block', fontSize: 19, fontWeight: 800, color: t?.color ?? '#fff', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>{shortNum(r.views)}</span>
+            <span style={{ display: 'block', fontSize: 10.5, color: 'rgba(255,255,255,0.75)' }}>{`vues${r.likes != null ? ` · ♥ ${shortNum(r.likes)}` : ''}${r.comments != null ? ` · 💬 ${shortNum(r.comments)}` : ''}`}</span>
+          </span>
+          {onHide && <button type="button" aria-label={off ? 'Réafficher ce Reel' : 'Cacher ce Reel'}
+            title={off ? 'Réafficher ce Reel : il revient dans la vue, les chiffres et le rapport, pour toute l’équipe' : 'Cacher ce Reel : il ne s’affiche plus ici, pour toute l’équipe (rien n’est supprimé sur Instagram). Réservé aux admins ScaleFlow.'}
+            onClick={e => { e.preventDefault(); e.stopPropagation(); onHide(r.code, !off) }}
+            style={{ position: 'absolute', right: 6, bottom: 6, width: 30, height: 30, borderRadius: 99, cursor: 'pointer', display: 'grid', placeItems: 'center', fontSize: 14, lineHeight: 1, padding: 0, color: '#fff', background: 'rgba(0,0,0,0.6)', border: '1px solid rgba(255,255,255,0.28)' }}>{off ? '↩' : '🙈'}</button>}
+        </div>
+        <div style={{ padding: '7px 9px 9px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+            <span data-no-tr style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: INK, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>@{r.username}</span>
+            <CopyIgLink name={r.username} />
+          </div>
+          <div style={{ fontSize: 11, color: DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><span data-no-tr>{r.phone}</span>{r.market ? ` · ${mLabel(r.market)}` : ''}</div>
+          {!off && reposting?.[r.code] && <div title={reposting[r.code].done ? 'Ce winner n’est plus reposté (reposts sans résultat, ou arrêté à la main)' : 'Winner du compte : reposté chaque jour en premier, tant qu’il marche'} style={{ marginTop: 5, fontSize: 11.5, fontWeight: 650, color: reposting[r.code].done ? MUTED : GOLD }}>{reposting[r.code].done ? `🔁 reposts arrêtés (${reposting[r.code].n})` : reposting[r.code].n ? `🔁 reposté chaque jour · ${reposting[r.code].n} fait(s)` : '🔁 à reposter chaque jour'}</div>}
+          {!off && onTrial && <button type="button" title="Reposte ce Reel sur ce compte en Reel d’essai (Trial) : tu choisis le nombre de trials, ScaleFlow fait une copie différente pour chacun"
+            onClick={e => { e.preventDefault(); e.stopPropagation(); onTrial({ code: r.code, username: r.username, device: r.device, views: r.views, market: r.market }) }}
+            style={{ marginTop: 7, width: '100%', height: 28, borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 650, whiteSpace: 'nowrap', ...(t ? { color: '#0A0A0B', background: GOLD, border: 'none' } : { color: INK, background: 'rgba(255,255,255,0.05)', border: `1px solid ${EDGE}` }) }}>🧪 Reposter en Trial</button>}
+        </div>
+      </a>
+    )
+  }
+
   // stats partagées pas encore arrivées : pas de Reels provisoires (miniatures et vues changeaient 2 secondes plus tard)
   if (loading) return <CrmSkeleton rows={5} label="Chargement des Reels et de leurs vues…" />
   return (
@@ -81,6 +127,8 @@ export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, on
           <option value="views">Tri : les plus vus</option>
           <option value="new">Tri : les plus récents</option>
         </select>
+        {onHide && hiddenRows.length > 0 && <button onClick={() => setShowHidden(v => !v)} title="Reels cachés par un admin ScaleFlow : ils ne s’affichent pour personne et ne comptent plus dans les chiffres ni dans le rapport"
+          style={{ ...FIELD, cursor: 'pointer', color: showHidden ? INK : MUTED }}>{showHidden ? `🙈 Replier les ${hiddenRows.length} caché(s)` : `🙈 ${hiddenRows.length} caché(s) · Afficher`}</button>}
         <span style={{ marginLeft: 'auto', fontSize: 12, color: DIM }}>{reading ? <ReadingNote r={reading} /> : lastRead ? `Stats lues ${ago(lastRead)}` : 'Stats jamais lues'}</span>
         {onRefresh && <button onClick={onRefresh} disabled={busy} style={{ ...FIELD, cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.6 : 1 }}>{busy ? 'Lecture…' : '↻ Relire les stats'}</button>}
       </div>
@@ -131,40 +179,20 @@ export default function IrtReelsBoard({ accounts, igstats, wins, busy, error, on
       {!shown.length && <div style={{ padding: '26px 14px', borderRadius: 14, border: `1px dashed ${FIELD_EDGE}`, textAlign: 'center', fontSize: 13, color: MUTED }}>{loading ? 'Chargement…' : tier ? 'Aucun Reel à ce palier sur la période.' : 'Aucun Reel publié sur la période (ou stats pas encore lues).'}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
-        {shown.slice(0, more).map(r => {
-          const t = tierOf(r.views)
-          const img = r.thumb && !dead.has(r.code) ? r.thumb : null
-          return (
-            <a key={r.code} href={reelUrl(r.code)} target="_blank" rel="noreferrer" className="pol-card" title="Ouvrir le Reel sur Instagram"
-              style={{ display: 'block', textDecoration: 'none', borderRadius: 12, overflow: 'hidden', background: '#0E0E10', border: `1px solid ${t ? `${t.color}99` : EDGE}`, boxShadow: t?.k === 't100' ? `0 0 0 1px ${t.color}55, 0 10px 30px -14px ${t.color}` : 'none' }}>
-              <div style={{ position: 'relative', aspectRatio: '9 / 14', background: 'linear-gradient(160deg, #1A1A1F, #101013)' }}>
-                {img
-                  ? <img src={img} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setDead(d => new Set(d).add(r.code))} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-                  : <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontSize: 26, opacity: 0.35 }}>🎬</span>}
-                {t && <span style={{ position: 'absolute', top: 7, left: 7, fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 6, color: '#0A0A0B', background: t.color }}>{t.k === 't100' ? `🏆 ${t.label}` : t.label}</span>}
-
-                <span style={{ position: 'absolute', top: 7, right: 7, fontSize: 10.5, fontWeight: 600, padding: '2px 6px', borderRadius: 6, color: '#fff', background: 'rgba(0,0,0,0.55)' }}>{ago(new Date(r.at).toISOString()).replace(/^il y a /, '')}</span>
-                <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '22px 9px 7px', background: 'linear-gradient(180deg, transparent, rgba(0,0,0,0.85))' }}>
-                  <span style={{ display: 'block', fontSize: 19, fontWeight: 800, color: t?.color ?? '#fff', fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>{shortNum(r.views)}</span>
-                  <span style={{ display: 'block', fontSize: 10.5, color: 'rgba(255,255,255,0.75)' }}>{`vues${r.likes != null ? ` · ♥ ${shortNum(r.likes)}` : ''}${r.comments != null ? ` · 💬 ${shortNum(r.comments)}` : ''}`}</span>
-                </span>
-              </div>
-              <div style={{ padding: '7px 9px 9px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                  <span data-no-tr style={{ flex: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, color: INK, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>@{r.username}</span>
-                  <CopyIgLink name={r.username} />
-                </div>
-                <div style={{ fontSize: 11, color: DIM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><span data-no-tr>{r.phone}</span>{r.market ? ` · ${mLabel(r.market)}` : ''}</div>
-                {reposting?.[r.code] && <div title={reposting[r.code].done ? 'Ce winner n’est plus reposté (reposts sans résultat, ou arrêté à la main)' : 'Winner du compte : reposté chaque jour en premier, tant qu’il marche'} style={{ marginTop: 5, fontSize: 11.5, fontWeight: 650, color: reposting[r.code].done ? MUTED : GOLD }}>{reposting[r.code].done ? `🔁 reposts arrêtés (${reposting[r.code].n})` : reposting[r.code].n ? `🔁 reposté chaque jour · ${reposting[r.code].n} fait(s)` : '🔁 à reposter chaque jour'}</div>}
-                {onTrial && <button type="button" title="Reposte ce Reel sur ce compte en Reel d’essai (Trial) : tu choisis le nombre de trials, ScaleFlow fait une copie différente pour chacun"
-                  onClick={e => { e.preventDefault(); e.stopPropagation(); onTrial({ code: r.code, username: r.username, device: r.device, views: r.views, market: r.market }) }}
-                  style={{ marginTop: 7, width: '100%', height: 28, borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 650, whiteSpace: 'nowrap', ...(t ? { color: '#0A0A0B', background: GOLD, border: 'none' } : { color: INK, background: 'rgba(255,255,255,0.05)', border: `1px solid ${EDGE}` }) }}>🧪 Reposter en Trial</button>}
-              </div>
-            </a>
-          )
-        })}
+        {shown.slice(0, more).map(r => card(r))}
       </div>
       {shown.length > more && <div style={{ textAlign: 'center', marginTop: 14 }}><button onClick={() => setMore(n => n + 120)} style={{ ...FIELD, cursor: 'pointer' }}>{`Afficher plus (${shown.length - more} restants)`}</button></div>}
+      {onHide && showHidden && hiddenRows.length > 0 && (
+        <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${EDGE}` }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+            <span style={{ fontSize: 13.5, fontWeight: 700, color: INK }}>{`🙈 Reels cachés (${hiddenRows.length})`}</span>
+            <span style={{ fontSize: 12, color: DIM }}>visibles par les admins ScaleFlow seulement · ↩ pour en réafficher un</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 12 }}>
+            {hiddenRows.slice(0, 120).map(r => card(r, true))}
+          </div>
+        </div>
+      )}
       <div style={{ marginTop: 12, fontSize: 12, color: DIM }}>Paliers : <span style={{ color: TIERS[2].color }}>10k+</span> · <span style={{ color: TIERS[1].color }}>50k+</span> · <span style={{ color: TIERS[0].color }}>🏆 100k+</span> · miniature pour tous les Reels de moins de 72 h et pour les winners · clique un Reel pour l’ouvrir sur Instagram</div>
     </div>
   )

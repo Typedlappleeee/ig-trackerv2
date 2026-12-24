@@ -12,6 +12,9 @@ import IrtReelsBoard from '@/components/IrtReelsBoard'
 import IrtDayReport from '@/components/IrtDayReport'
 import type { WinnerState } from '@/lib/irtWinnerRepost'
 import { pullWinners, saveWinners, harvestWinners, type WinArchive } from '@/lib/irtWinners'
+import { setHidden, hiddenCodes, mergeHidden, sameHidden, type HiddenReels } from '@/lib/irtHiddenReels'
+import { cachedHidden, pullHidden, saveHidden } from '@/lib/irtHiddenReelsStore'
+import { toast } from '@/lib/ui'
 import IrtCrm, { type StatusRun } from '@/components/IrtCrm'
 
 const GOLD = '#E9C46A', INK = '#EDEDEF', MUTED = '#8B8B94', DIM = '#6E6E78', OK = '#4ADE80', BAD = '#F87171'
@@ -51,7 +54,8 @@ const TABLE_WRAP: CSSProperties = { borderRadius: 14, border: `1px solid ${EDGE}
 const FIELD: CSSProperties = { height: 34, padding: '0 11px', borderRadius: 9, background: FIELD_BG, border: `1px solid ${FIELD_EDGE}`, color: INK, fontSize: 13 }
 type Acc = { name: string; device: string; phone: string; group?: string | null; days?: number | null; exact?: boolean; isNew?: boolean; fresh?: boolean; market?: Market | null }   // fresh = ajouté il y a moins de 24 h ; market = marché du compte (le sien, sinon celui de son iPhone)
 
-export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink, onStatus, statusRun, onTrial, reposting, repostOf, onStopRepost, lastStory }: {
+export default function IrtResults({ scope, igstats = {}, accounts = [], onRefreshStats, hideDevices, loading = false, reading = null, entries90, byName, onLaunch, onLink, onStatus, statusRun, onTrial, reposting, repostOf, onStopRepost, lastStory, canHideReels = false }: {
+  canHideReels?: boolean                // admins ScaleFlow (super-admins) : cacher un Reel de la vue Reels (pour toute l'équipe) et le remettre
   lastStory?: Record<string, number>   // Story CTA notées dans les réglages d'équipe (bilan du posting)
   reposting?: Record<string, { n: number; done: boolean }>   // winners repostés chaque jour, par code du Reel
   repostOf?: (user: string) => WinnerState | undefined
@@ -93,6 +97,27 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
     setWins(next)
     if (changed) void saveWinners(scope, next).then(w => { winsRef.current = w; setWins(w) }, () => undefined)
   }, [igstats, loading, winsPulled])   // eslint-disable-line react-hooks/exhaustive-deps
+  // Reels cachés de la vue Reels (liste de l'espace, irtHiddenReels.ts) : lus pour tout le monde, modifiés par les admins ScaleFlow
+  const [hidden, setHiddenList] = useState<HiddenReels>(() => cachedHidden(scope))
+  const hiddenRef = useRef<HiddenReels>(hidden)
+  const putHidden = (h: HiddenReels) => { if (sameHidden(h, hiddenRef.current)) return; hiddenRef.current = h; setHiddenList(h) }
+  useEffect(() => {
+    let alive = true
+    putHidden(cachedHidden(scope))
+    void pullHidden(scope).then(h => { if (alive && h) putHidden(h) }, () => undefined)
+    return () => { alive = false }
+  }, [scope.orgId, scope.userId])   // eslint-disable-line react-hooks/exhaustive-deps
+  const hiddenSet = useMemo(() => hiddenCodes(hidden), [hidden])
+  const hideReel = (code: string, on: boolean) => {
+    const next = setHidden(hiddenRef.current, code, on)
+    if (next === hiddenRef.current) return
+    putHidden(next)
+    toast(on ? 'Reel caché pour toute l’équipe' : 'Reel réaffiché pour toute l’équipe', 'ok')
+    void saveHidden(scope, next).then(saved => {
+      if (!saved) { toast('Pas enregistré pour l’équipe (connexion ?) : le changement n’est gardé que sur ce navigateur', 'bad'); return }
+      putHidden(mergeHidden(saved, hiddenRef.current))   // un autre Reel caché pendant l'enregistrement est gardé
+    })
+  }
   const [view, setView] = useState<'crm' | 'day' | 'reels' | 'auto'>(() => { const v = lsGet<string>('sf-irt-res-view', 'crm'); return v === 'reels' || v === 'auto' || v === 'day' ? v : 'crm' })
   const [period, setPeriod] = useState(() => { try { return localStorage.getItem('sf-irt-res-period') ?? '7' } catch { return '7' } })
   const [phone, setPhone] = useState('')
@@ -197,7 +222,7 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
         <IrtDayReport scope={scope} loading={loading} reading={reading} igstats={igstats} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} entries={entries90 ?? entries} lastStory={lastStory} onLaunch={onLaunch} />
       )}
       {view === 'reels' && (
-        <IrtReelsBoard onTrial={onTrial} reposting={reposting} loading={loading} reading={reading} igstats={igstats} wins={wins} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} busy={statsBusy} error={statsErr}
+        <IrtReelsBoard hidden={hiddenSet} onHide={canHideReels ? hideReel : undefined} onTrial={onTrial} reposting={reposting} loading={loading} reading={reading} igstats={igstats} wins={wins} accounts={accounts.filter(a => match(a.name, a.phone, a.market))} busy={statsBusy} error={statsErr}
           onRefresh={refresh} />
       )}
       {view === 'crm' && (

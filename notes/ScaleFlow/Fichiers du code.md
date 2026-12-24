@@ -10,6 +10,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 ## (racine)
 
 - `ScaleFlow.html` — [[Listes gardées pour le propriétaire]]
+- `_pv.html` — [[Espaces (desktop-app, refonte du 02-12-2026)]]
 - `esm.sh` — [[Listes gardées pour le propriétaire]]
 - `three.js` — [[Listes gardées pour le propriétaire]]
 - `version.json` — [[Page publique]]
@@ -20,7 +21,6 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 
 ## desktop-app
 
-- `desktop-app/_pv.html` — [[Espaces (desktop-app, refonte du 02-12-2026)]]
 - `desktop-app/index.html` — [[Page publique]]
 - `desktop-app/irt-worker.html` — [[iRemoTech sur serveur]]
 - `desktop-app/vercel.json` — [[ScaleFlow Link]]
@@ -69,7 +69,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 
 ## desktop-app/src
 
-- `desktop-app/src/App.tsx` — [[Navigation]] · [[Téléphone]] · [[Mise à jour pendant qu'un onglet est ouvert]] · [[Performance — règles]] · [[VA création]] · [[« Voir l'appli comme… »]]
+- `desktop-app/src/App.tsx` — [[Navigation]] · [[Téléphone]] · [[Mise à jour pendant qu'un onglet est ouvert]] · [[Performance — règles]] · [[Vue « 🏆 Reels » - cacher un Reel]] · [[VA création]]
 - `desktop-app/src/Shell.tsx` — [[Navigation]] · [[Menu (Shell)]] · [[Téléphone]] · [[Un lien par page]] · [[VA création]]
 - `desktop-app/src/irtWorker.ts` — [[Compte plus détecté sur son iPhone depuis 48…]] · [[iRemoTech sur serveur]]
 - `desktop-app/src/main.tsx` — [[Desktop vs Web — the key architectural split]]
@@ -89,7 +89,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/components/IrtCtaDomains.tsx` — [[Liens CTA automatiques]]
 - `desktop-app/src/components/IrtDayReport.tsx` — [[Bilan du posting]]
 - `desktop-app/src/components/IrtPresets.tsx` — [[Presets de lancement]]
-- `desktop-app/src/components/IrtReelsBoard.tsx` — [[Copier le lien d'un compte]] · [[Stats Instagram]]
+- `desktop-app/src/components/IrtReelsBoard.tsx` — [[Copier le lien d'un compte]] · [[Stats Instagram]] · [[Vue « 🏆 Reels » - cacher un Reel]]
 - `desktop-app/src/components/IrtResults.tsx` — [[Page Résultats]] · [[API des stats au choix - HikerAPI - Trendlytic]]
 - `desktop-app/src/components/IrtRoutineInfo.tsx` — [[Fiche d'une routine]]
 - `desktop-app/src/components/IrtServerDay.tsx` — [[Suivi des comptes]]
@@ -115,7 +115,7 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/lib/bankSplit.test.ts` — [[Vidéos différentes sous le même nom]]
 - `desktop-app/src/lib/bankSplit.ts` — [[Vidéos différentes sous le même nom]]
 - `desktop-app/src/lib/captionMarkets.ts` — [[Création de comptes]]
-- `desktop-app/src/lib/changelog.ts` — [[Data & auth]]
+- `desktop-app/src/lib/changelog.ts` — [[Vue « 🏆 Reels » - cacher un Reel]] · [[Data & auth]]
 - `desktop-app/src/lib/claude.ts` — [[Conventions]]
 - `desktop-app/src/lib/credits.ts` — [[Data & auth]]
 - `desktop-app/src/lib/duoplus.ts` — [[DuoPlus (téléphones virtuels, accès Blowsome…]]
@@ -154,6 +154,8 @@ Chaque fichier cité dans la doc, avec les notes qui en parlent.
 - `desktop-app/src/lib/irtDayReport.ts` — [[Bilan du posting]]
 - `desktop-app/src/lib/irtDetect.test.ts` — [[Comptes frères du même iPhone]]
 - `desktop-app/src/lib/irtFileNames.ts` — [[iRemoTech sur serveur]]
+- `desktop-app/src/lib/irtHiddenReels.ts` — [[Vue « 🏆 Reels » - cacher un Reel]]
+- `desktop-app/src/lib/irtHiddenReelsStore.ts` — [[Vue « 🏆 Reels » - cacher un Reel]]
 - `desktop-app/src/lib/irtIgMissing.test.ts` — [[Instagram plus installé sur l'iPhone]] · [[Profil d'Instagram, nouvelle mise en page]]
 - `desktop-app/src/lib/irtIgStatus.ts` — [[Statut Instagram des comptes]]
 - `desktop-app/src/lib/irtIgStatusStore.ts` — [[Statut Instagram des comptes]]

@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[Équipe & rôles]]
-- Voir aussi : [[Qui vit où]] · [[Navigation]] · [[Téléphone]] · [[Page « références » des modèles]]
+- Voir aussi : [[Qui vit où]] · [[Navigation]] · [[Téléphone]] · [[Vue « 🏆 Reels » - cacher un Reel]]
 - Fichiers : `desktop-app/src/lib/teamRoles.ts`, `desktop-app/src/App.tsx`, `desktop-app/src/Shell.tsx`, `desktop-app/api/_bank.js`, `desktop-app/api/duoplus.js`, `desktop-app/api/fb.js`, `desktop-app/api/link.js`, `desktop-app/api/v1-tools.js`, `supabase/migrations/20261206_va_creation.sql`

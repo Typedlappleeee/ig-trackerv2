@@ -31,6 +31,14 @@ describe('Reels de la période', () => {
     expect(r.map(x => x.code)).toEqual(['AAAAA2', 'BBBBB1', 'AAAAA1'])
     expect(r[0].thumb).toContain('cdninstagram.com')
   })
+  it('Reels cachés par l’équipe : laissés de côté, les autres ne bougent pas', () => {
+    expect(collectReels(accounts, stats, now - 72 * H, undefined, new Set(['AAAAA2'])).map(x => x.code)).toEqual(['BBBBB1', 'AAAAA1'])
+    expect(collectReels(accounts, stats, now - 72 * H, undefined, new Set()).map(x => x.code)).toEqual(['AAAAA2', 'BBBBB1', 'AAAAA1'])
+    // un winner sorti des 12 derniers Reels, repris de l'historique, se cache aussi
+    const wins = { OLDWIN: { u: 'lina', at: now - 10 * H, views: 70_000, seen: now } }
+    expect(collectReels(accounts, stats, now - 24 * H, wins).map(x => x.code)).toEqual(['OLDWIN', 'BBBBB1', 'AAAAA1'])
+    expect(collectReels(accounts, stats, now - 24 * H, wins, new Set(['OLDWIN'])).map(x => x.code)).toEqual(['BBBBB1', 'AAAAA1'])
+  })
   it('stats lues avant la mise à jour (Reel sans code) → relecture proposée', () => {
     expect(needsReread(accounts, stats)).toBe(true)
     expect(needsReread([acc('@lina', 'fr')], stats)).toBe(false)
@@ -53,6 +61,18 @@ describe('rapport par marché', () => {
     expect(fr).toMatchObject({ accounts: 7, reels: 5, views: 132_180, winners: { t100: 1, t50: 0, t10: 1 } })
     expect(fr.top.map(t => t.code)).toEqual(['WIN001', 'WIN002'])
     expect(marketReport('us', accounts, stats, now - 24 * H).winners).toEqual({ t100: 0, t50: 1, t10: 0 })
+  })
+  it('Reels cachés : sortis des chiffres, des winners et des bonnes nouvelles, sans fausse mauvaise nouvelle', () => {
+    const h = marketReport('fr', accounts, stats, now - 24 * H, undefined, new Set(['WIN001', 'WEAK01']))
+    expect(h).toMatchObject({ accounts: 7, reels: 3, views: 12_140, winners: { t100: 0, t50: 0, t10: 1 } })
+    expect(h.top.map(t => t.code)).toEqual(['WIN002'])
+    expect(h.good).toEqual([{ username: 'win', phone: 'STEVIE1', best: 12_000, reels: 1 }])
+    // « weak » garde sa portée faible, jugée sur ses 2 Reels (dont le caché) ; les mauvaises nouvelles ne changent pas
+    expect(h.bad).toEqual(fr.bad)
+    // le seul Reel d'un compte est caché : il n'est pas dit « aucun Reel publié »
+    const solo = { solo: st('solo', [{ at: now - 2 * H, views: 500, code: 'SOLO01' }]) }
+    expect(marketReport('fr', [acc('@solo', 'fr')], solo, now - 24 * H, undefined, new Set(['SOLO01']))).toMatchObject({ reels: 0, views: 0, bad: [] })
+    expect(marketReport('fr', accounts, stats, now - 24 * H, undefined, new Set())).toEqual(fr)
   })
   it('bonnes nouvelles : compte avec un Reel ≥ 10 000 vues', () => {
     expect(fr.good).toEqual([{ username: 'win', phone: 'STEVIE1', best: 120_000, reels: 2 }])

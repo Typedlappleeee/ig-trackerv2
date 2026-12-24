@@ -29,4 +29,4 @@ Demande du propriétaire : « séparer GeeLark de la Banque, la Banque sert pour
 ## Liens
 
 - Rubrique : [[Espaces & interface]]
-- Fichiers : `desktop-app/src/lib/theme.ts`, `desktop-app/_pv.html`
+- Fichiers : `desktop-app/src/lib/theme.ts`, `_pv.html`

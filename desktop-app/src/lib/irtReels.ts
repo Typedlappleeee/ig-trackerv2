@@ -24,9 +24,10 @@ export const reelUrl = (code: string) => `https://www.instagram.com/reel/${code}
 const userOf = (name: string) => name.replace(/^@/, '').toLowerCase()
 
 /** Reels publiés depuis `since` par ces comptes, les plus vus d'abord (un Reel une seule fois). Les stats lues par une
- *  ancienne version n'ont pas le code du Reel : ces Reels sont ignorés jusqu'à la prochaine lecture. Pure. */
-export function collectReels(accounts: ReelAccount[], stats: Record<string, IgStat>, since: number, wins?: WinArchive): ReelRow[] {
-  const seen = new Set<string>(), out: ReelRow[] = []
+ *  ancienne version n'ont pas le code du Reel : ces Reels sont ignorés jusqu'à la prochaine lecture. `skip` = codes des
+ *  Reels cachés par l'équipe (irtHiddenReels.ts), laissés de côté. Pure. */
+export function collectReels(accounts: ReelAccount[], stats: Record<string, IgStat>, since: number, wins?: WinArchive, skip?: ReadonlySet<string>): ReelRow[] {
+  const seen = new Set<string>(skip ?? []), out: ReelRow[] = []
   const byUser = new Map<string, ReelAccount>()
   for (const a of accounts) {
     const u = userOf(a.name)
@@ -66,10 +67,13 @@ const WEAK_MAX = 300   // « portée faible » : au moins 2 Reels sur la périod
 
 /** Rapport d'un marché sur la période : chiffres, winners, bonnes nouvelles (comptes avec un Reel ≥ 10 000 vues) et
  *  mauvaises nouvelles (compte introuvable, passé en privé, sans Reel publié, ou portée faible). Un compte ajouté il y a
- *  moins de 3 jours (`isNew`) n'est jamais une mauvaise nouvelle. Pure. */
-export function marketReport(market: Market | null, accounts: ReelAccount[], stats: Record<string, IgStat>, since: number, wins?: WinArchive): MarketReport {
+ *  moins de 3 jours (`isNew`) n'est jamais une mauvaise nouvelle. `skip` = Reels cachés par l'équipe : ils sortent des
+ *  chiffres, des winners et des bonnes nouvelles, mais un compte dont le seul Reel est caché n'est pas dit « sans Reel
+ *  publié » pour autant (les mauvaises nouvelles se jugent sur tous ses Reels). Pure. */
+export function marketReport(market: Market | null, accounts: ReelAccount[], stats: Record<string, IgStat>, since: number, wins?: WinArchive, skip?: ReadonlySet<string>): MarketReport {
   const mine = accounts.filter(a => (a.market ?? null) === market)
-  const rows = collectReels(mine, stats, since, wins)
+  const all = collectReels(mine, stats, since, wins)
+  const rows = skip?.size ? all.filter(r => !skip.has(r.code)) : all
   const winners = { t100: 0, t50: 0, t10: 0 } as Record<TierKey, number>
   for (const r of rows) { const t = tierOf(r.views); if (t) winners[t.k]++ }
   const good: MarketReport['good'] = [], bad: BadNews[] = []
@@ -81,12 +85,14 @@ export function marketReport(market: Market | null, accounts: ReelAccount[], sta
     const s = stats[u]
     if (!s) continue                                  // jamais lu : ni bonne ni mauvaise nouvelle
     const own = rows.filter(r => r.username === u), best = own.reduce((m, r) => Math.max(m, r.views), 0)
+    // tous ses Reels, cachés compris : c'est sur eux qu'on juge « sans Reel publié » et « portée faible »
+    const posted = rows === all ? own : all.filter(r => r.username === u), top = posted.reduce((m, r) => Math.max(m, r.views), 0)
     if (s.missing) { bad.push({ username: u, phone: a.phone, why: 'missing', reels: 0, best: 0 }); continue }
     if (best >= 10_000) good.push({ username: u, phone: a.phone, best, reels: own.length })
     if (a.isNew) continue
     if (s.private) bad.push({ username: u, phone: a.phone, why: 'private', reels: own.length, best })
-    else if (!own.length) bad.push({ username: u, phone: a.phone, why: 'silent', reels: 0, best: 0 })
-    else if (own.length >= 2 && best < WEAK_MAX) bad.push({ username: u, phone: a.phone, why: 'weak', reels: own.length, best })
+    else if (!posted.length) bad.push({ username: u, phone: a.phone, why: 'silent', reels: 0, best: 0 })
+    else if (posted.length >= 2 && top < WEAK_MAX) bad.push({ username: u, phone: a.phone, why: 'weak', reels: posted.length, best: top })
   }
   const order = { missing: 0, private: 1, silent: 2, weak: 3 }
   return {

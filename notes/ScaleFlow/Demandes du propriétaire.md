@@ -8,6 +8,10 @@ source: CLAUDE.md
 Les demandes citées dans la doc, de la plus récente à la plus ancienne.
 
 
+## 24/12/2026
+
+- « une option pour supprimer un Reel d'ici pour pas qu'il s'affiche » → [[Vue « 🏆 Reels » - cacher un Reel]]
+
 ## 17/12/2026
 
 - « pour Story CTA, mettre les CTA que sur les comptes éligibles — compte éligible = compte ayant fait un Reel à + 2k vues — une fois fait, le compte est éligible et poste des Stories à vie » → [[Story CTA seulement sur les comptes éligibles]]

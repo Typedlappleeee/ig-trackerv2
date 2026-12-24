@@ -5,7 +5,7 @@ source: CLAUDE.md
 
 # _pv.html
 
-Fichier `desktop-app/_pv.html`
+Fichier `_pv.html`
 
 ## Notes qui en parlent
 

@@ -13,6 +13,7 @@ Fichier `desktop-app/src/App.tsx`
 - [[Téléphone]]
 - [[Mise à jour pendant qu'un onglet est ouvert]]
 - [[Performance — règles]]
+- [[Vue « 🏆 Reels » - cacher un Reel]]
 - [[VA création]]
 - [[« Voir l'appli comme… »]]
 

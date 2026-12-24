@@ -320,7 +320,7 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
     // ── Blowsome (VIP) ──
     : infra === 'blowsome'
     ? (page === 'blowParc' ? <BlowParc user={user} org={org} />
-      : page === 'blowAuto' ? <ErrorBoundary name="iRemoTech" resetPrefix="sf-irt-"><BlowAutoPilot user={user} org={org} /></ErrorBoundary>
+      : page === 'blowAuto' ? <ErrorBoundary name="iRemoTech" resetPrefix="sf-irt-"><BlowAutoPilot user={user} org={org} isSuperAdmin={license.isSuperAdmin} /></ErrorBoundary>
       : page === 'blowDuo' ? <DuoPlus theme={theme} user={user} org={org} />
       : page === 'publish' ? <Publish theme={theme} infra={infra} user={user} org={org} isSuperAdmin={license.isSuperAdmin} onNavigate={nav} />
       : page === 'insights' ? <Placeholder theme={theme} spec={SPECS.insights!} />
@@ -370,7 +370,7 @@ export function AppInner({ user, start }: { user: User; /** aperçu local seulem
         <div style={{ display: irtShown ? 'block' : 'none' }}>
           <IrtVisible.Provider value={irtShown}>
             <Suspense fallback={<PageLoader />}>
-              <ErrorBoundary name="iRemoTech" resetPrefix="sf-irt-"><BlowAutoPilot user={user} org={org}
+              <ErrorBoundary name="iRemoTech" resetPrefix="sf-irt-"><BlowAutoPilot user={user} org={org} isSuperAdmin={license.isSuperAdmin}
                 tab={(IRT_TAB as Record<string, (typeof IRT_TAB)[keyof typeof IRT_TAB]>)[irtShown ? page : irtPage] ?? 'home'}
                 onTab={(t) => setPage(IRT_PAGE[t] as PageKey)} /></ErrorBoundary>
             </Suspense>
