@@ -14,6 +14,7 @@ Fichier `desktop-app/api/iremotech.js`
 - [[Compte derrière un Reel]]
 - [[Stats Instagram]]
 - [[API des stats au choix - HikerAPI - Trendlytic]]
+- [[Stats - HikerAPI sans crédit → Trendlytic…]]
 - [[Statut Instagram des comptes]]
 
 ← [[Fichiers du code]]

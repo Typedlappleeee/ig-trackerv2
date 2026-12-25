@@ -12,6 +12,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    id: '2026-12-25',
+    date: '2026-12-25',
+    title: { fr: 'Stats : plus de faux « compte introuvable »', en: 'Stats: no more false “account not found”' },
+    items: {
+      fr: [
+        'Quand HikerAPI n’a plus de crédit, les comptes ne sont plus affichés « Compte introuvable ». ScaleFlow lit alors les stats par Trendlytic, tout seul (plus lent : environ 1 min pour 2 comptes, 2 jetons par compte).',
+        'Les comptes marqués « introuvables » à tort pendant la panne sont relus automatiquement à l’ouverture de la page. HikerAPI reprend dès qu’il a de nouveau du crédit.',
+      ],
+      en: [
+        'When HikerAPI is out of credit, accounts are no longer shown as “Account not found”. ScaleFlow then reads the stats through Trendlytic on its own (slower: about 1 min for 2 accounts, 2 tokens per account).',
+        'Accounts wrongly marked “not found” during the outage are re-read automatically when the page opens. HikerAPI takes over again as soon as it has credit.',
+      ],
+    },
+  },
+  {
     id: '2026-12-17',
     date: '2026-12-17',
     title: { fr: 'Story CTA : seulement les comptes éligibles', en: 'CTA Story: eligible accounts only' },

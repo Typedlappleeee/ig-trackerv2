@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[Lien en bio]] · [[Compte derrière un Reel]] · [[Stats Instagram]] · [[Statut Instagram des comptes]]
+- Voir aussi : [[Lien en bio]] · [[Stats - HikerAPI sans crédit → Trendlytic…]] · [[Compte derrière un Reel]] · [[Stats Instagram]]
 - Fichiers : `desktop-app/src/components/IrtResults.tsx`, `desktop-app/src/lib/irtStats.ts`, `desktop-app/api/iremotech.js`, `desktop-app/api/_igstat.js`, `desktop-app/api/igstat.test.js`

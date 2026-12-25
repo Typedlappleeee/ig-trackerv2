@@ -14,7 +14,9 @@ export async function irtStats(usernames: unknown[]): Promise<Record<string, any
   await Promise.all(list.map(async u => {
     try {
       const x = await hikerProfile(u)
-      if (!x) { out[u] = { username: u, missing: true, at: new Date().toISOString() }; return }
+      // hikerProfile renvoie null pour un compte inexistant COMME pour un refus du fournisseur (solde épuisé, clé, panne) :
+      // jamais « introuvable » ici (25/12/2026 : solde à zéro → tous les comptes « Compte introuvable »), lecture précédente gardée
+      if (!x) { out[u] = null; return }
       const pk = String(x.pk ?? x.id ?? '')
       const [clips, stories] = await Promise.all([pk ? hikerReels(pk) : null, pk ? hikerGet('/v1/user/stories', { user_id: pk }) : null])
       // deno-lint-ignore no-explicit-any

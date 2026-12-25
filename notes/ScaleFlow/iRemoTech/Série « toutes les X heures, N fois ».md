@@ -10,5 +10,5 @@ source: CLAUDE.md
 ## Liens
 
 - Rubrique : [[iRemoTech]]
-- Voir aussi : [[Preset « 🧪 trials des meilleures vidéos »]] · [[Liens CTA automatiques]] · [[Heures programmées = heure de Paris]] · [[Fiche d'une routine]]
+- Voir aussi : [[Preset « 🧪 trials des meilleures vidéos »]] · [[Liens CTA automatiques]] · [[Heures programmées = heure de Paris]] · [[Stats - HikerAPI sans crédit → Trendlytic…]]
 - Fichiers : `desktop-app/src/lib/irtRoutine.ts`, `desktop-app/src/components/IrtServerRuns.tsx`, `desktop-app/public/irt-worker/worker.mjs`

@@ -15,6 +15,7 @@ Fichier `desktop-app/public/irt-worker/worker.mjs`
 - [[Lien en bio]]
 - [[Page Résultats]]
 - [[Bilan du posting]]
+- [[Stats - HikerAPI sans crédit → Trendlytic…]]
 - [[iRemoTech sur serveur]]
 - [[Série « toutes les X heures, N fois »]]
 - [[Routines - toujours les comptes réels des…]]

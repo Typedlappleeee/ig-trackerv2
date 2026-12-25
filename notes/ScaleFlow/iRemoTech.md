@@ -33,6 +33,7 @@ Automatisation des iPhones : posting, Story CTA, setup, lien en bio, serveur, ro
 - [[Stats Instagram]]
 - [[Vue « 🏆 Reels » - cacher un Reel]]
 - [[API des stats au choix - HikerAPI - Trendlytic]]
+- [[Stats - HikerAPI sans crédit → Trendlytic…]]
 - [[iRemoTech sur serveur]]
 - [[Série « toutes les X heures, N fois »]]
 - [[Fiche d'une routine]]

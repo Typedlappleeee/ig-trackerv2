@@ -11,7 +11,7 @@
 // les octets bruts sur /devices/{id}/media.
 
 import { fetchMediaFollow } from './_ssrf.js'
-import { num, ts, buildStat, fromTrendlytic, bioUrls } from './_igstat.js'
+import { num, ts, buildStat, fromTrendlytic, bioUrls, hikerVerdict } from './_igstat.js'
 import { fetchGmsIndex, gmsLookup, cleanLinkKey } from './_gms.js'
 
 
@@ -151,12 +151,18 @@ export default async (req, res) => {
       if (!chk.ok) return res.status(200).json({ ok: false, error: 'clé iRemoTech refusée' })
       const codes = [...new Set((Array.isArray(req.body?.codes) ? req.body.codes : []).map(c => String(c ?? '').trim()).filter(c => /^[A-Za-z0-9_-]{5,40}$/.test(c)))].slice(0, 10)
       const FAIL = Symbol('fail')
+      // null = réponse NETTE « n'existe pas » (404) ; solde épuisé / clé refusée (401, 402, 403) → `credit` et FAIL
+      let credit = false
       const hget = async (path, params) => {
         for (let a = 0; a < 2; a++) {
+          if (credit) return FAIL
           try {
             const r = await fetch(`https://api.hikerapi.com${path}?${new URLSearchParams(params)}`, { headers: { 'x-access-key': hk, accept: 'application/json' }, signal: AbortSignal.timeout(15000) })
-            if (r.ok) return await r.json().catch(() => null)
-            if (r.status !== 429 && r.status < 500) return null
+            const v = hikerVerdict(r.status)
+            if (v === 'ok') return await r.json().catch(() => FAIL)
+            if (v === 'none') return null
+            if (v === 'credit') { credit = true; return FAIL }
+            if (v === 'fail') return FAIL
           } catch { /* relance */ }
           if (a === 0) await new Promise(r => setTimeout(r, 1500))
         }
@@ -213,12 +219,18 @@ export default async (req, res) => {
       // FAIL = pas de réponse fiable (limite de débit, panne, délai dépassé) : à ne JAMAIS confondre avec « introuvable »
       // (null = réponse nette du fournisseur) — sinon un compte bien vivant passait « Compte introuvable » un jour chargé
       const FAIL = Symbol('fail')
+      // null = réponse NETTE « n'existe pas » (404) ; solde épuisé / clé refusée (401, 402, 403) → `credit` et FAIL
+      let credit = false
       const hget = async (path, params) => {
         for (let a = 0; a < 2; a++) {
+          if (credit) return FAIL
           try {
             const r = await fetch(`https://api.hikerapi.com${path}?${new URLSearchParams(params)}`, { headers: { 'x-access-key': hk, accept: 'application/json' }, signal: AbortSignal.timeout(15000) })
-            if (r.ok) return await r.json().catch(() => null)
-            if (r.status !== 429 && r.status < 500) return null
+            const v = hikerVerdict(r.status)
+            if (v === 'ok') return await r.json().catch(() => FAIL)
+            if (v === 'none') return null
+            if (v === 'credit') { credit = true; return FAIL }
+            if (v === 'fail') return FAIL
           } catch { /* relance */ }
           if (a === 0) await new Promise(r => setTimeout(r, 1500))
         }
@@ -230,8 +242,9 @@ export default async (req, res) => {
         try {
           const p = await hget('/v1/user/by/username', { username: u })
           if (p === FAIL) { stats[u] = null; return }   // la lecture précédente du compte est gardée
+          if (p === null) { stats[u] = { username: u, missing: true, at: new Date().toISOString() }; return }   // 404 : le compte n'existe pas
           const x = p?.user ?? p
-          if (!x || !(x.pk || x.username)) { stats[u] = { username: u, missing: true, at: new Date().toISOString() }; return }
+          if (!x || !(x.pk || x.username)) { stats[u] = null; return }   // réponse sans profil : pas « introuvable », lecture précédente gardée
           const pk = String(x.pk ?? x.id ?? '')
           const [clips, stories] = await Promise.all([pk ? hget('/v1/user/clips/chunk', { user_id: pk }) : null, pk ? hget('/v1/user/stories', { user_id: pk }) : null])
           if (clips === FAIL || stories === FAIL) { stats[u] = null; return }   // Reels / Story pas lus : pas de « 0 Reel » ni de « sans Story » à tort
@@ -245,7 +258,27 @@ export default async (req, res) => {
             reels, { count: st.length, link: hasLink, lastAt: st.length ? Math.max(...st.map(s => ts(s.taken_at))) : null }, now)
         } catch { stats[u] = null }
       }))
-      return res.status(200).json({ ok: true, stats })
+      // solde HikerAPI épuisé (ou clé refusée) : RIEN n'est marqué introuvable ; la page bascule sur Trendlytic (`code`).
+      // `ok` reste vrai avec des stats vides : un onglet resté sur une ancienne version n'écrit alors rien, au lieu de
+      // se replier sur la fonction Supabase (même fournisseur, qui répondrait « introuvable » pour chaque compte).
+      if (credit && !Object.values(stats).some(Boolean)) return res.status(200).json({ ok: true, stats: {}, credit: true, code: 'provider_credit', error: 'HikerAPI : solde épuisé ou clé refusée — aucune stat lue' })
+      return res.status(200).json({ ok: true, stats, ...(credit ? { credit: true } : {}) })
+    }
+    // État des deux API de stats (gratuit : /sys/balance de HikerAPI n'est pas facturé) — la page s'en sert pour savoir
+    // si des « introuvables » récents viennent d'un solde épuisé, et pour basculer sur Trendlytic sans attendre.
+    if (op === 'statsHealth') {
+      const hk = process.env.HIKERAPI_KEY
+      const chk = await fetch(`${BASE}/devices`, { headers: auth, signal: AbortSignal.timeout(15000) })
+      if (!chk.ok) return res.status(200).json({ ok: false, error: 'clé iRemoTech refusée' })
+      let hiker = 'unknown'
+      if (!hk) hiker = 'down'
+      else try {
+        const r = await fetch('https://api.hikerapi.com/sys/balance', { headers: { 'x-access-key': hk, accept: 'application/json' }, signal: AbortSignal.timeout(15000) })
+        const v = hikerVerdict(r.status)
+        if (v === 'credit') hiker = 'down'
+        else if (v === 'ok') { const j = await r.json().catch(() => null); hiker = j && Number.isFinite(Number(j.requests)) ? (Number(j.requests) > 0 ? 'ok' : 'down') : 'unknown' }
+      } catch { /* inconnu */ }
+      return res.status(200).json({ ok: true, hiker, trendlytic: !!process.env.TRENDLYTIC_KEY })
     }
     if (op === 'media') {
       // Deux sources : fileData (base64, fichier PC ≤ ~4 Mo) OU mediaUrl (banque Supabase).

@@ -66,7 +66,7 @@ import { MARKETS, DEFAULT_PROMPTS, marketPrompt, saveMarketPrompt, generateMarke
 import { useConnections } from '@/lib/connections'
 import { startIrtLog, loadIrtResults, aggregateResults, startOfToday, shortNum, type IrtResultEntry } from '@/lib/irtResults'
 import { isSpoofCopy } from '@/lib/bankSpaces'
-import { fetchIgStats, staleAccounts, recentlyTried, mergeStats, loadStatsCache, pullIgStats, saveIgStats, liveViral, type IgStat, type StatsApi } from '@/lib/irtStats'
+import { fetchIgStats, staleAccounts, recentlyTried, triedAt, doubtfulMissing, hasRecentMissing, checkStatsHealth, hikerDownSince, mergeStats, loadStatsCache, pullIgStats, saveIgStats, liveViral, type IgStat, type StatsApi } from '@/lib/irtStats'
 import { listJobs, scanAccountsAndWait, queueAccountScan, stopDevices, releaseDevices, accountStatusAndWait, type IrtJob } from '@/lib/iremotech'
 import { claudeStatus } from '@/lib/claude'
 import { loadDevContainers, saveDevContainers, updateDevContainers, addDevContainer, removeDevContainer, loadStoryLink, saveStoryLink, setContainerScope, pullContainers, subscribeContainers, containersWrittenAt } from '@/lib/irtContainers'
@@ -382,13 +382,21 @@ export function BlowAutoPilot({ user, org, tab, onTab, isSuperAdmin = false }: {
     return () => { alive = false; clearInterval(t); clearTimeout(slow) }
   }, [currentOrg?.id, user.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const teamRef = useRef(team); teamRef.current = team
+  const healthAt = useRef(0)   // dernier contrôle du solde des API de stats (gratuit, au plus toutes les 30 min)
   const refreshIgStats = async (force = false, only?: string[], api: StatsApi = 'hiker'): Promise<number> => {
     if (!irt.key || statsBusy.current) return 0
     // iPhones jailbreak exclus des stats (demande du 27/11/2026)
     const all = (only ?? Object.entries(conts).filter(([d]) => kindOf(d) !== 'jb').flatMap(([, l]) => l)).filter(c => c.startsWith('@'))
     // relit d'abord les stats PARTAGÉES : un compte déjà lu par un collègue (autre PC) aujourd'hui n'est pas relu
     if (!force) { const st = await pullIgStats(teamScope).catch(() => null); if (st) { igRef.current = mergeStats(igRef.current, st); setIgstats(cur => mergeStats(cur, st)) } }
-    const todo = staleAccounts(all, igRef.current, Date.now(), force).filter(u => force || !recentlyTried(u))
+    // Des « introuvables » lus ces dernières 24 h ? On demande au relais si HikerAPI a encore du crédit (gratuit, au plus
+    // toutes les 30 min) : un solde épuisé était lu « compte introuvable » (25/12/2026, les 110 comptes d'un coup).
+    if (!force && api === 'hiker' && hasRecentMissing(all, igRef.current) && Date.now() - healthAt.current > 30 * 60_000) { healthAt.current = Date.now(); await checkStatsHealth(irt.key) }
+    // … ceux lus AVANT le début de la panne sont relus (par Trendlytic, puisque HikerAPI est à sec), même s'ils viennent
+    // d'être essayés ; après un essai raté, pas plus d'une fois par 30 min
+    const down = hikerDownSince(), nowMs = Date.now()
+    const doubt = force ? [] : doubtfulMissing(all, igRef.current, down).filter(u => { const t = triedAt(u); return !t || t < down || nowMs - t > 30 * 60_000 })
+    const todo = [...new Set([...staleAccounts(all, igRef.current, nowMs, force).filter(u => force || !recentlyTried(u)), ...doubt])]
     if (!todo.length) return 0
     statsBusy.current = true
     let done = 0
@@ -402,8 +410,8 @@ export function BlowAutoPilot({ user, org, tab, onTab, isSuperAdmin = false }: {
       void saveIgStats(teamScope, b).then(st => setIgstats(cur => mergeStats(cur, st)))
     }
     try {
-      await fetchIgStats(irt.key, todo, batch => {
-        done = Math.min(todo.length, done + (api === 'trendlytic' ? 2 : 8)); setStatsProg({ done, total: todo.length })
+      await fetchIgStats(irt.key, todo, (batch, asked) => {
+        done = Math.min(todo.length, done + asked); setStatsProg({ done, total: todo.length })
         setIgstats(cur => mergeStats(cur, batch))
         Object.assign(pending, batch); if (++nb % 5 === 0) flush()
       }, api)

@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
-vi.mock('./supabase', () => ({ supabase: {} }))
-import { compactStat, staleAccounts, accountHealth } from './irtStats'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+vi.mock('./supabase', () => ({ supabase: { auth: { getSession: async () => ({ data: { session: null } }) } } }))
+import { compactStat, staleAccounts, accountHealth, fetchIgStats, doubtfulMissing, hasRecentMissing, hikerDown, hikerDownSince, noteHikerDown, noteHikerUp, lastStatsError } from './irtStats'
 
 describe('stats Instagram', () => {
   it('compacte la réponse du relais', () => {
@@ -55,5 +55,92 @@ describe('stats : une fois par jour, viraux dans la fenêtre', async () => {
     const now = Date.now()
     expect(liveViral({ username: 'a', at: '', viral48: [{ code: 'x', views: 9000, at: now - 50 * 3600e3 }, { code: 'y', views: 7000, at: now - 10 * 3600e3 }] }, now).map(v => v.code)).toEqual(['y'])
     expect(liveViral(undefined)).toEqual([])
+  })
+})
+
+describe('HikerAPI sans crédit → Trendlytic', () => {
+  type Call = { url: string; provider: string; users: string[] }
+  let calls: Call[] = []
+  // faux relais : `hiker` et `trend` disent quoi répondre pour un paquet de comptes
+  const serve = (hiker: (u: string[]) => unknown, trend: (u: string[]) => unknown = u => ({ ok: true, stats: Object.fromEntries(u.map(x => [x, { username: x, followers: 10, at: new Date().toISOString() }])) }), fn: (u: string[]) => unknown = () => ({ ok: false })) => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: { body: string }) => {
+      const b = JSON.parse(init.body) as { usernames: string[]; provider?: string }
+      const sup = !String(url).startsWith('/api/iremotech')
+      calls.push({ url: sup ? 'supabase' : 'relais', provider: sup ? 'hiker' : b.provider ?? 'hiker', users: b.usernames })
+      return { json: async () => (sup ? fn(b.usernames) : b.provider === 'trendlytic' ? trend(b.usernames) : hiker(b.usernames)) }
+    }))
+  }
+  const ok = (u: string[]) => ({ ok: true, stats: Object.fromEntries(u.map(x => [x, { username: x, followers: 5, at: new Date().toISOString() }])) })
+  const noCredit = () => ({ ok: true, stats: {}, credit: true, code: 'provider_credit', error: 'HikerAPI : solde épuisé ou clé refusée — aucune stat lue' })
+  beforeEach(() => { calls = []; noteHikerUp() })
+  afterEach(() => { vi.unstubAllGlobals(); noteHikerUp() })
+
+  it('solde épuisé : le paquet refusé et la suite sont relus par Trendlytic, 2 comptes à la fois', async () => {
+    serve(noCredit)
+    const asked: number[] = []
+    const st = await fetchIgStats('k', ['a', 'b', 'c', 'd', 'e'], (_b, n) => asked.push(n))
+    expect(calls.map(c => `${c.provider}:${c.users.join(',')}`)).toEqual(['hiker:a,b,c,d,e', 'trendlytic:a,b', 'trendlytic:c,d', 'trendlytic:e'])
+    expect(Object.keys(st).sort()).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(asked).toEqual([2, 2, 1])            // l'avancement ne compte pas deux fois le paquet refusé
+    expect(lastStatsError).toBeNull()
+    expect(hikerDown()).toBe(true)
+    expect(calls.some(c => c.url === 'supabase')).toBe(false)   // le repli Supabase (même fournisseur) n'est pas appelé
+  })
+  it('tant que la panne est connue, HikerAPI n’est même plus demandé ; il est redemandé au bout de 3 h', async () => {
+    const t0 = Date.parse('2026-12-25T10:00:00Z')
+    noteHikerDown(t0)
+    expect(hikerDown(t0 + 2 * 3600_000)).toBe(true)
+    expect(hikerDown(t0 + 4 * 3600_000)).toBe(false)
+    noteHikerDown()
+    serve(ok)
+    await fetchIgStats('k', ['a', 'b', 'c'])
+    expect(calls.map(c => c.provider)).toEqual(['trendlytic', 'trendlytic'])
+  })
+  it('HikerAPI répond de nouveau : fin de la panne', async () => {
+    noteHikerDown(Date.now() - 4 * 3600_000)    // panne ancienne : on redemande à HikerAPI
+    expect(hikerDownSince()).toBeGreaterThan(0)
+    serve(ok)
+    await fetchIgStats('k', ['a', 'b'])
+    expect(calls.map(c => c.provider)).toEqual(['hiker'])
+    expect(hikerDownSince()).toBe(0)
+  })
+  it('refus en cours de paquet : seuls les comptes pas lus repartent par Trendlytic', async () => {
+    serve(u => ({ ok: true, credit: true, stats: { [u[0]]: { username: u[0], followers: 5, at: new Date().toISOString() }, [u[1]]: null, [u[2]]: null } }))
+    const st = await fetchIgStats('k', ['a', 'b', 'c'])
+    expect(calls.map(c => `${c.provider}:${c.users.join(',')}`)).toEqual(['hiker:a,b,c', 'trendlytic:b,c'])
+    expect(st.a.followers).toBe(5); expect(st.b.followers).toBe(10)
+  })
+  it('Trendlytic sans clé ou sans jetons : on s’arrête, et l’erreur dit les deux pannes', async () => {
+    serve(noCredit, () => ({ ok: false, error: 'Trendlytic : plus de jetons sur la clé' }))
+    const st = await fetchIgStats('k', ['a', 'b', 'c', 'd', 'e', 'f'])
+    expect(st).toEqual({})
+    expect(calls.map(c => c.provider)).toEqual(['hiker', 'trendlytic'])     // pas un appel par paquet
+    expect(lastStatsError).toBe('HikerAPI n’a plus de crédit, et Trendlytic : plus de jetons sur la clé')
+  })
+  it('Trendlytic demandé pour un test : jamais de repli sur HikerAPI', async () => {
+    serve(ok, () => ({ ok: false, error: 'Trendlytic : pas de réponse' }))
+    await fetchIgStats('k', ['a', 'b', 'c'], undefined, 'trendlytic')
+    expect(calls.every(c => c.provider === 'trendlytic')).toBe(true)
+    expect(hikerDown()).toBe(false)
+  })
+  it('repli Supabase : ses « introuvables » ne sont pas gardés (il ne distingue pas un refus du fournisseur)', async () => {
+    serve(() => ({ ok: false, error: 'relais en panne' }), undefined, u => ({ ok: true, stats: { [u[0]]: { username: u[0], missing: true, at: new Date().toISOString() }, [u[1]]: { username: u[1], followers: 7, at: new Date().toISOString() } } }))
+    const st = await fetchIgStats('k', ['a', 'b'])
+    expect(calls.map(c => c.url)).toEqual(['relais', 'supabase'])
+    expect(st).toEqual({ b: expect.objectContaining({ username: 'b', followers: 7 }) })
+  })
+
+  it('« introuvables » douteux : ceux lus dans les 72 h avant le début de la panne, jamais ceux relus après', () => {
+    const down = Date.parse('2026-12-25T10:00:00Z'), iso = (h: number) => new Date(down + h * 3600_000).toISOString()
+    const stats = {
+      avant: { username: 'avant', missing: true, at: iso(-1) },        // écrit pendant que le solde était vide → douteux
+      vieux: { username: 'vieux', missing: true, at: iso(-100) },      // introuvable depuis longtemps → fiable
+      apres: { username: 'apres', missing: true, at: iso(+1) },        // relu par Trendlytic après → fiable
+      vivant: { username: 'vivant', followers: 3, at: iso(-1) },
+    }
+    expect(doubtfulMissing(['@Avant', '@vieux', '@apres', '@vivant', '@inconnu'], stats, down)).toEqual(['avant'])
+    expect(doubtfulMissing(['@avant'], stats, 0)).toEqual([])           // pas de panne connue : rien n'est douteux
+    expect(hasRecentMissing(['@avant', '@vivant'], stats, down)).toBe(true)
+    expect(hasRecentMissing(['@vieux', '@vivant'], stats, down)).toBe(false)
   })
 })

@@ -21,6 +21,7 @@ Fichier `desktop-app/src/pages/BlowAutoPilot.tsx`
 - [[« 💼 Passer en pro » en un clic]]
 - [[« 🧪 Reposter en Trial »]]
 - [[Bilan du posting]]
+- [[Stats - HikerAPI sans crédit → Trendlytic…]]
 - [[iRemoTech sur serveur]]
 - [[Presets de lancement]]
 - [[Comptes frères du même iPhone]]

@@ -5478,6 +5478,10 @@ export const EN: Dict = {
     "Reel caché pour toute l’équipe": "Reel hidden for the whole team",
     "Reel réaffiché pour toute l’équipe": "Reel shown again for the whole team",
     "Pas enregistré pour l’équipe (connexion ?) : le changement n’est gardé que sur ce navigateur": "Not saved for the team (connection?): the change is only kept in this browser",
+    "API utilisée par « Relire les stats » sur ce PC. Trendlytic (test) : environ 1 min pour 2 comptes, 2 jetons par compte, seulement les comptes affichés par les filtres. Les lectures automatiques partent sur HikerAPI et passent par Trendlytic s’il n’a plus de crédit.": "API used by “Re-read stats” on this PC. Trendlytic (test): about 1 min for 2 accounts, 2 tokens per account, only the accounts shown by the filters. Automatic reads start with HikerAPI and switch to Trendlytic when it is out of credit.",
+    "HikerAPI refuse les lectures (solde épuisé ou clé refusée). ScaleFlow lit les stats par Trendlytic à la place : environ 1 min pour 2 comptes, 2 jetons par compte. HikerAPI est redemandé toutes les 3 h : dès qu’il a du crédit, il reprend.": "HikerAPI is refusing reads (balance used up or key refused). ScaleFlow reads the stats through Trendlytic instead: about 1 min for 2 accounts, 2 tokens per account. HikerAPI is asked again every 3 h: as soon as it has credit, it takes over again.",
+    "⚠ HikerAPI n’a plus de crédit : les stats passent par Trendlytic (plus lent)": "⚠ HikerAPI is out of credit: stats go through Trendlytic (slower)",
+    "HikerAPI n’a plus de crédit, et": "HikerAPI is out of credit, and",
   },
   templates: [
     ["— {0} crédit(s) remboursé(s)", "— {0} credit(s) refunded"],

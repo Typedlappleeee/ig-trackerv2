@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useRef, useState, type CSSProperties } from 
 import { useIrtVisible } from '@/lib/irtVisible'
 import { aggregateResults, loadIrtResults, startOfToday, IRT_ACTIONS, type IrtAction, type IrtResultEntry, type ActionStat } from '@/lib/irtResults'
 import { ago } from '@/lib/irtAccounts'
-import { lastStatsError, statsApi, setStatsApi, type IgStat, type StatsApi } from '@/lib/irtStats'
+import { lastStatsError, statsApi, setStatsApi, hikerDown, type IgStat, type StatsApi } from '@/lib/irtStats'
 import { MARKETS, type Market } from '@/lib/captionMarkets'
 import IrtReelsBoard from '@/components/IrtReelsBoard'
 import IrtDayReport from '@/components/IrtDayReport'
@@ -79,6 +79,8 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
   const [api, setApiState] = useState<StatsApi>(() => statsApi())
   const setApi = (v: StatsApi) => { setApiState(v); setStatsApi(v) }
   const [statsErr, setStatsErr] = useState<string | null>(null)
+  // HikerAPI à sec (constaté par ce navigateur) : dit à côté du menu des API ; relu quand une lecture avance ou finit
+  const hikerOff = useMemo(() => hikerDown(), [reading, igstats, statsBusy])   // eslint-disable-line react-hooks/exhaustive-deps
   // winners des 30 derniers jours : historique partagé, complété par les winners des stats à chaque chargement
   // (écrit seulement s'il y a un nouveau winner ou des vues en hausse ; pas d'écriture si l'historique n'a pas pu être lu)
   const [wins, setWins] = useState<WinArchive>({})
@@ -204,11 +206,15 @@ export default function IrtResults({ scope, igstats = {}, accounts = [], onRefre
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Rechercher un compte…" style={{ ...FIELD, width: 220 }} />
         {view !== 'auto' && view !== 'day' && onRefreshStats && (
           <select value={api} onChange={e => setApi(e.target.value as StatsApi)} aria-label="API des stats"
-            title="API utilisée par « Relire les stats » sur ce PC. Trendlytic (test) : environ 1 min pour 2 comptes, 2 jetons par compte, seulement les comptes affichés par les filtres. Les lectures automatiques restent sur HikerAPI."
+            title="API utilisée par « Relire les stats » sur ce PC. Trendlytic (test) : environ 1 min pour 2 comptes, 2 jetons par compte, seulement les comptes affichés par les filtres. Les lectures automatiques partent sur HikerAPI et passent par Trendlytic s’il n’a plus de crédit."
             style={{ ...FIELD, cursor: 'pointer', ...(api === 'trendlytic' ? { borderColor: 'rgba(251,191,36,0.5)', color: '#FBBF24' } : {}) }}>
             <option value="hiker">Stats : HikerAPI</option>
             <option value="trendlytic">Stats : Trendlytic (test)</option>
           </select>
+        )}
+        {view !== 'auto' && view !== 'day' && onRefreshStats && hikerOff && (
+          <span title="HikerAPI refuse les lectures (solde épuisé ou clé refusée). ScaleFlow lit les stats par Trendlytic à la place : environ 1 min pour 2 comptes, 2 jetons par compte. HikerAPI est redemandé toutes les 3 h : dès qu’il a du crédit, il reprend."
+            style={{ fontSize: 12.5, color: '#FBBF24', cursor: 'help' }}>⚠ HikerAPI n’a plus de crédit : les stats passent par Trendlytic (plus lent)</span>
         )}
         {view === 'auto' && (
           <div style={{ display: 'flex', gap: 3, padding: 3, borderRadius: 10, border: `1px solid ${EDGE}`, background: '#0E0E10', marginLeft: 'auto' }}>

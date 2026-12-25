@@ -1222,5 +1222,6 @@
  "-> Posting Reels {0} : {1}",
  "-> Story CTA {0} : {1}",
  "-> Total : {0} Reels · Story CTA {1}/{2} comptes",
- "· copie"
+ "· copie",
+ "statsHealth"
 ]

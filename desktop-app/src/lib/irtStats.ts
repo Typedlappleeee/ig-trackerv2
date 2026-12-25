@@ -98,7 +98,9 @@ export function liveViral(s: IgStat | undefined, now = Date.now()): { code: stri
 const TRIED_KEY = 'sf-irt-igstats-tried'
 const TRIED_TTL = 4 * 3600_000
 function loadTried(): Record<string, number> { try { return JSON.parse(localStorage.getItem(TRIED_KEY) ?? '{}') } catch { return {} } }
-export function recentlyTried(u: string, now = Date.now()): boolean { const t = loadTried()[u]; return !!t && now - t < TRIED_TTL }
+export function recentlyTried(u: string, now = Date.now(), ttl = TRIED_TTL): boolean { const t = loadTried()[u]; return !!t && now - t < ttl }
+/** Heure du dernier essai de lecture d'un compte par ce navigateur (0 = jamais, ou oublié). */
+export function triedAt(u: string): number { return loadTried()[u] ?? 0 }
 function markTried(us: string[]) {
   const now = Date.now(), t = loadTried()
   for (const [k, v] of Object.entries(t)) if (now - v > TRIED_TTL) delete t[k]
@@ -106,44 +108,126 @@ function markTried(us: string[]) {
   try { localStorage.setItem(TRIED_KEY, JSON.stringify(t)) } catch { /* plein */ }
 }
 
-/** Lit les stats par paquets de 8 (relais Vercel /api/iremotech op `stats`). */
 /** API qui lit les stats quand on clique « Relire les stats » (demande du propriétaire, 07/12/2026 : « tester cette API
  *  sans pour autant tester l'autre, un choix entre 2 API ») : HikerAPI par défaut, Trendlytic au choix. Réglage de CE
- *  navigateur ; les lectures automatiques (chargement, toutes les 30 min, scan du serveur) restent sur HikerAPI. */
+ *  navigateur ; les lectures automatiques (chargement, toutes les 30 min, scan du serveur) partent sur HikerAPI et
+ *  passent toutes seules par Trendlytic quand HikerAPI n'a plus de crédit (voir plus bas). */
 export type StatsApi = 'hiker' | 'trendlytic'
 const STATS_API_KEY = 'sf-irt-stats-api'
 export function statsApi(): StatsApi { try { return localStorage.getItem(STATS_API_KEY) === 'trendlytic' ? 'trendlytic' : 'hiker' } catch { return 'hiker' } }
 export function setStatsApi(v: StatsApi): void { try { localStorage.setItem(STATS_API_KEY, v) } catch { /* privé */ } }
 
-export async function fetchIgStats(apiKey: string, usernames: string[], onBatch?: (s: Record<string, IgStat>) => void, api: StatsApi = 'hiker'): Promise<Record<string, IgStat>> {
+// ── HikerAPI sans crédit → Trendlytic (demande du propriétaire, 25/12/2026 : « plus de crédit HikerAPI… au lieu de
+// prendre Trendlytic à la place pour scanner les comptes ») ───────────────────────────────────────────────────────
+// Quand HikerAPI refuse pour solde épuisé / clé (le relais répond `code: 'provider_credit'`), toutes les lectures
+// (automatiques, bouton, scan du serveur) passent par Trendlytic, 2 comptes à la fois. On redemande à HikerAPI au bout
+// de 3 h. `first` = début de la panne : les « introuvables » écrits AVANT sont douteux (ancienne version : un solde
+// épuisé était lu « compte introuvable ») et sont relus — voir `doubtfulMissing`.
+const HIKER_DOWN_KEY = 'sf-irt-hiker-down'
+const HIKER_RETRY = 3 * 3600_000
+let downMem: { first: number; last: number } | null = null
+function readDown(): { first: number; last: number } | null {
+  try { const j = JSON.parse(localStorage.getItem(HIKER_DOWN_KEY) ?? 'null'); if (j && Number(j.first) > 0 && Number(j.last) > 0) return { first: Number(j.first), last: Number(j.last) } } catch { /* pas de stockage */ }
+  return downMem
+}
+function writeDown(v: { first: number; last: number } | null) {
+  downMem = v
+  try { if (v) localStorage.setItem(HIKER_DOWN_KEY, JSON.stringify(v)); else localStorage.removeItem(HIKER_DOWN_KEY) } catch { /* privé */ }
+}
+/** HikerAPI vient de refuser (solde épuisé / clé) : la panne commence, ou continue. */
+export function noteHikerDown(now = Date.now()): void { const c = readDown(); writeDown({ first: c?.first ?? now, last: now }) }
+/** HikerAPI a répondu normalement : fin de la panne. */
+export function noteHikerUp(): void { if (readDown()) writeDown(null) }
+/** Début de la panne HikerAPI connue de ce navigateur (0 = aucune). */
+export function hikerDownSince(): number { return readDown()?.first ?? 0 }
+/** Faut-il passer par Trendlytic sans même demander à HikerAPI ? (refus constaté il y a moins de 3 h) */
+export function hikerDown(now = Date.now()): boolean { const c = readDown(); return !!c && now - c.last < HIKER_RETRY }
+
+/** Comptes « introuvables » dont la réponse n'est PAS fiable : lus dans les 72 h AVANT le début de la panne HikerAPI
+ *  (`downFirst`), donc peut-être seulement « solde épuisé ». Relus une fois par l'autre API ; un compte vraiment
+ *  introuvable redevient « introuvable » avec une heure d'après la panne, et n'est plus douteux. Pure. */
+export function doubtfulMissing(usernames: string[], stats: Record<string, IgStat>, downFirst: number): string[] {
+  if (!downFirst) return []
+  return [...new Set(usernames.map(u => u.replace(/^@/, '').toLowerCase()).filter(Boolean))].filter(u => {
+    const s = stats[u], at = s ? Date.parse(s.at) : NaN
+    return !!s?.missing && Number.isFinite(at) && at < downFirst && downFirst - at < 72 * 3600_000
+  })
+}
+/** Y a-t-il des « introuvables » lus ces dernières 24 h ? (seule raison de demander l'état des API au relais). Pure. */
+export function hasRecentMissing(usernames: string[], stats: Record<string, IgStat>, now = Date.now()): boolean {
+  return usernames.some(u => { const s = stats[u.replace(/^@/, '').toLowerCase()]; return !!s?.missing && now - Date.parse(s.at) < 24 * 3600_000 })
+}
+/** État des API de stats vu par le relais (gratuit). `hiker` : 'ok' | 'down' (solde épuisé, clé) | 'unknown'. Note la
+ *  panne ou sa fin pour ce navigateur. null = relais muet. */
+export async function checkStatsHealth(apiKey: string): Promise<{ hiker: 'ok' | 'down' | 'unknown'; trendlytic: boolean } | null> {
+  try {
+    const r = await fetch('/api/iremotech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'statsHealth', apiKey }), signal: AbortSignal.timeout(25_000) })
+    const j = await r.json() as { ok?: boolean; hiker?: string; trendlytic?: boolean }
+    if (!j.ok) return null
+    const hiker = j.hiker === 'ok' || j.hiker === 'down' ? j.hiker : 'unknown'
+    if (hiker === 'down') noteHikerDown(); else if (hiker === 'ok') noteHikerUp()
+    return { hiker, trendlytic: !!j.trendlytic }
+  } catch { return null }
+}
+
+type RelayAnswer = { ok?: boolean; stats?: Record<string, unknown>; error?: string; code?: string; credit?: boolean }
+// Trendlytic n'accepte que 5 lectures à la fois : UN appel (2 comptes = 4 lectures) à la fois pour toute la page, même
+// quand plusieurs lectures tournent ensemble (scan du serveur : 4 iPhones de front).
+let tkChain: Promise<unknown> = Promise.resolve()
+function oneAtATime<T>(fn: () => Promise<T>): Promise<T> { const run = tkChain.then(fn, fn); tkChain = run.catch(() => undefined); return run }
+const relay = async (apiKey: string, part: string[], trendlytic: boolean): Promise<RelayAnswer> => {
+  const r = await fetch('/api/iremotech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'stats', apiKey, usernames: part, ...(trendlytic ? { provider: 'trendlytic' } : {}) }) })
+  return await r.json() as RelayAnswer
+}
+/** Trendlytic ne peut rien lire du tout (clé absente, plus de jetons) : inutile d'insister sur les comptes suivants. */
+const trendlyticDead = (e: string | undefined) => /TRENDLYTIC_KEY|jetons/i.test(e ?? '')
+
+/** Lit les stats par paquets (relais Vercel /api/iremotech op `stats`) : 8 comptes par appel avec HikerAPI, 2 avec
+ *  Trendlytic. `api` = 'hiker' : HikerAPI, et Trendlytic TOUT SEUL dès que HikerAPI n'a plus de crédit (le paquet refusé
+ *  est relu) ; `api` = 'trendlytic' (test demandé) : Trendlytic seulement, jamais de repli sur HikerAPI.
+ *  `onBatch(stats lues, comptes demandés)` après chaque paquet. */
+export async function fetchIgStats(apiKey: string, usernames: string[], onBatch?: (s: Record<string, IgStat>, asked: number) => void, api: StatsApi = 'hiker'): Promise<Record<string, IgStat>> {
   const out: Record<string, IgStat> = {}
   lastStatsError = null
-  // Trendlytic : 2 comptes par appel (30 s à 1 min 40 par lecture chez eux), jamais de repli sur HikerAPI pendant un test
-  const step = api === 'trendlytic' ? 2 : 8
-  for (let i = 0; i < usernames.length; i += step) {
+  let cur: StatsApi = api === 'hiker' && hikerDown() ? 'trendlytic' : api
+  const fallback = () => api === 'hiker' && cur === 'trendlytic'
+  const queue = [...usernames]
+  while (queue.length) {
+    const part = queue.splice(0, cur === 'trendlytic' ? 2 : 8)
     try {
-      const part = usernames.slice(i, i + step)
       markTried(part)
-      // 1) relais Vercel (clé HIKERAPI_KEY ou TRENDLYTIC_KEY), 2) repli HikerAPI seulement : fonction Supabase
-      let j: { ok?: boolean; stats?: Record<string, unknown> } = {}
-      try {
-        const r = await fetch('/api/iremotech', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'stats', apiKey, usernames: part, ...(api === 'trendlytic' ? { provider: 'trendlytic' } : {}) }) })
-        j = await r.json()
-      } catch { if (api === 'trendlytic') j = { ok: false, error: 'Trendlytic : pas de réponse du relais (délai dépassé ?)' } as typeof j }
-      if (!j.ok && api !== 'trendlytic') {
-        const first = j
-        try {
-          const { data: s } = await supabase.auth.getSession()
-          const r = await fetch(FN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.session?.access_token ?? ''}` }, body: JSON.stringify({ irt: 'stats', usernames: part }), signal: AbortSignal.timeout(20_000) })
-          j = await r.json()
-        } catch { j = first }
-        if (!j.ok && (first as { error?: string }).error) j = first
+      let j: RelayAnswer = {}
+      if (cur === 'trendlytic') {
+        try { j = await oneAtATime(() => relay(apiKey, part, true)) } catch { j = { ok: false, error: 'Trendlytic : pas de réponse du relais (délai dépassé ?)' } }
+      } else {
+        // 1) relais Vercel (clé HIKERAPI_KEY), 2) repli : fonction Supabase (même fournisseur)
+        try { j = await relay(apiKey, part, false) } catch { j = {} }
+        if (j.code === 'provider_credit') {       // solde HikerAPI épuisé : ce paquet et la suite par Trendlytic
+          noteHikerDown(); cur = 'trendlytic'; queue.unshift(...part); continue
+        }
+        if (!j.ok) {
+          const first = j
+          try {
+            const { data: s } = await supabase.auth.getSession()
+            const r = await fetch(FN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s.session?.access_token ?? ''}` }, body: JSON.stringify({ irt: 'stats', usernames: part }), signal: AbortSignal.timeout(20_000) })
+            j = await r.json() as RelayAnswer
+            // cette fonction ne sait pas distinguer « introuvable » d'un refus du fournisseur : ses « introuvables » ne
+            // sont pas gardés (la lecture précédente du compte reste)
+            if (j.ok && j.stats) j.stats = Object.fromEntries(Object.entries(j.stats).filter(([, v]) => !(v && typeof v === 'object' && (v as { missing?: unknown }).missing)))
+          } catch { j = first }
+          if (!j.ok && first.error) j = first
+        }
       }
-      lastStatsError = j.ok ? null : String((j as { error?: string }).error ?? 'lecture impossible')
+      lastStatsError = j.ok ? null : `${fallback() ? 'HikerAPI n’a plus de crédit, et ' : ''}${String(j.error ?? 'lecture impossible')}`
       const batch: Record<string, IgStat> = {}
       for (const v of Object.values(j.stats ?? {})) { const c = compactStat(v); if (c) batch[c.username] = c }
       Object.assign(out, batch)
-      onBatch?.(batch)
+      onBatch?.(batch, part.length)
+      if (cur === 'hiker') {
+        if (j.credit) {                             // refusé en cours de paquet : les comptes pas lus repartent par Trendlytic
+          noteHikerDown(); cur = 'trendlytic'; queue.unshift(...part.filter(u => !batch[u.replace(/^@/, '').toLowerCase()]))
+        } else if (j.ok && Object.keys(batch).length) noteHikerUp()
+      } else if (!j.ok && trendlyticDead(j.error)) break
     } catch { /* paquet suivant */ }
   }
   return out

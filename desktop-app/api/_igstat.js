@@ -8,6 +8,19 @@ export const ts = v => { if (v == null) return 0; const n = Number(v); if (Numbe
 // se charge toujours, sans les autres elle est refusée)
 export const slim = u => String(u).replace(/([?&])(?:efg|ig_cache_key)=[^&]*/g, '$1').replace(/([?&])&+/g, '$1').replace(/[?&]$/, '')
 
+/** Sens d'une réponse HikerAPI d'après son code HTTP (leur description publique : 401 clé absente ou refusée, 402
+ *  « Insufficient HikerAPI balance », 404 introuvable). 'none' est la SEULE réponse nette « ça n'existe pas » ; 'credit' =
+ *  le fournisseur nous refuse (solde épuisé, clé) ; 'retry' = à retenter (429, panne) ; 'fail' = autre refus. Un refus
+ *  n'est JAMAIS un compte introuvable (25/12/2026 : solde à zéro → tous les comptes affichés « Compte introuvable »). Pure. */
+export function hikerVerdict(status) {
+  const n = Number(status)
+  if (n >= 200 && n < 300) return 'ok'
+  if (n === 404) return 'none'
+  if (n === 401 || n === 402 || n === 403) return 'credit'
+  if (n === 429 || n >= 500) return 'retry'
+  return 'fail'
+}
+
 /** Liens en bio d'un profil Instagram (HikerAPI : `bio_links[].url`, et l'ancien `external_url`) → adresses sans
  *  https://, sans www. ni / final, en minuscules, sans doublon, 5 au plus. [] = aucun lien ; absent du profil = inconnu
  *  (null). Lien en bio (demande du propriétaire, 12/12/2026 : « une mention lien en bio doit se montrer sur les comptes

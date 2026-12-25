@@ -11,5 +11,6 @@ Fichier `desktop-app/api/_igstat.js`
 
 - [[Lien en bio]]
 - [[API des stats au choix - HikerAPI - Trendlytic]]
+- [[Stats - HikerAPI sans crédit → Trendlytic…]]
 
 ← [[Fichiers du code]]
